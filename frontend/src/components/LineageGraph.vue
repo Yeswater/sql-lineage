@@ -9,6 +9,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import * as d3 from 'd3'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -248,6 +249,88 @@ onBeforeUnmount(() => {
 })
 
 watch(() => [props.nodes, props.relations], () => nextTick(renderGraph), { deep: true })
+
+/**
+ * 导出为 SVG 文件
+ */
+function exportSvg(filename = 'lineage-graph.svg') {
+  const svgEl = container.value?.querySelector('svg')
+  if (!svgEl) {
+    ElMessage.warning('图谱尚未渲染')
+    return
+  }
+
+  const clone = svgEl.cloneNode(true)
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
+
+  const serializer = new XMLSerializer()
+  const svgString = serializer.serializeToString(clone)
+
+  const blob = new Blob([
+    '<?xml version="1.0" encoding="UTF-8"?>\n',
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" ',
+    '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n',
+    svgString
+  ], { type: 'image/svg+xml;charset=utf-8' })
+
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * 导出为 PNG Blob（2x 高清，嵌入 Excel 用）
+ */
+function exportAsImageBlob() {
+  const svgEl = container.value?.querySelector('svg')
+  if (!svgEl) return Promise.reject(new Error('SVG 未渲染'))
+
+  const clone = svgEl.cloneNode(true)
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  const svgData = new XMLSerializer().serializeToString(clone)
+
+  return new Promise((resolve, reject) => {
+    try {
+      const canvas = document.createElement('canvas')
+      const rect = svgEl.getBoundingClientRect()
+      const w = Math.max(rect.width, 600)
+      const h = Math.max(rect.height, 400)
+      canvas.width = w * 2
+      canvas.height = h * 2
+      const ctx = canvas.getContext('2d')
+      ctx.scale(2, 2)
+
+      const img = new Image()
+      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      img.onload = () => {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(img, 0, 0, w, h)
+        URL.revokeObjectURL(url)
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) resolve(pngBlob)
+          else reject(new Error('Canvas toBlob 失败'))
+        }, 'image/png')
+      }
+      img.onerror = () => {
+        URL.revokeObjectURL(url)
+        reject(new Error('SVG 图片加载失败'))
+      }
+      img.src = url
+    } catch (e) {
+      reject(e)
+    }
+  })
+}
+
+defineExpose({ exportSvg, exportAsImageBlob })
 </script>
 
 <style scoped>
