@@ -2,6 +2,8 @@ package com.wateryes.sqllineage.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.easyexcel.common.BizCode;
+import com.wateryes.easyexcel.common.BusinessException;
 import com.wateryes.sqllineage.entity.LineageAnalysis;
 import com.wateryes.sqllineage.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.entity.LineageTableNodeEntity;
@@ -21,29 +23,56 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * SQL 血缘分析服务实现
+ * <p>
+ * 职责：AI 调用 → 结果解析 → 持久化编排。
+ * 包含 SQL 文本 MD5 缓存（减少重复 AI 调用）和重试逻辑。
+ *
+ * @author wateryes
+ */
 @Service
 public class SqlLineageServiceImpl implements SqlLineageService {
 
     private static final Logger log = LoggerFactory.getLogger(SqlLineageServiceImpl.class);
 
-    @Autowired(required = false)
+    /** 最大重试次数 */
+    private static final int MAX_RETRIES = 2;
+
+    /** AI 调用超时（秒） */
+    private static final long AI_TIMEOUT_SECONDS = 60;
+
+    /** 简单内存缓存：SQL MD5 → 原始 AI 响应文本 */
+    private final Map<String, CacheEntry> responseCache = new ConcurrentHashMap<>();
+
+    /** 缓存过期时间（分钟） */
+    private static final long CACHE_TTL_MINUTES = 30;
+
+    /** 缓存最大条目数 */
+    private static final int CACHE_MAX_SIZE = 500;
+
+    @Autowired
     private ChatModel chatModel;
 
-    @Autowired(required = false)
+    @Autowired
     private ChatClient chatClient;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageAnalysisRepository analysisRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageTableNodeRepository tableNodeRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageRelationRepository relationRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -82,10 +111,41 @@ public class SqlLineageServiceImpl implements SqlLineageService {
         SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
                 .originalSql(sqlText);
 
-        try {
-            String responseContent = callAi(sqlText);
-            builder.rawResponse(responseContent);
+        // 1. 尝试从缓存获取
+        String sqlMd5 = md5(sqlText);
+        CacheEntry cached = responseCache.get(sqlMd5);
+        if (cached != null && !cached.isExpired()) {
+            log.info("命中血缘分析缓存: md5={}", sqlMd5);
+            builder.rawResponse(cached.responseContent);
+            parseAndPopulate(builder, cached.responseContent);
+            SqlLineageResult result = builder.build();
+            persistResult(result);
+            return result;
+        }
 
+        // 2. 调用 AI（带重试）
+        String responseContent = callAiWithRetry(sqlText);
+        builder.rawResponse(responseContent);
+
+        // 3. 写入缓存
+        if (responseCache.size() >= CACHE_MAX_SIZE) {
+            responseCache.clear();
+        }
+        responseCache.put(sqlMd5, new CacheEntry(responseContent));
+
+        // 4. 解析 AI 响应
+        parseAndPopulate(builder, responseContent);
+
+        SqlLineageResult result = builder.build();
+        persistResult(result);
+        return result;
+    }
+
+    /**
+     * 解析 AI 返回的 JSON 并填充结果
+     */
+    private void parseAndPopulate(SqlLineageResult.SqlLineageResultBuilder builder, String responseContent) {
+        try {
             Map<String, Object> parsed = objectMapper.readValue(responseContent,
                     new TypeReference<Map<String, Object>>() {});
 
@@ -108,78 +168,42 @@ public class SqlLineageServiceImpl implements SqlLineageService {
                         new TypeReference<List<LineageRelation>>() {}));
             }
         } catch (Exception e) {
-            log.error("SQL 血缘分析失败", e);
-            builder.summary("分析失败: " + e.getMessage());
-        }
-
-        SqlLineageResult result = builder.build();
-        persistResult(result);
-        return result;
-    }
-
-    private void persistResult(SqlLineageResult result) {
-        if (analysisRepository == null) {
-            log.warn("LineageAnalysisRepository 未注入，跳过数据库持久化");
-            return;
-        }
-
-        try {
-            LineageAnalysis analysis = LineageAnalysis.builder()
-                    .originalSql(result.getOriginalSql())
-                    .summary(result.getSummary())
-                    .rawResponse(result.getRawResponse())
-                    .build();
-            analysis = analysisRepository.save(analysis);
-            Long analysisId = analysis.getId();
-
-            if (result.getSourceTables() != null) {
-                for (LineageTableNode node : result.getSourceTables()) {
-                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                            .analysisId(analysisId)
-                            .tableName(node.getTableName())
-                            .alias(node.getAlias())
-                            .nodeType("source")
-                            .columns(node.getColumns() != null
-                                    ? String.join(",", node.getColumns()) : null)
-                            .build();
-                    tableNodeRepository.save(entity);
-                }
-            }
-
-            if (result.getTargetTables() != null) {
-                for (LineageTableNode node : result.getTargetTables()) {
-                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                            .analysisId(analysisId)
-                            .tableName(node.getTableName())
-                            .alias(node.getAlias())
-                            .nodeType("target")
-                            .columns(node.getColumns() != null
-                                    ? String.join(",", node.getColumns()) : null)
-                            .build();
-                    tableNodeRepository.save(entity);
-                }
-            }
-
-            if (result.getRelations() != null) {
-                for (LineageRelation relation : result.getRelations()) {
-                    LineageRelationEntity entity = LineageRelationEntity.builder()
-                            .analysisId(analysisId)
-                            .sourceTable(relation.getSourceTable())
-                            .sourceColumn(relation.getSourceColumn())
-                            .targetTable(relation.getTargetTable())
-                            .targetColumn(relation.getTargetColumn())
-                            .relationType(relation.getRelationType())
-                            .build();
-                    relationRepository.save(entity);
-                }
-            }
-
-            log.info("血缘分析结果已持久化，analysisId={}", analysisId);
-        } catch (Exception e) {
-            log.error("持久化血缘分析结果失败", e);
+            log.error("AI 响应 JSON 解析失败", e);
+            builder.summary("AI 返回结果解析失败，请重试");
+            throw new BusinessException(BizCode.AI_RESPONSE_PARSE_ERROR, "AI 返回结果解析失败: " + e.getMessage());
         }
     }
 
+    /**
+     * 调用 AI 并支持重试
+     */
+    private String callAiWithRetry(String sqlText) {
+        Exception lastException = null;
+
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                if (attempt > 0) {
+                    log.info("重试 AI 调用 (第 {}/{} 次)", attempt, MAX_RETRIES);
+                    Thread.sleep(1000L * attempt); // 退避：1s, 2s
+                }
+                return callAi(sqlText);
+            } catch (BusinessException e) {
+                // 已知业务异常，不重试
+                throw e;
+            } catch (Exception e) {
+                lastException = e;
+                log.warn("AI 调用失败 (第 {} 次): {}", attempt + 1, e.getMessage());
+            }
+        }
+
+        throw new BusinessException(BizCode.AI_CALL_FAILED,
+                "AI 调用失败（已重试 " + MAX_RETRIES + " 次）: " +
+                        (lastException != null ? lastException.getMessage() : "未知错误"));
+    }
+
+    /**
+     * 实际 AI 调用
+     */
     private String callAi(String sqlText) {
         String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText);
 
@@ -200,6 +224,105 @@ public class SqlLineageServiceImpl implements SqlLineageService {
             return response.getResult().getOutput().getContent();
         }
 
-        throw new IllegalStateException("ChatModel 或 ChatClient 未配置，请检查 spring.ai 配置");
+        throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
+    }
+
+    /**
+     * 持久化分析结果（批量写入避免 N+1）
+     */
+    private void persistResult(SqlLineageResult result) {
+        try {
+            LineageAnalysis analysis = LineageAnalysis.builder()
+                    .originalSql(result.getOriginalSql())
+                    .summary(result.getSummary())
+                    .rawResponse(result.getRawResponse())
+                    .build();
+            analysis = analysisRepository.save(analysis);
+            Long analysisId = analysis.getId();
+
+            // 批量保存所有节点
+            if (result.getSourceTables() != null) {
+                List<LineageTableNodeEntity> sourceEntities = result.getSourceTables().stream()
+                        .map(node -> LineageTableNodeEntity.builder()
+                                .analysisId(analysisId)
+                                .tableName(node.getTableName())
+                                .alias(node.getAlias())
+                                .nodeType("source")
+                                .columns(node.getColumns() != null
+                                        ? String.join(",", node.getColumns()) : null)
+                                .build())
+                        .toList();
+                if (!sourceEntities.isEmpty()) {
+                    tableNodeRepository.saveAll(sourceEntities);
+                }
+            }
+
+            if (result.getTargetTables() != null) {
+                List<LineageTableNodeEntity> targetEntities = result.getTargetTables().stream()
+                        .map(node -> LineageTableNodeEntity.builder()
+                                .analysisId(analysisId)
+                                .tableName(node.getTableName())
+                                .alias(node.getAlias())
+                                .nodeType("target")
+                                .columns(node.getColumns() != null
+                                        ? String.join(",", node.getColumns()) : null)
+                                .build())
+                        .toList();
+                if (!targetEntities.isEmpty()) {
+                    tableNodeRepository.saveAll(targetEntities);
+                }
+            }
+
+            if (result.getRelations() != null) {
+                List<LineageRelationEntity> relationEntities = result.getRelations().stream()
+                        .map(relation -> LineageRelationEntity.builder()
+                                .analysisId(analysisId)
+                                .sourceTable(relation.getSourceTable())
+                                .sourceColumn(relation.getSourceColumn())
+                                .targetTable(relation.getTargetTable())
+                                .targetColumn(relation.getTargetColumn())
+                                .relationType(relation.getRelationType())
+                                .build())
+                        .toList();
+                if (!relationEntities.isEmpty()) {
+                    relationRepository.saveAll(relationEntities);
+                }
+            }
+
+            log.info("血缘分析结果已持久化，analysisId={}", analysisId);
+        } catch (Exception e) {
+            log.error("持久化血缘分析结果失败", e);
+        }
+    }
+
+    /**
+     * 计算 SQL 文本的 MD5（用于缓存键）
+     */
+    private String md5(String text) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] digest = md.digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            // 不可能发生
+            return String.valueOf(text.hashCode());
+        }
+    }
+
+    /**
+     * 内存缓存条目
+     */
+    private static class CacheEntry {
+        private final String responseContent;
+        private final LocalDateTime createdAt;
+
+        CacheEntry(String responseContent) {
+            this.responseContent = responseContent;
+            this.createdAt = LocalDateTime.now();
+        }
+
+        boolean isExpired() {
+            return createdAt.plusMinutes(CACHE_TTL_MINUTES).isBefore(LocalDateTime.now());
+        }
     }
 }

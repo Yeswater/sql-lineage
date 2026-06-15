@@ -5,6 +5,7 @@
 
 # Build
 target/
+*.bak
 *.class
 *.jar
 *.war

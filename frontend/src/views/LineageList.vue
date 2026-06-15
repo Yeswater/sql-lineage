@@ -20,7 +20,7 @@
         <el-table-column prop="summary" label="摘要" min-width="200" show-overflow-tooltip />
         <el-table-column prop="createdAt" label="时间" width="180">
           <template #default="{ row }">
-            {{ new Date(row.createdAt).toLocaleString('zh-CN') }}
+            {{ formatTime(row.createdAt) }}
           </template>
         </el-table-column>
         <el-table-column label="操作" width="160" fixed="right">
@@ -39,7 +39,20 @@
         </el-table-column>
       </el-table>
 
-      <div v-if="!analyses.length && !loading" style="text-align: center; padding: 60px 0">
+      <!-- 分页 -->
+      <div style="display: flex; justify-content: center; margin-top: 20px">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="fetchData"
+          @current-change="fetchData"
+        />
+      </div>
+
+      <div v-if="!total && !loading" style="text-align: center; padding: 60px 0">
         <el-empty description="暂无分析记录，点击右上角开始新分析" />
       </div>
     </el-card>
@@ -90,18 +103,30 @@ import { ElMessage } from 'element-plus'
 const router = useRouter()
 const loading = ref(true)
 const analyses = ref([])
+const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(20)
 const showDialog = ref(false)
 const newSql = ref('')
 const analyzing = ref(false)
 const analysisResult = ref(null)
 
+function formatTime(t) {
+  return t ? new Date(t).toLocaleString('zh-CN') : '-'
+}
+
 async function fetchData() {
   loading.value = true
   try {
-    const res = await listAnalyses()
-    analyses.value = res.data || []
+    const res = await listAnalyses(currentPage.value - 1, pageSize.value)
+    // Page format: { content: [...], totalElements: ..., ... }
+    if (res.data) {
+      analyses.value = res.data.content || res.data
+      total.value = res.data.totalElements || (Array.isArray(res.data) ? res.data.length : 0)
+    }
   } catch (e) {
-    ElMessage.error('加载分析记录失败')
+    // 错误已在拦截器中处理
+    analyses.value = []
   } finally {
     loading.value = false
   }
@@ -113,7 +138,7 @@ async function handleDelete(id) {
     ElMessage.success('已删除')
     fetchData()
   } catch (e) {
-    ElMessage.error('删除失败')
+    // 错误已在拦截器中处理
   }
 }
 
@@ -130,7 +155,7 @@ async function handleAnalyze() {
     ElMessage.success('分析完成，已保存到数据库')
     fetchData()
   } catch (e) {
-    ElMessage.error('分析失败，请检查 API 配置')
+    // 错误已在拦截器中处理
   } finally {
     analyzing.value = false
   }

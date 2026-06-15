@@ -1,5 +1,8 @@
 package com.wateryes.sqllineage.controller;
 
+import com.wateryes.easyexcel.common.BizCode;
+import com.wateryes.easyexcel.common.BusinessException;
+import com.wateryes.easyexcel.common.Result;
 import com.wateryes.sqllineage.entity.LineageAnalysis;
 import com.wateryes.sqllineage.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.entity.LineageTableNodeEntity;
@@ -10,61 +13,82 @@ import com.wateryes.sqllineage.repository.LineageRelationRepository;
 import com.wateryes.sqllineage.repository.LineageTableNodeRepository;
 import com.wateryes.sqllineage.service.SqlLineageService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 
+/**
+ * SQL 血缘分析控制器
+ *
+ * @author wateryes
+ */
 @RestController
-@RequestMapping("/api/sqllineage")
+@RequestMapping("/api/v1/sqllineage")
 public class SqlLineageController {
 
     @Autowired
     private SqlLineageService sqlLineageService;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageAnalysisRepository analysisRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageTableNodeRepository tableNodeRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageRelationRepository relationRepository;
 
     // ---------- 分析 API ----------
 
+    /**
+     * 分析血缘（请求体方式）
+     */
     @PostMapping("/analyze")
-    public ResponseEntity<SqlLineageResult> analyze(@RequestBody SqlLineageRequest request) {
+    public Result<SqlLineageResult> analyze(@RequestBody SqlLineageRequest request) {
+        if (request.getSqlText() == null || request.getSqlText().isBlank()) {
+            throw new BusinessException(BizCode.SQL_EMPTY);
+        }
         SqlLineageResult result = sqlLineageService.analyzeLineage(request);
-        return ResponseEntity.ok(result);
+        return Result.success(result);
     }
 
+    /**
+     * 分析血缘（直接传 SQL 文本）
+     */
     @PostMapping("/analyze/sql")
-    public ResponseEntity<SqlLineageResult> analyzeSql(@RequestBody String sqlText) {
+    public Result<SqlLineageResult> analyzeSql(@RequestBody String sqlText) {
+        if (sqlText == null || sqlText.isBlank()) {
+            throw new BusinessException(BizCode.SQL_EMPTY);
+        }
         SqlLineageResult result = sqlLineageService.analyzeLineage(sqlText);
-        return ResponseEntity.ok(result);
+        return Result.success(result);
     }
 
     // ---------- 查询 API（供前端调用） ----------
 
+    /**
+     * 分页查询分析历史列表
+     */
     @GetMapping("/analyses")
-    public ResponseEntity<List<LineageAnalysis>> listAnalyses() {
-        if (analysisRepository == null) {
-            return ResponseEntity.ok(Collections.emptyList());
-        }
-        return ResponseEntity.ok(analysisRepository.findAllByOrderByCreatedAtDesc());
+    public Result<Page<LineageAnalysis>> listAnalyses(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return Result.success(analysisRepository.findAllByOrderByCreatedAtDesc(pageable));
     }
 
+    /**
+     * 查询分析详情
+     */
     @GetMapping("/analyses/{id}")
-    public ResponseEntity<Map<String, Object>> getAnalysisDetail(@PathVariable Long id) {
-        if (analysisRepository == null) {
-            return ResponseEntity.notFound().build();
-        }
-
+    public Result<Map<String, Object>> getAnalysisDetail(@PathVariable Long id) {
         Optional<LineageAnalysis> analysisOpt = analysisRepository.findById(id);
         if (analysisOpt.isEmpty()) {
-            return ResponseEntity.notFound().build();
+            return Result.notFound("分析记录不存在，id=" + id);
         }
 
         List<LineageTableNodeEntity> nodes = tableNodeRepository.findByAnalysisId(id);
@@ -74,21 +98,21 @@ public class SqlLineageController {
         detail.put("analysis", analysisOpt.get());
         detail.put("nodes", nodes);
         detail.put("relations", relations);
-        return ResponseEntity.ok(detail);
+        return Result.success(detail);
     }
 
+    /**
+     * 删除分析记录
+     */
     @DeleteMapping("/analyses/{id}")
     @Transactional
-    public ResponseEntity<Void> deleteAnalysis(@PathVariable Long id) {
-        if (analysisRepository == null) {
-            return ResponseEntity.notFound().build();
-        }
+    public Result<Void> deleteAnalysis(@PathVariable Long id) {
         if (!analysisRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
+            return Result.notFound("分析记录不存在，id=" + id);
         }
         relationRepository.deleteByAnalysisId(id);
         tableNodeRepository.deleteByAnalysisId(id);
         analysisRepository.deleteById(id);
-        return ResponseEntity.noContent().build();
+        return Result.success();
     }
 }

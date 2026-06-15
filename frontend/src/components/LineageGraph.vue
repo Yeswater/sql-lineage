@@ -7,7 +7,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import * as d3 from 'd3'
 
 const props = defineProps({
@@ -17,6 +17,7 @@ const props = defineProps({
 })
 
 const container = ref(null)
+let resizeObserver = null
 
 function renderGraph() {
   if (!container.value || !props.nodes.length) return
@@ -44,8 +45,6 @@ function renderGraph() {
   const graphNodes = []
   const graphLinks = []
 
-  // Use compound key (tableName::nodeType) so the same table can appear
-  // as both source and target without being deduped.
   props.nodes.forEach(n => {
     const baseId = n.alias || n.tableName
     const lookupKey = baseId + '::' + n.nodeType
@@ -79,7 +78,7 @@ function renderGraph() {
 
   if (!graphNodes.length) return
 
-  // Layout: fixed positions
+  // Layout: calculate dynamic positions based on actual container width
   const padding = 60
   const nodeWidth = 180
   const nodeHeight = 36
@@ -113,8 +112,7 @@ function renderGraph() {
     const x2 = target.x - nodeWidth / 2
     const y2 = target.y
 
-    // Path with curve
-    const path = linkGroup.append('path')
+    linkGroup.append('path')
       .attr('d', `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`)
       .attr('fill', 'none')
       .attr('stroke', getRelationColor(link.relationType))
@@ -122,7 +120,6 @@ function renderGraph() {
       .attr('stroke-opacity', 0.6)
       .attr('marker-end', `url(#arrow-${link.relationType || 'default'})`)
 
-    // Label on edge midpoint
     const mx = (x1 + x2) / 2
     const my = (y1 + y2) / 2 - 8
     linkGroup.append('text')
@@ -165,12 +162,10 @@ function renderGraph() {
       .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y - nodeHeight / 2})`)
       .style('cursor', 'pointer')
 
-    // Tooltip
     const colText = n.columns.length ? `列: ${n.columns.join(', ')}` : '无列信息'
     gNode.append('title')
       .text(`${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${n.nodeType}\n${colText}`)
 
-    // Background rect
     gNode.append('rect')
       .attr('width', nodeWidth)
       .attr('height', nodeHeight)
@@ -180,7 +175,6 @@ function renderGraph() {
       .attr('stroke', borderColor)
       .attr('stroke-width', 2)
 
-    // Table name
     gNode.append('text')
       .attr('x', nodeWidth / 2)
       .attr('y', nodeHeight / 2)
@@ -191,7 +185,6 @@ function renderGraph() {
       .attr('fill', textColor)
       .text(n.tableName)
 
-    // Alias tag
     if (n.alias && n.alias !== n.tableName) {
       gNode.append('text')
         .attr('x', nodeWidth / 2)
@@ -202,7 +195,6 @@ function renderGraph() {
         .text(`AS ${n.alias}`)
     }
 
-    // Columns list below node
     if (n.columns.length > 0) {
       const colG = nodeGroup.append('g')
         .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y + nodeHeight / 2 + 4})`)
@@ -233,7 +225,28 @@ function getRelationColor(type) {
   return colors[type] || '#78909c'
 }
 
-onMounted(() => nextTick(renderGraph))
+function setupResizeObserver() {
+  if (!container.value || typeof ResizeObserver === 'undefined') return
+  resizeObserver = new ResizeObserver(() => {
+    nextTick(renderGraph)
+  })
+  resizeObserver.observe(container.value)
+}
+
+onMounted(() => {
+  nextTick(() => {
+    renderGraph()
+    setupResizeObserver()
+  })
+})
+
+onBeforeUnmount(() => {
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+    resizeObserver = null
+  }
+})
+
 watch(() => [props.nodes, props.relations], () => nextTick(renderGraph), { deep: true })
 </script>
 

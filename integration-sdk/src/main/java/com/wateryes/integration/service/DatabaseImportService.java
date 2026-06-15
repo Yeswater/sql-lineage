@@ -1,4 +1,4 @@
-package com.wateryes.integration.runner;
+package com.wateryes.integration.service;
 
 import com.wateryes.easyexcel.model.ExcelParseConfig;
 import com.wateryes.easyexcel.service.ExcelParserService;
@@ -11,44 +11,43 @@ import com.wateryes.sqllineage.repository.LineageTableNodeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.util.*;
 
-@Profile("import")
-@Component
-public class DatabaseImporter implements CommandLineRunner {
+/**
+ * 数据库导入服务——从 Excel 批量导入 SQL 血缘数据到数据库
+ *
+ * @author wateryes
+ */
+@Service
+public class DatabaseImportService {
 
-    private static final Logger log = LoggerFactory.getLogger(DatabaseImporter.class);
+    private static final Logger log = LoggerFactory.getLogger(DatabaseImportService.class);
 
     @Autowired
     private ExcelParserService excelParserService;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageAnalysisRepository analysisRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageTableNodeRepository tableNodeRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private LineageRelationRepository relationRepository;
 
-    @Override
-    public void run(String... args) throws Exception {
-        String sourceExcelPath = "/Users/wateryes/Documents/plugin-easyexcel/integration-sdk/src/test/resources/financial_sql_test.xlsx";
-        String outputExcelPath = "/Users/wateryes/Documents/plugin-easyexcel/integration-sdk/target/test-classes/pipeline_output.xlsx";
-
-        if (analysisRepository == null) {
-            log.warn("LineageAnalysisRepository 未注入，跳过导入");
-            return;
-        }
-
-        log.info("开始从 {} 导入血缘数据到数据库...", sourceExcelPath);
-
+    /**
+     * 从 Excel 输入流批量导入血缘数据
+     *
+     * @param inputStream Excel 文件流
+     * @param sheetName   Sheet 名称
+     * @return 导入结果统计
+     */
+    @Transactional
+    public ImportResult importFromExcel(InputStream inputStream, String sheetName) {
         Map<String, String> columnMapping = Map.of(
                 "sql_id", "sql_id",
                 "category", "category",
@@ -59,37 +58,36 @@ public class DatabaseImporter implements CommandLineRunner {
         );
 
         ExcelParseConfig parseConfig = ExcelParseConfig.builder()
-                .sheetName("financial_sql_test")
+                .sheetName(sheetName != null && !sheetName.isBlank() ? sheetName : "financial_sql_test")
                 .columnMapping(columnMapping)
                 .hasHeader(true)
                 .headerRowNumber(1)
+                .streaming(false)
                 .build();
 
-        List<Map<String, String>> records;
-        try (InputStream is = new FileSystemResource(sourceExcelPath).getInputStream()) {
-            records = excelParserService.parseExcel(is, parseConfig);
-        }
-
+        List<Map<String, String>> records = excelParserService.parseExcel(inputStream, parseConfig);
         log.info("共解析 {} 条 SQL 记录", records.size());
 
-        int saved = 0;
-        for (Map<String, String> rec : records) {
+        int total = records.size();
+        int succeeded = 0;
+        int failed = 0;
+
+        for (int i = 0; i < records.size(); i++) {
             try {
-                saveRecord(rec);
-                saved++;
-                if (saved % 20 == 0) {
-                    log.info("已导入 {}/{}", saved, records.size());
-                }
+                saveRecord(records.get(i));
+                succeeded++;
             } catch (Exception e) {
-                log.error("导入记录失败: sql_id={}, error={}", rec.get("sql_id"), e.getMessage());
+                failed++;
+                log.error("导入记录失败: sql_id={}, error={}", records.get(i).get("sql_id"), e.getMessage());
             }
         }
 
-        log.info("导入完成！成功导入 {} 条记录到数据库", saved);
-        log.info("可通过 GET /api/sqllineage/analyses 查询已导入的数据");
+        log.info("导入完成！成功 {} 条，失败 {} 条", succeeded, failed);
+        return new ImportResult(total, succeeded, failed);
     }
 
-    private void saveRecord(Map<String, String> rec) {
+    @Transactional
+    protected void saveRecord(Map<String, String> rec) {
         String sqlText = rec.get("sql_text");
         if (sqlText == null || sqlText.isBlank()) return;
 
@@ -103,23 +101,27 @@ public class DatabaseImporter implements CommandLineRunner {
 
         String tablesRef = rec.get("tables_referenced");
         if (tablesRef != null && !tablesRef.isBlank()) {
-            for (String tbl : tablesRef.split(",")) {
-                tbl = tbl.trim();
-                if (!tbl.isEmpty()) {
-                    tableNodeRepository.save(LineageTableNodeEntity.builder()
-                            .analysisId(analysisId).tableName(tbl).nodeType("source").build());
-                }
+            List<String> sources = Arrays.stream(tablesRef.split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).toList();
+            List<LineageTableNodeEntity> sourceEntities = sources.stream()
+                    .map(tbl -> LineageTableNodeEntity.builder()
+                            .analysisId(analysisId).tableName(tbl).nodeType("source").build())
+                    .toList();
+            if (!sourceEntities.isEmpty()) {
+                tableNodeRepository.saveAll(sourceEntities);
             }
         }
 
         String tablesAff = rec.get("tables_affected");
         if (tablesAff != null && !tablesAff.isBlank()) {
-            for (String tbl : tablesAff.split(",")) {
-                tbl = tbl.trim();
-                if (!tbl.isEmpty()) {
-                    tableNodeRepository.save(LineageTableNodeEntity.builder()
-                            .analysisId(analysisId).tableName(tbl).nodeType("target").build());
-                }
+            List<String> targets = Arrays.stream(tablesAff.split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).toList();
+            List<LineageTableNodeEntity> targetEntities = targets.stream()
+                    .map(tbl -> LineageTableNodeEntity.builder()
+                            .analysisId(analysisId).tableName(tbl).nodeType("target").build())
+                    .toList();
+            if (!targetEntities.isEmpty()) {
+                tableNodeRepository.saveAll(targetEntities);
             }
         }
 
@@ -128,13 +130,23 @@ public class DatabaseImporter implements CommandLineRunner {
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
             List<String> targets = Arrays.stream(tablesAff.split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
+            List<LineageRelationEntity> relationEntities = new ArrayList<>();
             for (String src : sources) {
                 for (String tgt : targets) {
-                    relationRepository.save(LineageRelationEntity.builder()
+                    relationEntities.add(LineageRelationEntity.builder()
                             .analysisId(analysisId).sourceTable(src)
                             .targetTable(tgt).relationType("reference").build());
                 }
             }
+            if (!relationEntities.isEmpty()) {
+                relationRepository.saveAll(relationEntities);
+            }
         }
+    }
+
+    /**
+     * 导入结果
+     */
+    public record ImportResult(int total, int succeeded, int failed) {
     }
 }
