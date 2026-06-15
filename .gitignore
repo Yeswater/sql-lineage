@@ -1,0 +1,21 @@
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Build
+target/
+*.class
+*.jar
+*.war
+
+# Maven
+log/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS
+.DS_Store
+Thumbs.db

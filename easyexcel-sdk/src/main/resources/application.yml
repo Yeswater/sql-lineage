@@ -1,0 +1,11 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: easyexcel-sdk
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB

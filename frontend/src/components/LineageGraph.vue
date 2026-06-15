@@ -1,0 +1,253 @@
+<template>
+  <div ref="container" class="lineage-graph" :style="{ width: '100%', height: height + 'px' }">
+    <div v-if="!nodes.length" class="empty-hint">
+      <el-empty description="暂无血缘数据" />
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, watch, nextTick } from 'vue'
+import * as d3 from 'd3'
+
+const props = defineProps({
+  nodes: { type: Array, default: () => [] },
+  relations: { type: Array, default: () => [] },
+  height: { type: Number, default: 600 }
+})
+
+const container = ref(null)
+
+function renderGraph() {
+  if (!container.value || !props.nodes.length) return
+
+  const el = container.value
+  const width = el.clientWidth || 1000
+  const height = props.height
+  el.innerHTML = ''
+
+  const svg = d3.select(el)
+    .append('svg')
+    .attr('width', width)
+    .attr('height', height)
+    .style('background', '#f8f9fa')
+
+  // zoom & pan
+  const g = svg.append('g')
+  svg.call(d3.zoom()
+    .scaleExtent([0.3, 3])
+    .on('zoom', (e) => g.attr('transform', e.transform))
+  )
+
+  // Build graph data
+  const nodeMap = new Map()
+  const graphNodes = []
+  const graphLinks = []
+
+  // Use compound key (tableName::nodeType) so the same table can appear
+  // as both source and target without being deduped.
+  props.nodes.forEach(n => {
+    const baseId = n.alias || n.tableName
+    const lookupKey = baseId + '::' + n.nodeType
+    if (!nodeMap.has(lookupKey)) {
+      nodeMap.set(lookupKey, {
+        id: baseId,
+        tableName: n.tableName,
+        alias: n.alias,
+        nodeType: n.nodeType,
+        columns: n.columns ? n.columns.split(',').map(c => c.trim()).filter(Boolean) : []
+      })
+      graphNodes.push(nodeMap.get(lookupKey))
+    }
+  })
+
+  props.relations.forEach(r => {
+    const sid = r.sourceTable + '::source'
+    const tid = r.targetTable + '::target'
+    if (nodeMap.has(sid) && nodeMap.has(tid)) {
+      const s = nodeMap.get(sid)
+      const t = nodeMap.get(tid)
+      graphLinks.push({
+        sourceNode: s,
+        targetNode: t,
+        sourceColumn: r.sourceColumn,
+        targetColumn: r.targetColumn,
+        relationType: r.relationType
+      })
+    }
+  })
+
+  if (!graphNodes.length) return
+
+  // Layout: fixed positions
+  const padding = 60
+  const nodeWidth = 180
+  const nodeHeight = 36
+  const sourceNodes = graphNodes.filter(n => n.nodeType === 'source')
+  const targetNodes = graphNodes.filter(n => n.nodeType !== 'source')
+
+  const colWidth = width / 3
+  const rowHeight = Math.max(nodeHeight + 20, (height - padding * 2) / Math.max(sourceNodes.length, targetNodes.length, 1))
+
+  sourceNodes.forEach((n, i) => {
+    n.x = colWidth * 0.5 + padding
+    n.y = padding + i * rowHeight + rowHeight / 2
+    n.fx = n.x
+  })
+  targetNodes.forEach((n, i) => {
+    n.x = colWidth * 2.0
+    n.y = padding + i * rowHeight + rowHeight / 2
+    n.fx = n.x
+  })
+
+  // Draw edges first (behind nodes)
+  const linkGroup = g.append('g').attr('class', 'links')
+
+  graphLinks.forEach(link => {
+    const source = link.sourceNode
+    const target = link.targetNode
+    if (!source || !target) return
+
+    const x1 = source.x + nodeWidth / 2
+    const y1 = source.y
+    const x2 = target.x - nodeWidth / 2
+    const y2 = target.y
+
+    // Path with curve
+    const path = linkGroup.append('path')
+      .attr('d', `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`)
+      .attr('fill', 'none')
+      .attr('stroke', getRelationColor(link.relationType))
+      .attr('stroke-width', 1.5)
+      .attr('stroke-opacity', 0.6)
+      .attr('marker-end', `url(#arrow-${link.relationType || 'default'})`)
+
+    // Label on edge midpoint
+    const mx = (x1 + x2) / 2
+    const my = (y1 + y2) / 2 - 8
+    linkGroup.append('text')
+      .attr('x', mx)
+      .attr('y', my)
+      .attr('text-anchor', 'middle')
+      .attr('font-size', 10)
+      .attr('fill', getRelationColor(link.relationType))
+      .attr('opacity', 0.8)
+      .text(link.sourceColumn ? `${link.sourceColumn} → ${link.targetColumn || '?'}` : '')
+  })
+
+  // Arrow markers
+  const defs = svg.append('defs')
+  const relationTypes = [...new Set(props.relations.map(r => r.relationType || 'default'))]
+  relationTypes.forEach(type => {
+    defs.append('marker')
+      .attr('id', `arrow-${type}`)
+      .attr('viewBox', '0 -5 10 10')
+      .attr('refX', 10)
+      .attr('refY', 0)
+      .attr('markerWidth', 8)
+      .attr('markerHeight', 8)
+      .attr('orient', 'auto')
+      .append('path')
+      .attr('d', 'M0,-5L10,0L0,5')
+      .attr('fill', getRelationColor(type))
+  })
+
+  // Draw nodes
+  const nodeGroup = g.append('g').attr('class', 'nodes')
+
+  graphNodes.forEach(n => {
+    const isSource = n.nodeType === 'source'
+    const bgColor = isSource ? '#e3f2fd' : '#e8f5e9'
+    const borderColor = isSource ? '#1565c0' : '#2e7d32'
+    const textColor = isSource ? '#0d47a1' : '#1b5e20'
+
+    const gNode = nodeGroup.append('g')
+      .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y - nodeHeight / 2})`)
+      .style('cursor', 'pointer')
+
+    // Tooltip
+    const colText = n.columns.length ? `列: ${n.columns.join(', ')}` : '无列信息'
+    gNode.append('title')
+      .text(`${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${n.nodeType}\n${colText}`)
+
+    // Background rect
+    gNode.append('rect')
+      .attr('width', nodeWidth)
+      .attr('height', nodeHeight)
+      .attr('rx', 6)
+      .attr('ry', 6)
+      .attr('fill', bgColor)
+      .attr('stroke', borderColor)
+      .attr('stroke-width', 2)
+
+    // Table name
+    gNode.append('text')
+      .attr('x', nodeWidth / 2)
+      .attr('y', nodeHeight / 2)
+      .attr('text-anchor', 'middle')
+      .attr('dominant-baseline', 'middle')
+      .attr('font-size', 13)
+      .attr('font-weight', 600)
+      .attr('fill', textColor)
+      .text(n.tableName)
+
+    // Alias tag
+    if (n.alias && n.alias !== n.tableName) {
+      gNode.append('text')
+        .attr('x', nodeWidth / 2)
+        .attr('y', nodeHeight + 14)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', 10)
+        .attr('fill', '#666')
+        .text(`AS ${n.alias}`)
+    }
+
+    // Columns list below node
+    if (n.columns.length > 0) {
+      const colG = nodeGroup.append('g')
+        .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y + nodeHeight / 2 + 4})`)
+
+      n.columns.forEach((col, ci) => {
+        colG.append('text')
+          .attr('x', nodeWidth / 2)
+          .attr('y', ci * 16 + 12)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', 10)
+          .attr('fill', '#888')
+          .text(`📊 ${col}`)
+      })
+    }
+  })
+}
+
+function getRelationColor(type) {
+  const colors = {
+    select: '#1565c0',
+    join: '#e65100',
+    where: '#6a1b9a',
+    insert: '#2e7d32',
+    update: '#c62828',
+    delete: '#d84315',
+    expression: '#00838f'
+  }
+  return colors[type] || '#78909c'
+}
+
+onMounted(() => nextTick(renderGraph))
+watch(() => [props.nodes, props.relations], () => nextTick(renderGraph), { deep: true })
+</script>
+
+<style scoped>
+.lineage-graph {
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+}
+.empty-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+</style>
