@@ -72,6 +72,7 @@
               <div style="display: flex; align-items: center; gap: 8px">
                 <el-tag size="small" style="margin-right: 4px">🔵 源表</el-tag>
                 <el-tag type="success" size="small">🟢 目标表</el-tag>
+                <el-tag type="warning" size="small" v-if="(detail.ingestedTables || []).length">🟣 基线表</el-tag>
                 <el-divider direction="vertical" />
                 <el-button size="small" @click="handleExportSvg">
                   <el-icon><Picture /></el-icon> SVG
@@ -86,6 +87,7 @@
             ref="graphRef"
             :nodes="detail.nodes || []"
             :relations="detail.relations || []"
+            :baseline-nodes="detail.ingestedTables || []"
             :height="700"
           />
         </el-card>
@@ -148,15 +150,19 @@ async function handleExportExcel() {
       properties: { tabColor: { argb: 'FF1565C0' } }
     })
 
-    const pngBlob = await graphRef.value.exportAsImageBlob()
-    const imageId = workbook.addImage({
-      buffer: await pngBlob.arrayBuffer(),
-      extension: 'png'
-    })
-    imageSheet.addImage(imageId, {
-      tl: { col: 0, row: 0 },
-      ext: { width: 800, height: 500 }
-    })
+    try {
+      const pngBlob = await graphRef.value.exportAsImageBlob()
+      const imageId = workbook.addImage({
+        buffer: await pngBlob.arrayBuffer(),
+        extension: 'png'
+      })
+      imageSheet.addImage(imageId, {
+        tl: { col: 0, row: 0 },
+        ext: { width: 800, height: 500 }
+      })
+    } catch {
+      imageSheet.addRow(['图谱未渲染或无数据'])
+    }
     imageSheet.getColumn('A').width = 60
     imageSheet.getRow(1).height = 20
 
@@ -209,23 +215,126 @@ async function handleExportExcel() {
       })
     })
 
-    // ---------- Sheet 4: SQL 语句 ----------
-    const sqlSheet = workbook.addWorksheet('SQL 语句', {
+    // ---------- Sheet 4: 解析元信息 ----------
+    const metaSheet = workbook.addWorksheet('解析元信息', {
+      properties: { tabColor: { argb: 'FF00838F' } }
+    })
+    metaSheet.columns = [
+      { header: '属性', key: 'key', width: 22 },
+      { header: '值', key: 'value', width: 60 }
+    ]
+    metaSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    metaSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00838F' } }
+
+    const analysis = detail.value.analysis || {}
+    const tableNodes = detail.value.nodes || []
+    const lineageRelations = detail.value.relations || []
+    const sqlText = analysis.originalSql || ''
+    const sqlLines = sqlText.split('\n').length
+    const sqlCharCount = sqlText.length
+
+    const sourceNodes = tableNodes.filter((n) => n.nodeType === 'source')
+    const targetNodes = tableNodes.filter((n) => n.nodeType !== 'source')
+
+    metaSheet.addRow(['分析 ID', analysis.id || '-'])
+    metaSheet.addRow(['SQL 行数', sqlLines])
+    metaSheet.addRow(['SQL 字符数', sqlCharCount])
+    metaSheet.addRow(['源表数量', sourceNodes.length])
+    metaSheet.addRow(['目标表数量', targetNodes.length])
+    metaSheet.addRow(['表节点总数', tableNodes.length])
+    metaSheet.addRow(['字段关系数量', lineageRelations.length])
+    metaSheet.addRow(['分析时间', formatTime(analysis.createdAt)])
+    metaSheet.addRow(['摘要', analysis.summary || '-'])
+
+    // 元信息所有单元格自动换行
+    for (let i = 2; i <= metaSheet.rowCount; i++) {
+      metaSheet.getRow(i).getCell(2).alignment = { wrapText: true, vertical: 'top' }
+    }
+
+    // ---------- Sheet 5: 列可选项 ----------
+    const colSheet = workbook.addWorksheet('列可选项', {
       properties: { tabColor: { argb: 'FF6A1B9A' } }
     })
+    colSheet.columns = [
+      { header: '列名', key: 'columnName', width: 24 },
+      { header: '所属表', key: 'table', width: 24 },
+      { header: '节点类型', key: 'nodeType', width: 12 },
+      { header: '关联关系类型', key: 'relationType', width: 14 }
+    ]
+    colSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    colSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6A1B9A' } }
 
-    // SQL 标题行
+    // 从节点 columns 提取：各表的列
+    const addedCols = new Set()
+    tableNodes.forEach((n) => {
+      const cols = n.columns
+        ? n.columns.split(',').map((c) => c.trim()).filter(Boolean)
+        : []
+      cols.forEach((col) => {
+        const key = `${n.tableName}::${col}`
+        if (!addedCols.has(key)) {
+          addedCols.add(key)
+          colSheet.addRow({
+            columnName: col,
+            table: n.tableName,
+            nodeType: n.nodeType,
+            relationType: ''
+          })
+        }
+      })
+    })
+
+    // 从关系 sourceColumn / targetColumn 提取补充
+    lineageRelations.forEach((r) => {
+      ;[r.sourceColumn, r.targetColumn].forEach((col, ci) => {
+        if (!col || !col.trim()) return
+        const tbl = ci === 0 ? r.sourceTable : r.targetTable
+        const key = `${tbl}::${col.trim()}`
+        if (!addedCols.has(key)) {
+          addedCols.add(key)
+          colSheet.addRow({
+            columnName: col.trim(),
+            table: tbl,
+            nodeType: '',
+            relationType: r.relationType || ''
+          })
+        }
+      })
+    })
+
+    // 按列名排序（保护 rowCount 为 1 时 getRows 返回 null）
+    const colRowCount = Math.max(0, colSheet.rowCount - 1)
+    if (colRowCount > 0) {
+      const colRows = (colSheet.getRows(2, colRowCount) || []).filter(Boolean)
+      colRows.sort((a, b) => {
+        const ca = (a.getCell(1).value || '').toString()
+        const cb = (b.getCell(1).value || '').toString()
+        return ca.localeCompare(cb)
+      })
+      // 重写排序后的内容
+      colRows.forEach((row, idx) => {
+        colSheet.getRow(idx + 2).getCell(1).value = row.getCell(1).value
+        colSheet.getRow(idx + 2).getCell(2).value = row.getCell(2).value
+        colSheet.getRow(idx + 2).getCell(3).value = row.getCell(3).value
+        colSheet.getRow(idx + 2).getCell(4).value = row.getCell(4).value
+      })
+    }
+
+    // ---------- Sheet 6: SQL 语句 ----------
+    const sqlSheet = workbook.addWorksheet('SQL 语句', {
+      properties: { tabColor: { argb: 'FF1565C0' } }
+    })
+
     sqlSheet.getCell('A1').value = '字段'
     sqlSheet.getCell('B1').value = '内容'
     sqlSheet.getRow(1).font = { bold: true }
     sqlSheet.getColumn('A').width = 14
     sqlSheet.getColumn('B').width = 80
 
-    sqlSheet.addRow(['原始 SQL', detail.value.analysis?.originalSql || ''])
-    sqlSheet.addRow(['摘要', detail.value.analysis?.summary || ''])
-    sqlSheet.addRow(['分析时间', formatTime(detail.value.analysis?.createdAt) || ''])
+    sqlSheet.addRow(['原始 SQL', analysis.originalSql || ''])
+    sqlSheet.addRow(['摘要', analysis.summary || ''])
+    sqlSheet.addRow(['分析时间', formatTime(analysis.createdAt) || ''])
 
-    // 设置 SQL 单元格自动换行
     sqlSheet.getCell('B2').alignment = { wrapText: true, vertical: 'top' }
     sqlSheet.getRow(2).height = 200
 
