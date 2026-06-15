@@ -25,6 +25,10 @@ public class LineageAnalysis {
     @Column(name = "raw_response", columnDefinition = "TEXT")
     private String rawResponse;
 
+    /** SQL 类型：DDL / DML / DQL */
+    @Column(name = "sql_type", length = 20)
+    private String sqlType;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

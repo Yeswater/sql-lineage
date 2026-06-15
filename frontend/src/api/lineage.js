@@ -66,3 +66,40 @@ export function analyzeSql(sqlText) {
 export function analyzeRequest(request) {
   return api.post('/analyze', request)
 }
+
+// ---------- 集成 API（Excel 导入 → SQL → 血缘分析）----------
+
+const integrationApi = axios.create({
+  baseURL: '/api/v1/integration',
+  timeout: 120000
+})
+
+// 同样添加解包拦截器
+integrationApi.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code !== 200) {
+        ElMessage.error(data.message || '请求失败')
+        return Promise.reject(new Error(data.message))
+      }
+      response.data = data.data
+    }
+    return response
+  },
+  (error) => { return Promise.reject(error) }
+)
+
+/**
+ * 上传 Excel 并执行全链路：解析 → SQL 生成 → 血缘分析
+ */
+export function importExcelLineage(file, tableName = 'import_table', sheetName = '', sheetIndex = null) {
+  const formData = new FormData()
+  formData.append('file', file)
+  if (tableName) formData.append('tableName', tableName)
+  if (sheetName) formData.append('sheetName', sheetName)
+  if (sheetIndex !== null) formData.append('sheetIndex', sheetIndex)
+  return integrationApi.post('/excel-lineage', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}

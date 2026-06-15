@@ -3,11 +3,13 @@ package com.wateryes.sqllineage.controller;
 import com.wateryes.easyexcel.common.BizCode;
 import com.wateryes.easyexcel.common.BusinessException;
 import com.wateryes.easyexcel.common.Result;
+import com.wateryes.sqllineage.entity.IngestedTable;
 import com.wateryes.sqllineage.entity.LineageAnalysis;
 import com.wateryes.sqllineage.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.entity.LineageTableNodeEntity;
 import com.wateryes.sqllineage.model.SqlLineageRequest;
 import com.wateryes.sqllineage.model.SqlLineageResult;
+import com.wateryes.sqllineage.repository.IngestedTableRepository;
 import com.wateryes.sqllineage.repository.LineageAnalysisRepository;
 import com.wateryes.sqllineage.repository.LineageRelationRepository;
 import com.wateryes.sqllineage.repository.LineageTableNodeRepository;
@@ -41,6 +43,9 @@ public class SqlLineageController {
 
     @Autowired
     private LineageRelationRepository relationRepository;
+
+    @Autowired
+    private IngestedTableRepository ingestedTableRepository;
 
     // ---------- 分析 API ----------
 
@@ -82,7 +87,7 @@ public class SqlLineageController {
     }
 
     /**
-     * 查询分析详情
+     * 查询分析详情（含与本次分析相关的基线元数据）
      */
     @GetMapping("/analyses/{id}")
     public Result<Map<String, Object>> getAnalysisDetail(@PathVariable Long id) {
@@ -94,10 +99,25 @@ public class SqlLineageController {
         List<LineageTableNodeEntity> nodes = tableNodeRepository.findByAnalysisId(id);
         List<LineageRelationEntity> relations = relationRepository.findByAnalysisId(id);
 
+        // 收集所有涉及的表名，查询对应的基线元数据
+        Set<String> tableNames = new LinkedHashSet<>();
+        for (LineageTableNodeEntity node : nodes) {
+            if (node.getTableName() != null) {
+                tableNames.add(node.getTableName());
+            }
+        }
+        List<IngestedTable> ingestedTables = new ArrayList<>();
+        if (!tableNames.isEmpty()) {
+            ingestedTables = tableNames.stream()
+                    .flatMap(name -> ingestedTableRepository.findByTableName(name).stream())
+                    .toList();
+        }
+
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("analysis", analysisOpt.get());
         detail.put("nodes", nodes);
         detail.put("relations", relations);
+        detail.put("ingestedTables", ingestedTables);
         return Result.success(detail);
     }
 

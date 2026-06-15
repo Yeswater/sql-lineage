@@ -11,6 +11,7 @@ import com.wateryes.sqllineage.model.*;
 import com.wateryes.sqllineage.repository.LineageAnalysisRepository;
 import com.wateryes.sqllineage.repository.LineageRelationRepository;
 import com.wateryes.sqllineage.repository.LineageTableNodeRepository;
+import com.wateryes.sqllineage.service.MetadataService;
 import com.wateryes.sqllineage.service.SqlLineageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +31,13 @@ import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * SQL 血缘分析服务实现
  * <p>
- * 职责：AI 调用 → 结果解析 → 持久化编排。
+ * 职责：提取表名 → 注入基线上下文 → AI 调用 → 结果解析 → 持久化编排。
  * 包含 SQL 文本 MD5 缓存（减少重复 AI 调用）和重试逻辑。
  *
  * @author wateryes
@@ -47,9 +49,6 @@ public class SqlLineageServiceImpl implements SqlLineageService {
 
     /** 最大重试次数 */
     private static final int MAX_RETRIES = 2;
-
-    /** AI 调用超时（秒） */
-    private static final long AI_TIMEOUT_SECONDS = 60;
 
     /** 简单内存缓存：SQL MD5 → 原始 AI 响应文本 */
     private final Map<String, CacheEntry> responseCache = new ConcurrentHashMap<>();
@@ -75,11 +74,15 @@ public class SqlLineageServiceImpl implements SqlLineageService {
     @Autowired
     private LineageRelationRepository relationRepository;
 
+    @Autowired
+    private MetadataService metadataService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final String SYSTEM_PROMPT = """
             你是一个专业的 SQL 血缘分析专家。请分析用户提供的 SQL 语句，输出结构化 JSON，
             字段说明：
+            - sqlType: SQL 类型，DDL/DML/DQL
             - summary: 血缘分析摘要
             - sourceTables: 源表列表，每个元素包含 tableName(表名), alias(别名), type(类型: table/view/cte/subquery), columns(涉及的列名列表)
             - targetTables: 目标表列表，结构与 sourceTables 一致
@@ -93,21 +96,27 @@ public class SqlLineageServiceImpl implements SqlLineageService {
             ```
             %s
             ```
+            %s
             请分析上述 SQL 的数据血缘关系。
             """;
 
     @Override
     public SqlLineageResult analyzeLineage(SqlLineageRequest request) {
-        return doAnalyze(request.getSqlText());
+        return doAnalyze(request.getSqlText(), request.getTableSchemas());
     }
 
     @Override
     public SqlLineageResult analyzeLineage(String sqlText) {
-        return doAnalyze(sqlText);
+        return doAnalyze(sqlText, null);
     }
 
     @Transactional
     protected SqlLineageResult doAnalyze(String sqlText) {
+        return doAnalyze(sqlText, null);
+    }
+
+    @Transactional
+    protected SqlLineageResult doAnalyze(String sqlText, List<TableSchema> externalSchemas) {
         SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
                 .originalSql(sqlText);
 
@@ -123,20 +132,44 @@ public class SqlLineageServiceImpl implements SqlLineageService {
             return result;
         }
 
-        // 2. 调用 AI（带重试）
-        String responseContent = callAiWithRetry(sqlText);
+        // 2. 构建上下文：提取 SQL 涉及的表名 → 查询基线元数据 + 历史分析结果
+        Set<String> tableNames = metadataService.extractTableNames(sqlText);
+        List<TableSchema> contextSchemas = metadataService.buildContextForTables(tableNames);
+
+        // 如果请求中传入了外部表结构，合并进去
+        if (externalSchemas != null && !externalSchemas.isEmpty()) {
+            // 外部 schema 优先级更高
+            contextSchemas = externalSchemas;
+        }
+
+        String contextPrompt = metadataService.buildContextPrompt(contextSchemas);
+
+        // 3. 调用 AI（带重试），传入上下文
+        String responseContent = callAiWithRetry(sqlText, contextPrompt);
         builder.rawResponse(responseContent);
 
-        // 3. 写入缓存
+        // 4. 写入缓存
         if (responseCache.size() >= CACHE_MAX_SIZE) {
             responseCache.clear();
         }
         responseCache.put(sqlMd5, new CacheEntry(responseContent));
 
-        // 4. 解析 AI 响应
+        // 5. 解析 AI 响应
         parseAndPopulate(builder, responseContent);
 
         SqlLineageResult result = builder.build();
+
+        // 6. 解析并设置 sqlType
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(responseContent,
+                    new TypeReference<Map<String, Object>>() {});
+            if (parsed.containsKey("sqlType")) {
+                result.setSqlType(parsed.get("sqlType").toString());
+            }
+        } catch (Exception e) {
+            log.debug("解析 sqlType 失败，忽略: {}", e.getMessage());
+        }
+
         persistResult(result);
         return result;
     }
@@ -177,18 +210,17 @@ public class SqlLineageServiceImpl implements SqlLineageService {
     /**
      * 调用 AI 并支持重试
      */
-    private String callAiWithRetry(String sqlText) {
+    private String callAiWithRetry(String sqlText, String contextPrompt) {
         Exception lastException = null;
 
         for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
             try {
                 if (attempt > 0) {
                     log.info("重试 AI 调用 (第 {}/{} 次)", attempt, MAX_RETRIES);
-                    Thread.sleep(1000L * attempt); // 退避：1s, 2s
+                    Thread.sleep(1000L * attempt);
                 }
-                return callAi(sqlText);
+                return callAi(sqlText, contextPrompt);
             } catch (BusinessException e) {
-                // 已知业务异常，不重试
                 throw e;
             } catch (Exception e) {
                 lastException = e;
@@ -202,10 +234,10 @@ public class SqlLineageServiceImpl implements SqlLineageService {
     }
 
     /**
-     * 实际 AI 调用
+     * 实际 AI 调用，注入基线上下文字符串
      */
-    private String callAi(String sqlText) {
-        String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText);
+    private String callAi(String sqlText, String contextPrompt) {
+        String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
 
         if (chatClient != null) {
             return chatClient.prompt()
@@ -236,6 +268,7 @@ public class SqlLineageServiceImpl implements SqlLineageService {
                     .originalSql(result.getOriginalSql())
                     .summary(result.getSummary())
                     .rawResponse(result.getRawResponse())
+                    .sqlType(result.getSqlType())
                     .build();
             analysis = analysisRepository.save(analysis);
             Long analysisId = analysis.getId();
@@ -304,7 +337,6 @@ public class SqlLineageServiceImpl implements SqlLineageService {
             byte[] digest = md.digest(text.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
-            // 不可能发生
             return String.valueOf(text.hashCode());
         }
     }
