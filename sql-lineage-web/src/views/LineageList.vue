@@ -198,14 +198,18 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, View, Delete, Upload, FolderOpened } from '@element-plus/icons-vue'
 import { listAnalyses, deleteAnalysis, analyzeSql, importExcelLineage } from '../api/lineage'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+
+// 加载状态带超时保护：若请求卡死，超时后自动关闭加载
 const loading = ref(true)
+let loadingTimeout = null
+
 const analyses = ref([])
 const total = ref(0)
 const currentPage = ref(1)
@@ -250,17 +254,36 @@ function formatTime(t) {
   return t ? new Date(t).toLocaleString('zh-CN') : '-'
 }
 
+/**
+ * 带超时保护的数据加载
+ * - 15 秒超时自动关闭 loading，防止因请求卡死导致页面一直转圈
+ * - 前后端 page 参数统一使用 1-indexed
+ */
 async function fetchData() {
   loading.value = true
+  // 超时保护：15 秒后自动停止 loading，避免一直转圈
+  if (loadingTimeout) clearTimeout(loadingTimeout)
+  loadingTimeout = setTimeout(() => {
+    loading.value = false
+    ElMessage.warning('请求超时，请检查后端服务是否正常运行')
+  }, 15000)
+
   try {
-    const res = await listAnalyses(currentPage.value - 1, pageSize.value)
-    if (res.data) {
-      analyses.value = res.data.content || res.data
-      total.value = res.data.totalElements || (Array.isArray(res.data) ? res.data.length : 0)
+    const res = await listAnalyses(currentPage.value, pageSize.value)
+    if (res && res.data) {
+      analyses.value = res.data.records || []
+      total.value = res.data.total || 0
+    } else {
+      analyses.value = []
+      total.value = 0
     }
   } catch (e) {
+    console.error('[fetchData] 加载分析历史失败:', e)
     analyses.value = []
+    total.value = 0
   } finally {
+    clearTimeout(loadingTimeout)
+    loadingTimeout = null
     loading.value = false
   }
 }
@@ -332,7 +355,14 @@ async function handleImport() {
   }
 }
 
-onMounted(fetchData)
+onMounted(() => {
+  fetchData()
+})
+
+onBeforeUnmount(() => {
+  if (loadingTimeout) clearTimeout(loadingTimeout)
+  loadingTimeout = null
+})
 </script>
 
 <style scoped>

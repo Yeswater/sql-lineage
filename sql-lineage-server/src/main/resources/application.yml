@@ -17,12 +17,16 @@ spring:
       max-request-size: 50MB
 
   ai:
+    # 是否跳过 SSL 证书验证（内网部署时设为 true，避免证书问题）
+    # 注意：生产外网环境请设为 false
+    ignore-ssl-verification: ${AI_IGNORE_SSL:true}
     openai:
       api-key: ${AI_API_KEY:}
+      # DeepSeek 兼容 OpenAI 格式的接口地址
       base-url: https://api.deepseek.com
       chat:
         options:
-          model: deepseek-chat
+          model: deepseek-v4-pro
           temperature: 0.1
 
 # MyBatis Plus 配置

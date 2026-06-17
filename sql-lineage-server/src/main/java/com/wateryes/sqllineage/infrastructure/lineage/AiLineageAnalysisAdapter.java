@@ -1,8 +1,10 @@
 package com.wateryes.sqllineage.infrastructure.lineage;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.*;
 import com.wateryes.sqllineage.domain.shared.BizCode;
@@ -13,6 +15,7 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNod
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import com.wateryes.sqllineage.infrastructure.util.SqlNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -22,13 +25,10 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * SQL 血缘分析服务实现
  * <p>
  * 职责：提取表名 → 注入基线上下文 → AI 调用 → 结果解析 → 持久化编排。
- * 包含 SQL 文本 MD5 缓存（减少重复 AI 调用）和重试逻辑。
+ * 包含 SQL 文本 MD5 缓存（减少重复 AI 调用）。不内置自动重试，超时或错误由页面手动重试。
  *
  * @author wateryes
  */
@@ -46,9 +46,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     private static final Logger log = LoggerFactory.getLogger(AiLineageAnalysisAdapter.class);
-
-    /** 最大重试次数 */
-    private static final int MAX_RETRIES = 2;
 
     /** 简单内存缓存：SQL MD5 → 原始 AI 响应文本 */
     private final Map<String, CacheEntry> responseCache = new ConcurrentHashMap<>();
@@ -76,6 +73,9 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     @Autowired
     private MetadataUseCase metadataService;
+
+    @Autowired(required = false)
+    private ContextMemoryService contextMemoryService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -110,12 +110,10 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
         return doAnalyze(sqlText, null);
     }
 
-    @Transactional
     protected SqlLineageResult doAnalyze(String sqlText) {
         return doAnalyze(sqlText, null);
     }
 
-    @Transactional
     protected SqlLineageResult doAnalyze(String sqlText, List<TableSchema> externalSchemas) {
         SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
                 .originalSql(sqlText);
@@ -128,12 +126,24 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             builder.rawResponse(cached.responseContent);
             parseAndPopulate(builder, cached.responseContent);
             SqlLineageResult result = builder.build();
+            result.setSqlMd5(sqlMd5);
             persistResult(result);
             return result;
         }
 
-        // 2. 构建上下文：提取 SQL 涉及的表名 → 查询基线元数据 + 历史分析结果
+        // 2. 注入上下文记忆（OpenCode 格式，避免每次全文分析）
         Set<String> tableNames = metadataService.extractTableNames(sqlText);
+        String memoryContext = "";
+        if (contextMemoryService != null) {
+            memoryContext = contextMemoryService.getRelevantContext(sqlText, tableNames);
+            if (memoryContext != null && !memoryContext.equals("{}") && !memoryContext.isBlank()) {
+                log.debug("注入上下文记忆: {}", memoryContext);
+            } else {
+                memoryContext = "";
+            }
+        }
+
+        // 3. 构建上下文：提取 SQL 涉及的表名 → 查询基线元数据 + 历史分析结果
         List<TableSchema> contextSchemas = metadataService.buildContextForTables(tableNames);
 
         // 如果请求中传入了外部表结构，合并进去
@@ -144,8 +154,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
         String contextPrompt = metadataService.buildContextPrompt(contextSchemas);
 
-        // 3. 调用 AI（带重试），传入上下文
-        String responseContent = callAiWithRetry(sqlText, contextPrompt);
+        // 3. 调用 AI（不重试，超时或错误由页面手动重试），传入上下文
+        String responseContent = callAi(sqlText, contextPrompt);
         builder.rawResponse(responseContent);
 
         // 4. 写入缓存
@@ -208,32 +218,6 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     }
 
     /**
-     * 调用 AI 并支持重试
-     */
-    private String callAiWithRetry(String sqlText, String contextPrompt) {
-        Exception lastException = null;
-
-        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-            try {
-                if (attempt > 0) {
-                    log.info("重试 AI 调用 (第 {}/{} 次)", attempt, MAX_RETRIES);
-                    Thread.sleep(1000L * attempt);
-                }
-                return callAi(sqlText, contextPrompt);
-            } catch (BusinessException e) {
-                throw e;
-            } catch (Exception e) {
-                lastException = e;
-                log.warn("AI 调用失败 (第 {} 次): {}", attempt + 1, e.getMessage());
-            }
-        }
-
-        throw new BusinessException(BizCode.AI_CALL_FAILED,
-                "AI 调用失败（已重试 " + MAX_RETRIES + " 次）: " +
-                        (lastException != null ? lastException.getMessage() : "未知错误"));
-    }
-
-    /**
      * 实际 AI 调用，注入基线上下文字符串
      */
     private String callAi(String sqlText, String contextPrompt) {
@@ -253,22 +237,38 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                     new UserMessage(userPrompt)
             ));
             var response = chatModel.call(prompt);
-            return response.getResult().getOutput().getContent();
+            return response.getResult().getOutput().getText();
         }
 
         throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
     }
 
     /**
-     * 持久化分析结果（批量写入避免 N+1）
+     * 持久化分析结果——基于规范化 SQL 的 MD5 进行数据库层面去重
      */
-    private void persistResult(SqlLineageResult result) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    protected Long persistResult(SqlLineageResult result) {
         try {
+            String sqlText = result.getOriginalSql();
+            if (sqlText == null || sqlText.isBlank()) {
+                return null;
+            }
+
+            // 通过 SqlNormalizer 计算规范化 MD5
+            String sqlMd5 = SqlNormalizer.md5(sqlText);
+
+            // 检查是否已存在相同 MD5 的记录（即相同 SQL 内容），若存在则跳过持久化
+            if (existsByMd5(sqlMd5)) {
+                log.info("SQL 已存在（基于规范化 MD5 去重），跳过持久化，md5={}", sqlMd5);
+                return null;
+            }
+
             LineageAnalysisEntity analysis = LineageAnalysisEntity.builder()
-                    .originalSql(result.getOriginalSql())
+                    .originalSql(sqlText)
                     .summary(result.getSummary())
                     .rawResponse(result.getRawResponse())
                     .sqlType(result.getSqlType())
+                    .sqlMd5(sqlMd5)
                     .build();
             analysisMapper.insert(analysis);
             Long analysisId = analysis.getId();
@@ -317,22 +317,44 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             }
 
             log.info("血缘分析结果已持久化，analysisId={}", analysisId);
+
+            // 记录上下文记忆（OpenCode 兼容）
+            if (contextMemoryService != null) {
+                try {
+                    contextMemoryService.recordAnalysisMemory(analysisId);
+                } catch (Exception e) {
+                    log.warn("记录上下文记忆失败: {}", e.getMessage());
+                }
+            }
+
+            return analysisId;
         } catch (Exception e) {
             log.error("持久化血缘分析结果失败", e);
+            return null;
         }
     }
 
     /**
-     * 计算 SQL 文本的 MD5（用于缓存键）
+     * 根据规范化 SQL 的 MD5 查询已存在的记录 ID
+     *
+     * @param sqlMd5 规范化 SQL 的 MD5
+     * @return 存在返回记录 ID，否则返回 null
+     */
+    private boolean existsByMd5(String sqlMd5) {
+        if (sqlMd5 == null || sqlMd5.isBlank()) {
+            return false;
+        }
+        return analysisMapper.selectCount(
+                new LambdaQueryWrapper<LineageAnalysisEntity>()
+                        .eq(LineageAnalysisEntity::getSqlMd5, sqlMd5)
+        ) > 0;
+    }
+
+    /**
+     * 计算规范化 SQL 的 MD5（用于内存缓存键）
      */
     private String md5(String text) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            byte[] digest = md.digest(text.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            return String.valueOf(text.hashCode());
-        }
+        return SqlNormalizer.md5(text);
     }
 
     /**

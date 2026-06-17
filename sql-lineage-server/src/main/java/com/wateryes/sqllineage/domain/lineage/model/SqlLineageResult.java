@@ -27,4 +27,7 @@ public class SqlLineageResult {
 
     /** SQL 类型：DDL / DML / DQL */
     private String sqlType;
+
+    /** 规范化 SQL 的 MD5（用于去重） */
+    private String sqlMd5;
 }

@@ -361,6 +361,7 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
     // 直接操作 DOM 节点，避免创建 d3 selection
     const pathEl = this.querySelector('path')
     pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
+    pathEl.setAttribute('fill', 'none')
     pathEl.setAttribute('stroke', color)
     pathEl.setAttribute('stroke-width', '1.5')
     pathEl.setAttribute('stroke-opacity', '0.6')

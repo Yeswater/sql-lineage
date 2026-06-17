@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.wateryes.sqllineage.infrastructure.persistence.mapper.AnalysisErrorLogMapper">
+
+    <!-- 实体映射结果 -->
+    <resultMap id="BaseResultMap" type="com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity">
+        <id column="id" property="id" />
+        <result column="task_id" property="taskId" />
+        <result column="sql_text" property="sqlText" />
+        <result column="sql_md5" property="sqlMd5" />
+        <result column="error_type" property="errorType" />
+        <result column="error_message" property="errorMessage" />
+        <result column="stack_trace" property="stackTrace" />
+        <result column="retry_count" property="retryCount" />
+        <result column="max_retry" property="maxRetry" />
+        <result column="retry_status" property="retryStatus" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+    </resultMap>
+
+    <!-- 全字段查询列 -->
+    <sql id="BaseColumnList">
+        id, task_id, sql_text, sql_md5, error_type, error_message, stack_trace,
+        retry_count, max_retry, retry_status, created_at, updated_at
+    </sql>
+
+    <!-- 按创建时间倒序分页查询错误日志，支持按 retryStatus 过滤 -->
+    <select id="selectPageByOrderByCreatedAtDesc" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM analysis_error_log
+        <where>
+            <if test="retryStatus != null and retryStatus != ''">
+                retry_status = #{retryStatus}
+            </if>
+        </where>
+        ORDER BY created_at DESC
+    </select>
+
+    <!-- 根据任务 ID 查询错误日志列表 -->
+    <select id="selectByTaskId" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM analysis_error_log
+        WHERE task_id = #{taskId}
+        ORDER BY created_at DESC
+    </select>
+
+    <!-- 更新重试状态和重试次数 -->
+    <update id="updateRetryStatus">
+        UPDATE analysis_error_log
+        SET retry_status = #{retryStatus},
+            updated_at   = NOW()
+            <if test="retryCount != null">
+            , retry_count = #{retryCount}
+            </if>
+        WHERE id = #{id}
+    </update>
+
+</mapper>

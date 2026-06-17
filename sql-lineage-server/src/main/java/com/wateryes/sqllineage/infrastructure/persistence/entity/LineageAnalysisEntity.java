@@ -2,7 +2,6 @@ package com.wateryes.sqllineage.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
-import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,6 +37,18 @@ public class LineageAnalysisEntity {
     /** SQL 类型：DDL / DML / DQL */
     @TableField("sql_type")
     private String sqlType;
+
+    /** 规范化 SQL 的 MD5 值（用于数据库层面去重） */
+    @TableField("sql_md5")
+    private String sqlMd5;
+
+    /** 所属批处理任务 ID */
+    @TableField("task_id")
+    private String taskId;
+
+    /** 流程状态：PENDING / RUNNING / COMPLETED / FAILED */
+    @TableField("flow_state")
+    private String flowState;
 
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)

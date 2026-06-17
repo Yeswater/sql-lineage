@@ -103,3 +103,79 @@ export function importExcelLineage(file, tableName = 'import_table', sheetName =
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
+
+// ---------- 错误日志 API ----------
+
+const errorApi = axios.create({
+  baseURL: '/api/v1/sqllineage/errors',
+  timeout: 120000
+})
+
+errorApi.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code !== 200) {
+        ElMessage.error(data.message || '请求失败')
+        return Promise.reject(new Error(data.message))
+      }
+      response.data = data.data
+    }
+    return response
+  },
+  (error) => { return Promise.reject(error) }
+)
+
+/** 分页查询错误日志 */
+export function listErrorLogs(page = 0, size = 20, retryStatus = '') {
+  const params = { page, size }
+  if (retryStatus) params.retryStatus = retryStatus
+  return errorApi.get('/', { params })
+}
+
+/** 查询单个错误日志详情 */
+export function getErrorLog(id) {
+  return errorApi.get(`/${id}`)
+}
+
+/** 重试单个错误日志 */
+export function retryErrorLog(id) {
+  return errorApi.post(`/${id}/retry`)
+}
+
+/** 批量重试所有 PENDING 状态的错误日志 */
+export function batchRetryErrorLogs() {
+  return errorApi.post('/batch-retry')
+}
+
+/** 删除错误日志 */
+export function deleteErrorLog(id) {
+  return errorApi.delete(`/${id}`)
+}
+
+// ---------- 线程池监控 API ----------
+
+const threadPoolApi = axios.create({
+  baseURL: '/api/v1/sqllineage/thread-pool',
+  timeout: 10000
+})
+
+threadPoolApi.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code !== 200) {
+        ElMessage.error(data.message || '请求失败')
+        return Promise.reject(new Error(data.message))
+      }
+      response.data = data.data
+    }
+    return response
+  },
+  (error) => { return Promise.reject(error) }
+)
+
+/** 获取线程池运行状态 */
+export function getThreadPoolStatus() {
+  return threadPoolApi.get('/status')
+}

@@ -1,0 +1,199 @@
+package com.wateryes.sqllineage.interfaces.rest;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.wateryes.sqllineage.application.ai.LineageChatService;
+import com.wateryes.sqllineage.application.lineage.AnalysisErrorLogService;
+import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
+import com.wateryes.sqllineage.application.lineage.SqlLineageOrchestratorService;
+import com.wateryes.sqllineage.application.lineage.ThreadPoolMonitorService;
+import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
+import com.wateryes.sqllineage.domain.shared.Result;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.ThreadPoolStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 系统管理控制器
+ * <p>
+ * 提供线程池监控、错误日志管理、流程状态跟踪、智能对话等系统级功能。
+ *
+ * @author wateryes
+ */
+@RestController
+@RequestMapping("/api/v1/system")
+public class SystemController {
+
+    @Autowired
+    private ThreadPoolMonitorService threadPoolMonitorService;
+
+    @Autowired
+    private AnalysisErrorLogService errorLogService;
+
+    @Autowired
+    private AnalysisTaskService taskService;
+
+    @Autowired
+    private AnalysisFlowNodeService flowNodeService;
+
+    @Autowired
+    private SqlLineageOrchestratorService orchestratorService;
+
+    @Autowired(required = false)
+    private LineageChatService chatService;
+
+    @Autowired(required = false)
+    private ContextMemoryService contextMemoryService;
+
+    // ========== 线程池监控 ==========
+
+    /**
+     * 获取所有线程池运行状态
+     */
+    @GetMapping("/thread-pools")
+    public Result<List<ThreadPoolStatus>> getThreadPoolStatus() {
+        return Result.success(threadPoolMonitorService.getAllPoolStatus());
+    }
+
+    // ========== 批处理任务 ==========
+
+    /**
+     * 获取最近的批处理任务列表
+     */
+    @GetMapping("/tasks/recent")
+    public Result<List<AnalysisTaskEntity>> getRecentTasks(
+            @RequestParam(defaultValue = "20") int limit) {
+        return Result.success(taskService.listRecent(limit));
+    }
+
+    /**
+     * 查询任务详情（含关联的错误日志和流程节点）
+     */
+    @GetMapping("/tasks/{taskId}")
+    public Result<Map<String, Object>> getTaskDetail(@PathVariable String taskId) {
+        AnalysisTaskEntity task = taskService.findByTaskId(taskId)
+                .orElse(null);
+        if (task == null) {
+            return Result.notFound("任务不存在: " + taskId);
+        }
+
+        List<AnalysisErrorLogEntity> errors = errorLogService.findByTaskId(taskId);
+        List<AnalysisFlowNodeEntity> flowNodes = flowNodeService.findByTaskId(taskId);
+
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("task", task);
+        detail.put("errors", errors);
+        detail.put("flowNodes", flowNodes);
+        return Result.success(detail);
+    }
+
+    // ========== 错误日志管理 ==========
+
+    /**
+     * 分页查询错误日志
+     */
+    @GetMapping("/error-logs")
+    public Result<IPage<AnalysisErrorLogEntity>> listErrorLogs(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String retryStatus) {
+        return Result.success(errorLogService.queryErrorLogs(page, size, retryStatus));
+    }
+
+    /**
+     * 重试单个错误日志
+     */
+    @PostMapping("/error-logs/{id}/retry")
+    public Result<String> retryErrorLog(@PathVariable Long id) {
+        String result = orchestratorService.retryErrorLog(id);
+        return Result.success(result);
+    }
+
+    /**
+     * 重试整个任务中所有待重试的错误
+     */
+    @PostMapping("/tasks/{taskId}/retry-all")
+    public Result<String> retryTaskErrors(@PathVariable String taskId) {
+        String result = orchestratorService.retryTaskErrors(taskId);
+        return Result.success(result);
+    }
+
+    // ========== 流程状态跟踪 ==========
+
+    /**
+     * 查询某个分析记录的流程执行状态
+     */
+    @GetMapping("/flow-nodes")
+    public Result<List<AnalysisFlowNodeEntity>> getFlowNodes(
+            @RequestParam(required = false) String taskId,
+            @RequestParam(required = false) Long analysisId) {
+        if (taskId != null) {
+            return Result.success(flowNodeService.findByTaskId(taskId));
+        }
+        if (analysisId != null) {
+            return Result.success(flowNodeService.findByAnalysisId(analysisId));
+        }
+        return Result.badRequest("请提供 taskId 或 analysisId");
+    }
+
+    // ========== AI 智能对话 ==========
+
+    /**
+     * AI 智能对话
+     */
+    @PostMapping("/chat")
+    public Result<Map<String, String>> chat(
+            @RequestBody Map<String, Object> request) {
+        if (chatService == null) {
+            return Result.error(503, "AI 聊天服务未启用");
+        }
+
+        Long analysisId = request.get("analysisId") != null
+                ? Long.valueOf(request.get("analysisId").toString()) : null;
+        String message = request.get("message") != null
+                ? request.get("message").toString() : "";
+        String history = request.get("history") != null
+                ? request.get("history").toString() : "[]";
+
+        if (message.isBlank()) {
+            return Result.badRequest("消息不能为空");
+        }
+
+        String reply = chatService.chat(analysisId, message, history);
+        Map<String, String> result = new HashMap<>();
+        result.put("reply", reply);
+        return Result.success(result);
+    }
+
+    // ========== 上下文记忆（OpenCode 兼容） ==========
+
+    /**
+     * 获取所有上下文记忆（OpenCode 格式）
+     */
+    @GetMapping("/memories")
+    public Result<String> getAllMemories() {
+        if (contextMemoryService == null) {
+            return Result.error(503, "上下文记忆服务未启用");
+        }
+        return Result.success(contextMemoryService.getAllMemories());
+    }
+
+    /**
+     * 清除所有上下文记忆
+     */
+    @DeleteMapping("/memories")
+    public Result<String> clearMemories() {
+        if (contextMemoryService == null) {
+            return Result.error(503, "上下文记忆服务未启用");
+        }
+        contextMemoryService.clearMemories();
+        return Result.success("已清除所有上下文记忆");
+    }
+}

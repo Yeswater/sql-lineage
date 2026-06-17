@@ -9,12 +9,15 @@
         <result column="summary" property="summary" />
         <result column="raw_response" property="rawResponse" />
         <result column="sql_type" property="sqlType" />
+        <result column="sql_md5" property="sqlMd5" />
+        <result column="task_id" property="taskId" />
+        <result column="flow_state" property="flowState" />
         <result column="created_at" property="createdAt" />
     </resultMap>
 
     <!-- 全字段查询列 -->
     <sql id="BaseColumnList">
-        id, original_sql, summary, raw_response, sql_type, created_at
+        id, original_sql, summary, raw_response, sql_type, sql_md5, task_id, flow_state, created_at
     </sql>
 
     <!-- 按创建时间倒序分页查询所有分析记录 -->

@@ -76,11 +76,11 @@ public class LineageController {
     // ---------- 查询 API（供前端调用） ----------
 
     /**
-     * 分页查询分析历史列表
+     * 分页查询分析历史列表（page 为 1-indexed，前端 1 表示第一页）
      */
     @GetMapping("/analyses")
     public Result<IPage<LineageAnalysisEntity>> listAnalyses(
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         Page<LineageAnalysisEntity> pageParam = new Page<>(page, size);
         IPage<LineageAnalysisEntity> result = analysisMapper.selectPageByOrderByCreatedAtDesc(pageParam);

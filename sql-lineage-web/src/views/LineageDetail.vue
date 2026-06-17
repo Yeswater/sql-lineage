@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, Right, Picture, Download } from '@element-plus/icons-vue'
 import { getAnalysisDetail } from '../api/lineage'
@@ -108,6 +108,7 @@ import { saveAs } from 'file-saver'
 
 const route = useRoute()
 const loading = ref(true)
+const loadingTimeout = ref(null)
 const exporting = ref(false)
 const detail = ref({})
 const graphRef = ref(null)
@@ -351,14 +352,27 @@ async function handleExportExcel() {
 }
 
 onMounted(async () => {
+  // 超时保护
+  loadingTimeout.value = setTimeout(() => {
+    loading.value = false
+    ElMessage.warning('请求超时，请检查后端服务是否正常运行')
+  }, 15000)
+
   try {
     const res = await getAnalysisDetail(route.params.id)
     detail.value = res.data || {}
   } catch (e) {
+    console.error('[getAnalysisDetail] 加载分析详情失败:', e)
     ElMessage.error('加载分析详情失败')
   } finally {
+    clearTimeout(loadingTimeout.value)
+    loadingTimeout.value = null
     loading.value = false
   }
+})
+
+onBeforeUnmount(() => {
+  if (loadingTimeout.value) clearTimeout(loadingTimeout.value)
 })
 </script>
 

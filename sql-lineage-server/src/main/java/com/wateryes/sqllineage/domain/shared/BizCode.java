@@ -46,6 +46,18 @@ public enum BizCode {
     /** SQL 为空 */
     SQL_EMPTY(4202, "SQL 语句不能为空"),
 
+    /** AI 调用超时 */
+    AI_TIMEOUT(4203, "AI 调用超时"),
+
+    /** 重复的 SQL 语句 */
+    DUPLICATE_SQL(4204, "重复的 SQL 语句"),
+
+    /** 任务不存在 */
+    TASK_NOT_FOUND(4205, "任务不存在"),
+
+    /** 错误日志不存在 */
+    ERROR_LOG_NOT_FOUND(4206, "错误日志不存在"),
+
     /* ---------- 服务端错误 5xx ---------- */
     /** 内部错误 */
     INTERNAL_ERROR(500, "服务器内部错误"),
