@@ -1,13 +1,13 @@
 package com.wateryes.sqllineage.application.integration;
 
-import com.wateryes.sqllineage.domain.excel.model.ExcelParseConfig;
 import com.wateryes.sqllineage.application.excel.port.ExcelParserPort;
+import com.wateryes.sqllineage.domain.excel.model.ExcelParseConfig;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageAnalysisRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageRelationRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageTableNodeRepository;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,13 +31,13 @@ public class DatabaseImportUseCase {
     private ExcelParserPort excelParserService;
 
     @Autowired
-    private LineageAnalysisRepository analysisRepository;
+    private LineageAnalysisMapper analysisMapper;
 
     @Autowired
-    private LineageTableNodeRepository tableNodeRepository;
+    private LineageTableNodeMapper tableNodeMapper;
 
     @Autowired
-    private LineageRelationRepository relationRepository;
+    private LineageRelationMapper relationMapper;
 
     /**
      * 从 Excel 输入流批量导入血缘数据
@@ -96,19 +96,17 @@ public class DatabaseImportUseCase {
                 .summary(rec.getOrDefault("description", ""))
                 .rawResponse(null)
                 .build();
-        analysis = analysisRepository.save(analysis);
+        analysisMapper.insert(analysis);
         Long analysisId = analysis.getId();
 
         String tablesRef = rec.get("tables_referenced");
         if (tablesRef != null && !tablesRef.isBlank()) {
             List<String> sources = Arrays.stream(tablesRef.split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
-            List<LineageTableNodeEntity> sourceEntities = sources.stream()
-                    .map(tbl -> LineageTableNodeEntity.builder()
-                            .analysisId(analysisId).tableName(tbl).nodeType("source").build())
-                    .toList();
-            if (!sourceEntities.isEmpty()) {
-                tableNodeRepository.saveAll(sourceEntities);
+            for (String tbl : sources) {
+                LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
+                        .analysisId(analysisId).tableName(tbl).nodeType("source").build();
+                tableNodeMapper.insert(entity);
             }
         }
 
@@ -116,12 +114,10 @@ public class DatabaseImportUseCase {
         if (tablesAff != null && !tablesAff.isBlank()) {
             List<String> targets = Arrays.stream(tablesAff.split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
-            List<LineageTableNodeEntity> targetEntities = targets.stream()
-                    .map(tbl -> LineageTableNodeEntity.builder()
-                            .analysisId(analysisId).tableName(tbl).nodeType("target").build())
-                    .toList();
-            if (!targetEntities.isEmpty()) {
-                tableNodeRepository.saveAll(targetEntities);
+            for (String tbl : targets) {
+                LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
+                        .analysisId(analysisId).tableName(tbl).nodeType("target").build();
+                tableNodeMapper.insert(entity);
             }
         }
 
@@ -130,16 +126,13 @@ public class DatabaseImportUseCase {
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
             List<String> targets = Arrays.stream(tablesAff.split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
-            List<LineageRelationEntity> relationEntities = new ArrayList<>();
             for (String src : sources) {
                 for (String tgt : targets) {
-                    relationEntities.add(LineageRelationEntity.builder()
+                    LineageRelationEntity entity = LineageRelationEntity.builder()
                             .analysisId(analysisId).sourceTable(src)
-                            .targetTable(tgt).relationType("reference").build());
+                            .targetTable(tgt).relationType("reference").build();
+                    relationMapper.insert(entity);
                 }
-            }
-            if (!relationEntities.isEmpty()) {
-                relationRepository.saveAll(relationEntities);
             }
         }
     }

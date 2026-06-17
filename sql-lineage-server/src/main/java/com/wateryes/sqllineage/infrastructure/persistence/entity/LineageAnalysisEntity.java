@@ -1,39 +1,45 @@
 package com.wateryes.sqllineage.infrastructure.persistence.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
+import com.baomidou.mybatisplus.annotation.*;
+
+import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "lineage_analysis")
+/**
+ * 血缘分析记录实体
+ */
+@TableName("lineage_analysis")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class LineageAnalysisEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    /** 主键 ID */
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(name = "original_sql", columnDefinition = "TEXT", nullable = false)
+    /** 原始 SQL 语句 */
+    @TableField("original_sql")
     private String originalSql;
 
-    @Column(columnDefinition = "TEXT")
+    /** 血缘分析摘要 */
     private String summary;
 
-    @Column(name = "raw_response", columnDefinition = "TEXT")
+    /** AI 原始响应 JSON */
+    @TableField("raw_response")
     private String rawResponse;
 
     /** SQL 类型：DDL / DML / DQL */
-    @Column(name = "sql_type", length = 20)
+    @TableField("sql_type")
     private String sqlType;
 
-    @Column(name = "created_at")
+    /** 创建时间 */
+    @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-    }
 }

@@ -1,44 +1,54 @@
 package com.wateryes.sqllineage.infrastructure.persistence.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
+import com.baomidou.mybatisplus.annotation.*;
+
+import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "lineage_relation")
+/**
+ * 血缘字段关系实体
+ */
+@TableName("lineage_relation")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class LineageRelationEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    /** 主键 ID */
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(name = "analysis_id", nullable = false)
+    /** 所属分析记录 ID */
+    @TableField("analysis_id")
     private Long analysisId;
 
-    @Column(name = "source_table", length = 255, nullable = false)
+    /** 源表名 */
+    @TableField("source_table")
     private String sourceTable;
 
-    @Column(name = "source_column", length = 255)
+    /** 源列名 */
+    @TableField("source_column")
     private String sourceColumn;
 
-    @Column(name = "target_table", length = 255, nullable = false)
+    /** 目标表名 */
+    @TableField("target_table")
     private String targetTable;
 
-    @Column(name = "target_column", length = 255)
+    /** 目标列名 */
+    @TableField("target_column")
     private String targetColumn;
 
-    @Column(name = "relation_type", length = 50)
+    /** 关系类型：select/join/where/insert/update/delete/expression */
+    @TableField("relation_type")
     private String relationType;
 
-    @Column(name = "created_at")
+    /** 创建时间 */
+    @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-    }
 }

@@ -1,5 +1,11 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageRequest;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.domain.shared.Result;
@@ -7,17 +13,11 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.IngestedTableEn
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
-import com.wateryes.sqllineage.domain.lineage.model.SqlLineageRequest;
-import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.IngestedTableRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageAnalysisRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageRelationRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageTableNodeRepository;
-import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.IngestedTableMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -36,16 +36,16 @@ public class LineageController {
     private LineageAnalysisPort sqlLineageService;
 
     @Autowired
-    private LineageAnalysisRepository analysisRepository;
+    private LineageAnalysisMapper analysisMapper;
 
     @Autowired
-    private LineageTableNodeRepository tableNodeRepository;
+    private LineageTableNodeMapper tableNodeMapper;
 
     @Autowired
-    private LineageRelationRepository relationRepository;
+    private LineageRelationMapper relationMapper;
 
     @Autowired
-    private IngestedTableRepository ingestedTableRepository;
+    private IngestedTableMapper ingestedTableMapper;
 
     // ---------- 分析 API ----------
 
@@ -79,11 +79,12 @@ public class LineageController {
      * 分页查询分析历史列表
      */
     @GetMapping("/analyses")
-    public Result<Page<LineageAnalysisEntity>> listAnalyses(
+    public Result<IPage<LineageAnalysisEntity>> listAnalyses(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return Result.success(analysisRepository.findAllByOrderByCreatedAtDesc(pageable));
+        Page<LineageAnalysisEntity> pageParam = new Page<>(page, size);
+        IPage<LineageAnalysisEntity> result = analysisMapper.selectPageByOrderByCreatedAtDesc(pageParam);
+        return Result.success(result);
     }
 
     /**
@@ -91,13 +92,13 @@ public class LineageController {
      */
     @GetMapping("/analyses/{id}")
     public Result<Map<String, Object>> getAnalysisDetail(@PathVariable Long id) {
-        Optional<LineageAnalysisEntity> analysisOpt = analysisRepository.findById(id);
-        if (analysisOpt.isEmpty()) {
+        LineageAnalysisEntity analysis = analysisMapper.selectById(id);
+        if (analysis == null) {
             return Result.notFound("分析记录不存在，id=" + id);
         }
 
-        List<LineageTableNodeEntity> nodes = tableNodeRepository.findByAnalysisId(id);
-        List<LineageRelationEntity> relations = relationRepository.findByAnalysisId(id);
+        List<LineageTableNodeEntity> nodes = tableNodeMapper.selectByAnalysisId(id);
+        List<LineageRelationEntity> relations = relationMapper.selectByAnalysisId(id);
 
         // 收集所有涉及的表名，查询对应的基线元数据
         Set<String> tableNames = new LinkedHashSet<>();
@@ -109,12 +110,12 @@ public class LineageController {
         List<IngestedTableEntity> ingestedTables = new ArrayList<>();
         if (!tableNames.isEmpty()) {
             ingestedTables = tableNames.stream()
-                    .flatMap(name -> ingestedTableRepository.findByTableName(name).stream())
+                    .flatMap(name -> ingestedTableMapper.selectByTableName(name).stream())
                     .toList();
         }
 
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("analysis", analysisOpt.get());
+        detail.put("analysis", analysis);
         detail.put("nodes", nodes);
         detail.put("relations", relations);
         detail.put("ingestedTables", ingestedTables);
@@ -127,12 +128,12 @@ public class LineageController {
     @DeleteMapping("/analyses/{id}")
     @Transactional
     public Result<Void> deleteAnalysis(@PathVariable Long id) {
-        if (!analysisRepository.existsById(id)) {
+        if (analysisMapper.selectById(id) == null) {
             return Result.notFound("分析记录不存在，id=" + id);
         }
-        relationRepository.deleteByAnalysisId(id);
-        tableNodeRepository.deleteByAnalysisId(id);
-        analysisRepository.deleteById(id);
+        relationMapper.deleteByAnalysisId(id);
+        tableNodeMapper.deleteByAnalysisId(id);
+        analysisMapper.deleteById(id);
         return Result.success();
     }
 }

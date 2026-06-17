@@ -1,41 +1,48 @@
 package com.wateryes.sqllineage.infrastructure.persistence.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
+import com.baomidou.mybatisplus.annotation.*;
+
+import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "lineage_table_node")
+/**
+ * 血缘表节点实体
+ */
+@TableName("lineage_table_node")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class LineageTableNodeEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    /** 主键 ID */
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(name = "analysis_id", nullable = false)
+    /** 所属分析记录 ID */
+    @TableField("analysis_id")
     private Long analysisId;
 
-    @Column(name = "table_name", length = 255, nullable = false)
+    /** 表名 */
+    @TableField("table_name")
     private String tableName;
 
-    @Column(length = 255)
+    /** 别名 */
     private String alias;
 
-    @Column(name = "node_type", length = 50, nullable = false)
+    /** 节点类型：source / target */
+    @TableField("node_type")
     private String nodeType;
 
-    @Column(columnDefinition = "TEXT")
+    /** 列定义（逗号分隔的列名或 JSON） */
     private String columns;
 
-    @Column(name = "created_at")
+    /** 创建时间 */
+    @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-    }
 }

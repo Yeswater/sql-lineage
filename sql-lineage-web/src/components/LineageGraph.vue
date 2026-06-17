@@ -8,7 +8,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
-import * as d3 from 'd3'
+import { select, zoom } from 'd3'
 import { ElMessage } from 'element-plus'
 
 const props = defineProps({
@@ -20,7 +20,28 @@ const props = defineProps({
 })
 
 const container = ref(null)
+
+// ---- 持久引用 ----
+let svgSelection = null       // d3 selection of <svg>
+let mainGroup = null          // <g> under svg (zoom target)
 let resizeObserver = null
+let resizeTimer = null
+let renderTimer = null       // watch 防抖定时器
+
+// ---- 常量 ----
+const PADDING = 60
+const NODE_WIDTH = 180
+const NODE_HEIGHT = 36
+const ROW_GAP = 20
+const MAX_VISIBLE_COLS = 5  // 节点列列表最多显示行数，超过截断
+const COL_TRUNCATION_KEY = '__TRUNCATED__' // 截断标记
+
+// ---- 颜色和样式缓存（减少 each 循环中重复构建） ----
+const COLOR_CACHE = new Map()
+const STYLE_CACHE = new Map()
+
+// ---- 缓存的上次布局结果 ----
+let cachedLayout = { nodes: [], links: [] }
 
 /**
  * 解析基线节点的 columns 字段：可能是 JSON 数组或逗号分隔
@@ -54,40 +75,23 @@ function baselineToGraphNode(item) {
   }
 }
 
-function renderGraph() {
-  if (!container.value) return
-
-  const el = container.value
-  const width = el.clientWidth || 1000
-  const height = props.height
-  el.innerHTML = ''
-
-  // Merge baseline nodes into graph
+/**
+ * 合并输入数据，生成去重的图节点和边
+ */
+function buildGraphData() {
   const analysisNodes = props.nodes || []
   const rawBaselineNodes = props.baselineNodes || []
   const baselineGraphNodes = rawBaselineNodes.map(baselineToGraphNode)
 
-  if (!analysisNodes.length && !baselineGraphNodes.length) return
+  if (!analysisNodes.length && !baselineGraphNodes.length) {
+    cachedLayout = { nodes: [], links: [] }
+    return cachedLayout
+  }
 
-  const svg = d3.select(el)
-    .append('svg')
-    .attr('width', width)
-    .attr('height', height)
-    .style('background', '#f8f9fa')
-
-  // zoom & pan
-  const g = svg.append('g')
-  svg.call(d3.zoom()
-    .scaleExtent([0.3, 3])
-    .on('zoom', (e) => g.attr('transform', e.transform))
-  )
-
-  // Build graph data
   const nodeMap = new Map()
   const graphNodes = []
   const graphLinks = []
 
-  // 1. Add analysis nodes
   analysisNodes.forEach(n => {
     const baseId = n.alias || n.tableName
     const lookupKey = baseId + '::' + n.nodeType
@@ -103,7 +107,6 @@ function renderGraph() {
     }
   })
 
-  // 2. Add baseline nodes (with suffix to avoid collision)
   baselineGraphNodes.forEach(n => {
     const lookupKey = n.id + '::baseline'
     if (!nodeMap.has(lookupKey)) {
@@ -120,7 +123,6 @@ function renderGraph() {
     }
   })
 
-  // 3. Build links from relations
   props.relations.forEach(r => {
     const sid = r.sourceTable + '::source'
     const tid = r.targetTable + '::target'
@@ -137,74 +139,133 @@ function renderGraph() {
     }
   })
 
+  cachedLayout = { nodes: graphNodes, links: graphLinks }
+  return cachedLayout
+}
+
+/**
+ * 布局计算：根据容器宽高计算所有节点位置
+ */
+function computeLayout(width, height) {
+  const { nodes: graphNodes } = cachedLayout
   if (!graphNodes.length) return
 
-  // Layout
-  const padding = 60
-  const nodeWidth = 180
-  const nodeHeight = 36
   const sourceNodes = graphNodes.filter(n => n.nodeType === 'source')
   const targetNodes = graphNodes.filter(n => n.nodeType === 'target')
   const baselineNodesOnly = graphNodes.filter(n => n.nodeType === 'baseline')
 
   const colWidth = width / 3
   const maxRows = Math.max(sourceNodes.length, targetNodes.length, baselineNodesOnly.length, 1)
-  const rowHeight = Math.max(nodeHeight + 20, (height - padding * 2) / maxRows)
+  const rowHeight = Math.max(NODE_HEIGHT + ROW_GAP, (height - PADDING * 2) / maxRows)
 
   sourceNodes.forEach((n, i) => {
-    n.x = colWidth * 0.5 + padding
-    n.y = padding + i * rowHeight + rowHeight / 2
+    n.x = colWidth * 0.5 + PADDING
+    n.y = PADDING + i * rowHeight + rowHeight / 2
     n.fx = n.x
   })
   targetNodes.forEach((n, i) => {
     n.x = colWidth * 2.0
-    n.y = padding + i * rowHeight + rowHeight / 2
+    n.y = PADDING + i * rowHeight + rowHeight / 2
     n.fx = n.x
   })
-  // Baseline nodes: leftmost column
   baselineNodesOnly.forEach((n, i) => {
-    n.x = padding
-    n.y = padding + i * rowHeight + rowHeight / 2
+    n.x = PADDING
+    n.y = PADDING + i * rowHeight + rowHeight / 2
     n.fx = n.x
   })
+}
 
-  // Draw edges
-  const linkGroup = g.append('g').attr('class', 'links')
+// ---- 颜色映射 ----
+function getRelationColor(type) {
+  if (COLOR_CACHE.has(type)) return COLOR_CACHE.get(type)
+  const colors = {
+    select: '#1565c0',
+    join: '#e65100',
+    where: '#6a1b9a',
+    insert: '#2e7d32',
+    update: '#c62828',
+    delete: '#d84315',
+    expression: '#00838f'
+  }
+  const color = colors[type] || '#78909c'
+  COLOR_CACHE.set(type, color)
+  return color
+}
 
-  graphLinks.forEach(link => {
-    const source = link.sourceNode
-    const target = link.targetNode
-    if (!source || !target) return
+/**
+ * 获取节点样式
+ */
+function getNodeStyle(n) {
+  const key = n.nodeType + '|' + (n.tableType || '')
+  if (STYLE_CACHE.has(key)) return STYLE_CACHE.get(key)
 
-    const x1 = source.x + nodeWidth / 2
-    const y1 = source.y
-    const x2 = target.x - nodeWidth / 2
-    const y2 = target.y
+  const isBaseline = n.nodeType === 'baseline'
+  const isSource = n.nodeType === 'source'
+  let style
 
-    linkGroup.append('path')
-      .attr('d', `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`)
-      .attr('fill', 'none')
-      .attr('stroke', getRelationColor(link.relationType))
-      .attr('stroke-width', 1.5)
-      .attr('stroke-opacity', 0.6)
-      .attr('marker-end', `url(#arrow-${link.relationType || 'default'})`)
+  if (isBaseline) {
+    const isView = n.tableType === 'VIEW' || n.tableType === 'MATERIALIZED_VIEW'
+    style = {
+      bgColor: isView ? '#fff8e1' : '#f3e5f5',
+      borderColor: isView ? '#f57f17' : '#7b1fa2',
+      textColor: isView ? '#e65100' : '#4a148c',
+      strokeDasharray: isView ? '5,3' : 'none'
+    }
+  } else if (isSource) {
+    style = { bgColor: '#e3f2fd', borderColor: '#1565c0', textColor: '#0d47a1', strokeDasharray: 'none' }
+  } else {
+    style = { bgColor: '#e8f5e9', borderColor: '#2e7d32', textColor: '#1b5e20', strokeDasharray: 'none' }
+  }
 
-    const mx = (x1 + x2) / 2
-    const my = (y1 + y2) / 2 - 8
-    linkGroup.append('text')
-      .attr('x', mx)
-      .attr('y', my)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', 10)
-      .attr('fill', getRelationColor(link.relationType))
-      .attr('opacity', 0.8)
-      .text(link.sourceColumn ? `${link.sourceColumn} → ${link.targetColumn || '?'}` : '')
-  })
+  STYLE_CACHE.set(key, style)
+  return style
+}
 
-  // Arrow markers
-  const defs = svg.append('defs')
-  const relationTypes = [...new Set(props.relations.map(r => r.relationType || 'default'))]
-  relationTypes.forEach(type => {
+// ---- 动态关系类型列表（用于 markers） ----
+let lastRelationTypes = []
+
+/**
+ * 初始化或更新 SVG 画布（仅创建一次）
+ */
+function ensureSvg(width, height) {
+  if (svgSelection) return
+
+  const el = container.value
+  if (!el) return
+
+  svgSelection = select(el)
+    .append('svg')
+    .attr('width', width)
+    .attr('height', height)
+    .style('background', '#f8f9fa')
+
+  mainGroup = svgSelection.append('g')
+
+  svgSelection.call(zoom()
+    .scaleExtent([0.3, 3])
+    .on('zoom', (e) => mainGroup.attr('transform', e.transform))
+  )
+}
+
+/**
+ * 更新 markers（只在关系类型列表变化时执行）
+ */
+function updateMarkers() {
+  const types = [...new Set(props.relations.map(r => r.relationType || 'default'))]
+  const same = types.length === lastRelationTypes.length &&
+    types.every((t, i) => t === lastRelationTypes[i])
+  if (same) return
+
+  lastRelationTypes = types
+
+  let defs = svgSelection.select('defs')
+  if (defs.empty()) {
+    defs = svgSelection.insert('defs', ':first-child')
+  } else {
+    defs.selectAll('marker').remove()
+  }
+
+  types.forEach(type => {
     defs.append('marker')
       .attr('id', `arrow-${type}`)
       .attr('viewBox', '0 -5 10 10')
@@ -217,110 +278,287 @@ function renderGraph() {
       .attr('d', 'M0,-5L10,0L0,5')
       .attr('fill', getRelationColor(type))
   })
+}
 
-  // Draw nodes
-  const nodeGroup = g.append('g').attr('class', 'nodes')
+/**
+ * 渲染图谱：使用 d3 数据驱动模式（enter/update/exit）
+ */
+function renderGraph() {
+  if (!container.value) return
 
-  graphNodes.forEach(n => {
-    const isSource = n.nodeType === 'source'
-    const isTarget = n.nodeType === 'target'
-    const isBaseline = n.nodeType === 'baseline'
+  const el = container.value
+  const width = el.clientWidth || 1000
+  const height = props.height
 
-    let bgColor, borderColor, textColor, strokeDasharray
+  const { nodes: graphNodes, links: graphLinks } = buildGraphData()
 
-    if (isBaseline) {
-      const isView = n.tableType === 'VIEW' || n.tableType === 'MATERIALIZED_VIEW'
-      bgColor = isView ? '#fff8e1' : '#f3e5f5'
-      borderColor = isView ? '#f57f17' : '#7b1fa2'
-      textColor = isView ? '#e65100' : '#4a148c'
-      strokeDasharray = isView ? '5,3' : 'none'
-    } else if (isSource) {
-      bgColor = '#e3f2fd'
-      borderColor = '#1565c0'
-      textColor = '#0d47a1'
-      strokeDasharray = 'none'
-    } else {
-      bgColor = '#e8f5e9'
-      borderColor = '#2e7d32'
-      textColor = '#1b5e20'
-      strokeDasharray = 'none'
+  // 清理空状态
+  const emptyHint = el.querySelector('.empty-hint')
+  if (!graphNodes.length) {
+    if (svgSelection) {
+      svgSelection.remove()
+      svgSelection = null
+      mainGroup = null
     }
+    return
+  }
 
-    const gNode = nodeGroup.append('g')
-      .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y - nodeHeight / 2})`)
-      .style('cursor', 'pointer')
+  // 首次创建 SVG
+  ensureSvg(width, height)
 
-    const colText = n.columns.length ? `列: ${n.columns.join(', ')}` : '无列信息'
-    const typeLabel = isBaseline ? `基线-${n.tableType || 'TABLE'}` : n.nodeType
-    gNode.append('title')
-      .text(`${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${typeLabel}\n${colText}`)
+  // 更新 SVG 尺寸
+  svgSelection.attr('width', width).attr('height', height)
 
-    gNode.append('rect')
-      .attr('width', nodeWidth)
-      .attr('height', nodeHeight)
-      .attr('rx', 6)
-      .attr('ry', 6)
-      .attr('fill', bgColor)
-      .attr('stroke', borderColor)
-      .attr('stroke-width', 2)
-      .attr('stroke-dasharray', strokeDasharray)
+  // 计算布局
+  computeLayout(width, height)
 
-    gNode.append('text')
-      .attr('x', nodeWidth / 2)
-      .attr('y', nodeHeight / 2)
+  // 更新 markers（只在类型变化时）
+  updateMarkers()
+
+  // ---- 渲染边（links）- 统一数据驱动 ----
+  const linkKeyFn = d => `${d.sourceNode.id}_${d.targetNode.id}_${d.sourceColumn || ''}_${d.targetColumn || ''}`
+  let linkGroup = mainGroup.select('g.links')
+  if (linkGroup.empty()) {
+    linkGroup = mainGroup.append('g').attr('class', 'links')
+  }
+  renderLinkElements(linkGroup, graphLinks, linkKeyFn)
+
+  // ---- 渲染节点 ----
+  const nodeKeyFn = d => d.id + '::' + d.nodeType
+  let nodeGroup = mainGroup.select('g.nodes')
+  if (nodeGroup.empty()) {
+    nodeGroup = mainGroup.append('g').attr('class', 'nodes')
+  }
+  renderNodeElements(nodeGroup, graphNodes, nodeKeyFn)
+}
+
+/**
+ * 渲染边 enter/update/exit，使用原生 DOM API 避免 select 开销
+ */
+function renderLinkElements(linkGroup, graphLinks, keyFn) {
+  const linkUpdate = linkGroup.selectAll('g.link-item').data(graphLinks, keyFn)
+
+  const linkEnter = linkUpdate.enter().append('g').attr('class', 'link-item')
+  linkEnter.append('path')
+  linkEnter.append('text')
+
+  linkUpdate.exit().remove()
+
+  const linkMerge = linkEnter.merge(linkUpdate)
+  // 用原生 DOM API 代替 select(this).select('xxx')
+  linkMerge.each(function(d) {
+    const source = d.sourceNode
+    const target = d.targetNode
+    const x1 = source.x + NODE_WIDTH / 2
+    const y1 = source.y
+    const x2 = target.x - NODE_WIDTH / 2
+    const y2 = target.y
+    const mx = (x1 + x2) / 2
+    const my = (y1 + y2) / 2 - 8
+    const color = getRelationColor(d.relationType)
+    const label = d.sourceColumn ? `${d.sourceColumn} → ${d.targetColumn || '?'}` : ''
+
+    // 直接操作 DOM 节点，避免创建 d3 selection
+    const pathEl = this.querySelector('path')
+    pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
+    pathEl.setAttribute('stroke', color)
+    pathEl.setAttribute('stroke-width', '1.5')
+    pathEl.setAttribute('stroke-opacity', '0.6')
+    pathEl.setAttribute('marker-end', `url(#arrow-${d.relationType || 'default'})`)
+
+    const textEl = this.querySelector('text')
+    textEl.setAttribute('x', mx)
+    textEl.setAttribute('y', my)
+    textEl.setAttribute('text-anchor', 'middle')
+    textEl.setAttribute('font-size', '10')
+    textEl.setAttribute('fill', color)
+    textEl.setAttribute('opacity', '0.8')
+    textEl.textContent = label
+  })
+}
+
+/**
+ * 渲染节点 enter/update/exit，列列表和别名使用 data join
+ */
+function renderNodeElements(nodeGroup, graphNodes, keyFn) {
+  const nodeUpdate = nodeGroup.selectAll('g.node-item').data(graphNodes, keyFn)
+
+  const nodeEnter = nodeUpdate.enter().append('g').attr('class', 'node-item')
+  nodeEnter.append('title')
+  nodeEnter.append('rect')
+  nodeEnter.append('text').attr('class', 'node-label')
+
+  nodeUpdate.exit().remove()
+
+  const nodeMerge = nodeEnter.merge(nodeUpdate)
+  nodeMerge.each(function(n) {
+    const el = this
+    const style = getNodeStyle(n)
+    const tx = n.x - NODE_WIDTH / 2
+    const ty = n.y - NODE_HEIGHT / 2
+
+    // transform 和 cursor 用 setAttribute 直接设置
+    el.setAttribute('transform', `translate(${tx}, ${ty})`)
+    el.style.cursor = 'pointer'
+
+    // title - tooltip（列过多时显示摘要）
+    const maxTooltipCols = 20
+    const colText = n.columns.length
+      ? `列(${n.columns.length}): ${n.columns.slice(0, maxTooltipCols).join(', ')}${n.columns.length > maxTooltipCols ? '...' : ''}`
+      : '无列信息'
+    const typeLabel = n.nodeType === 'baseline' ? `基线-${n.tableType || 'TABLE'}` : n.nodeType
+    const titleEl = el.querySelector('title')
+    titleEl.textContent = `${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${typeLabel}\n${colText}`
+
+    // rect
+    const rectEl = el.querySelector('rect')
+    rectEl.setAttribute('width', NODE_WIDTH)
+    rectEl.setAttribute('height', NODE_HEIGHT)
+    rectEl.setAttribute('rx', '6')
+    rectEl.setAttribute('ry', '6')
+    rectEl.setAttribute('fill', style.bgColor)
+    rectEl.setAttribute('stroke', style.borderColor)
+    rectEl.setAttribute('stroke-width', '2')
+    rectEl.setAttribute('stroke-dasharray', style.strokeDasharray)
+
+    // 主标签（node-label 始终存在）
+    const labelEl = el.querySelector('text.node-label')
+    labelEl.setAttribute('x', NODE_WIDTH / 2)
+    labelEl.setAttribute('y', NODE_HEIGHT / 2)
+    labelEl.setAttribute('text-anchor', 'middle')
+    labelEl.setAttribute('dominant-baseline', 'middle')
+    labelEl.setAttribute('font-size', '13')
+    labelEl.setAttribute('font-weight', '600')
+    labelEl.setAttribute('fill', style.textColor)
+    labelEl.textContent = n.tableName
+
+    // alias 使用 data join 控制，避免 remove+append
+    const aliasData = (n.alias && n.alias !== n.tableName) ? [n.alias] : []
+    const aliasSel = select(el).selectAll('text.alias-label').data(aliasData, d => d)
+    aliasSel.exit().remove()
+    const aliasEnter = aliasSel.enter().append('text').attr('class', 'alias-label')
+      .attr('x', NODE_WIDTH / 2)
+      .attr('y', NODE_HEIGHT + 14)
       .attr('text-anchor', 'middle')
-      .attr('dominant-baseline', 'middle')
-      .attr('font-size', 13)
-      .attr('font-weight', 600)
-      .attr('fill', textColor)
-      .text(n.tableName)
+      .attr('font-size', '10')
+      .attr('fill', '#666')
+    aliasEnter.merge(aliasSel).text(d => `AS ${d}`)
 
-    if (n.alias && n.alias !== n.tableName) {
-      gNode.append('text')
-        .attr('x', nodeWidth / 2)
-        .attr('y', nodeHeight + 14)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', 10)
-        .attr('fill', '#666')
-        .text(`AS ${n.alias}`)
+    // 列列表使用 data join，避免 remove+forEach append
+    const visibleCols = n.columns.slice(0, MAX_VISIBLE_COLS)
+    const showMore = n.columns.length > MAX_VISIBLE_COLS
+    // 如果截断，在末尾追加一个截断标记
+    const colData = showMore ? [...visibleCols, COL_TRUNCATION_KEY] : visibleCols
+    // 用 <g> 做容器做嵌套 data join
+    let colGroup = select(el).select('g.columns-group')
+    const colEmpty = colGroup.empty()
+    if (colEmpty) {
+      colGroup = select(el).append('g').attr('class', 'columns-group')
     }
-
-    if (n.columns.length > 0) {
-      const colG = nodeGroup.append('g')
-        .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y + nodeHeight / 2 + 4})`)
-
-      n.columns.forEach((col, ci) => {
-        colG.append('text')
-          .attr('x', nodeWidth / 2)
+    if (colData.length > 0) {
+      if (!colEmpty) {
+        // 如果列内容没变，跳过更新
+        const existingTexts = colGroup.selectAll('text').size()
+        if (existingTexts === colData.length) {
+          // 只更新位置
+          colGroup.attr('transform', `translate(0, ${NODE_HEIGHT / 2 + 4})`)
+          // 检查第一条文字是否匹配，不匹配则重建
+          const firstText = colGroup.select('text').text()
+          const firstNew = colData[0] === COL_TRUNCATION_KEY ? '...' : colData[0]
+          if (firstText === firstNew) return // 未变化，跳过
+        }
+      }
+      // 重建列文本
+      colGroup.selectAll('text').remove()
+      colGroup.attr('transform', `translate(0, ${NODE_HEIGHT / 2 + 4})`)
+      colData.forEach((col, ci) => {
+        const isTruncation = col === COL_TRUNCATION_KEY
+        colGroup.append('text')
+          .attr('x', NODE_WIDTH / 2)
           .attr('y', ci * 16 + 12)
           .attr('text-anchor', 'middle')
-          .attr('font-size', 10)
-          .attr('fill', '#888')
-          .text(`📊 ${col}`)
+          .attr('font-size', isTruncation ? '11' : '10')
+          .attr('fill', isTruncation ? '#ff6f00' : '#888')
+          .attr('font-weight', isTruncation ? 'bold' : 'normal')
+          .text(isTruncation ? `...等${n.columns.length - MAX_VISIBLE_COLS}列` : col)
       })
+    } else {
+      colGroup.remove()
     }
   })
 }
 
-function getRelationColor(type) {
-  const colors = {
-    select: '#1565c0',
-    join: '#e65100',
-    where: '#6a1b9a',
-    insert: '#2e7d32',
-    update: '#c62828',
-    delete: '#d84315',
-    expression: '#00838f'
-  }
-  return colors[type] || '#78909c'
-}
-
+// ---- Resize 处理 ----
 function setupResizeObserver() {
   if (!container.value || typeof ResizeObserver === 'undefined') return
+
   resizeObserver = new ResizeObserver(() => {
-    nextTick(renderGraph)
+    if (resizeTimer) cancelAnimationFrame(resizeTimer)
+    resizeTimer = requestAnimationFrame(() => {
+      if (!cachedLayout.nodes.length) return
+      const el = container.value
+      if (!el) return
+      const width = el.clientWidth || 1000
+      computeLayout(width, props.height)
+      // 重用现有 SVG，只更新节点/边的位置
+      if (!svgSelection || !mainGroup) return
+      svgSelection.attr('width', width)
+      updateNodePositions()
+      // 更新边位置
+      updateLinkPositions()
+    })
   })
   resizeObserver.observe(container.value)
+}
+
+/**
+ * 只更新边的路径和文字位置（不重建 DOM），用于 resize
+ */
+function updateLinkPositions() {
+  const linkGroup = mainGroup.select('g.links')
+  if (linkGroup.empty()) return
+
+  linkGroup.selectAll('g.link-item').each(function(d) {
+    const source = d.sourceNode
+    const target = d.targetNode
+    if (!source || !target) return
+
+    const x1 = source.x + NODE_WIDTH / 2
+    const y1 = source.y
+    const x2 = target.x - NODE_WIDTH / 2
+    const y2 = target.y
+    const mx = (x1 + x2) / 2
+    const my = (y1 + y2) / 2 - 8
+
+    const pathEl = this.querySelector('path')
+    pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
+
+    const textEl = this.querySelector('text')
+    textEl.setAttribute('x', mx)
+    textEl.setAttribute('y', my)
+  })
+}
+
+/**
+ * 只更新节点位置（不重建 DOM），用于 resize
+ */
+function updateNodePositions() {
+  const nodeGroup = mainGroup.select('g.nodes')
+  if (nodeGroup.empty()) return
+
+  nodeGroup.selectAll('g.node-item').each(function(d) {
+    const el = this
+    el.setAttribute('transform', `translate(${d.x - NODE_WIDTH / 2}, ${d.y - NODE_HEIGHT / 2})`)
+  })
+}
+
+/**
+ * 完整刷新：从布局到渲染全量更新
+ */
+function fullRefresh() {
+  requestAnimationFrame(() => {
+    renderGraph()
+  })
 }
 
 onMounted(() => {
@@ -331,13 +569,29 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (resizeTimer) cancelAnimationFrame(resizeTimer)
+  if (renderTimer) clearTimeout(renderTimer)
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
   }
+  if (svgSelection) {
+    svgSelection.remove()
+    svgSelection = null
+    mainGroup = null
+  }
 })
 
-watch(() => [props.nodes, props.relations, props.baselineNodes], () => nextTick(renderGraph), { deep: true })
+// watch 带防抖：避免 props 快速连续变化（如路由切换）导致多次渲染
+watch(() => JSON.stringify([props.nodes, props.relations, props.baselineNodes]), () => {
+  if (renderTimer) clearTimeout(renderTimer)
+  renderTimer = setTimeout(() => {
+    renderTimer = null
+    fullRefresh()
+  }, 16) // ~1 帧延迟，合并同一帧内的多次变更
+})
+
+// ---- 导出功能保持不变 ----
 
 /**
  * 导出为 SVG 文件
@@ -428,6 +682,15 @@ defineExpose({ exportSvg, exportAsImageBlob })
   border-radius: 8px;
   overflow: hidden;
   position: relative;
+  contain: layout style paint;
+}
+.lineage-graph svg {
+  display: block;
+  will-change: transform;
+}
+.lineage-graph g.nodes,
+.lineage-graph g.links {
+  will-change: transform;
 }
 .empty-hint {
   display: flex;

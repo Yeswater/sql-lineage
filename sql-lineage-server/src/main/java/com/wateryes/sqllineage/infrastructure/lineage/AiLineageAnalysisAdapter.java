@@ -2,17 +2,17 @@ package com.wateryes.sqllineage.infrastructure.lineage;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
+import com.wateryes.sqllineage.domain.lineage.model.*;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
-import com.wateryes.sqllineage.domain.lineage.model.*;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageAnalysisRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageRelationRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageTableNodeRepository;
-import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
-import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -66,13 +66,13 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     private ChatClient chatClient;
 
     @Autowired
-    private LineageAnalysisRepository analysisRepository;
+    private LineageAnalysisMapper analysisMapper;
 
     @Autowired
-    private LineageTableNodeRepository tableNodeRepository;
+    private LineageTableNodeMapper tableNodeMapper;
 
     @Autowired
-    private LineageRelationRepository relationRepository;
+    private LineageRelationMapper relationMapper;
 
     @Autowired
     private MetadataUseCase metadataService;
@@ -270,55 +270,49 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                     .rawResponse(result.getRawResponse())
                     .sqlType(result.getSqlType())
                     .build();
-            analysis = analysisRepository.save(analysis);
+            analysisMapper.insert(analysis);
             Long analysisId = analysis.getId();
 
             // 批量保存所有节点
             if (result.getSourceTables() != null) {
-                List<LineageTableNodeEntity> sourceEntities = result.getSourceTables().stream()
-                        .map(node -> LineageTableNodeEntity.builder()
-                                .analysisId(analysisId)
-                                .tableName(node.getTableName())
-                                .alias(node.getAlias())
-                                .nodeType("source")
-                                .columns(node.getColumns() != null
-                                        ? String.join(",", node.getColumns()) : null)
-                                .build())
-                        .toList();
-                if (!sourceEntities.isEmpty()) {
-                    tableNodeRepository.saveAll(sourceEntities);
+                for (LineageTableNode node : result.getSourceTables()) {
+                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
+                            .analysisId(analysisId)
+                            .tableName(node.getTableName())
+                            .alias(node.getAlias())
+                            .nodeType("source")
+                            .columns(node.getColumns() != null
+                                    ? String.join(",", node.getColumns()) : null)
+                            .build();
+                    tableNodeMapper.insert(entity);
                 }
             }
 
             if (result.getTargetTables() != null) {
-                List<LineageTableNodeEntity> targetEntities = result.getTargetTables().stream()
-                        .map(node -> LineageTableNodeEntity.builder()
-                                .analysisId(analysisId)
-                                .tableName(node.getTableName())
-                                .alias(node.getAlias())
-                                .nodeType("target")
-                                .columns(node.getColumns() != null
-                                        ? String.join(",", node.getColumns()) : null)
-                                .build())
-                        .toList();
-                if (!targetEntities.isEmpty()) {
-                    tableNodeRepository.saveAll(targetEntities);
+                for (LineageTableNode node : result.getTargetTables()) {
+                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
+                            .analysisId(analysisId)
+                            .tableName(node.getTableName())
+                            .alias(node.getAlias())
+                            .nodeType("target")
+                            .columns(node.getColumns() != null
+                                    ? String.join(",", node.getColumns()) : null)
+                            .build();
+                    tableNodeMapper.insert(entity);
                 }
             }
 
             if (result.getRelations() != null) {
-                List<LineageRelationEntity> relationEntities = result.getRelations().stream()
-                        .map(relation -> LineageRelationEntity.builder()
-                                .analysisId(analysisId)
-                                .sourceTable(relation.getSourceTable())
-                                .sourceColumn(relation.getSourceColumn())
-                                .targetTable(relation.getTargetTable())
-                                .targetColumn(relation.getTargetColumn())
-                                .relationType(relation.getRelationType())
-                                .build())
-                        .toList();
-                if (!relationEntities.isEmpty()) {
-                    relationRepository.saveAll(relationEntities);
+                for (LineageRelation relation : result.getRelations()) {
+                    LineageRelationEntity entity = LineageRelationEntity.builder()
+                            .analysisId(analysisId)
+                            .sourceTable(relation.getSourceTable())
+                            .sourceColumn(relation.getSourceColumn())
+                            .targetTable(relation.getTargetTable())
+                            .targetColumn(relation.getTargetColumn())
+                            .relationType(relation.getRelationType())
+                            .build();
+                    relationMapper.insert(entity);
                 }
             }
 

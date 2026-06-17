@@ -1,10 +1,11 @@
 package com.wateryes.sqllineage.application.metadata;
 
-import com.wateryes.sqllineage.infrastructure.persistence.entity.IngestedTableEntity;
 import com.wateryes.sqllineage.domain.lineage.model.ColumnInfo;
 import com.wateryes.sqllineage.domain.lineage.model.TableSchema;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.IngestedTableRepository;
-import com.wateryes.sqllineage.infrastructure.persistence.repository.LineageTableNodeRepository;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.IngestedTableEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.IngestedTableMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +42,10 @@ public class MetadataUseCase {
             Pattern.CASE_INSENSITIVE);
 
     @Autowired
-    private IngestedTableRepository ingestedTableRepository;
+    private IngestedTableMapper ingestedTableMapper;
 
     @Autowired
-    private LineageTableNodeRepository tableNodeRepository;
+    private LineageTableNodeMapper tableNodeMapper;
 
     /**
      * 从 SQL 文本中提取涉及的所有表名
@@ -102,7 +103,7 @@ public class MetadataUseCase {
 
         for (String tableName : tableNames) {
             // 尝试从基线元数据获取
-            List<IngestedTableEntity> ingested = ingestedTableRepository.findByTableName(tableName);
+            List<IngestedTableEntity> ingested = ingestedTableMapper.selectByTableName(tableName);
             if (!ingested.isEmpty()) {
                 IngestedTableEntity latest = ingested.get(0);
                 schemaMap.put(tableName, buildFromIngested(latest));
@@ -110,9 +111,9 @@ public class MetadataUseCase {
             }
 
             // 尝试从历史分析结果获取
-            var optNode = tableNodeRepository.findTopByTableNameOrderByCreatedAtDesc(tableName);
+            Optional<LineageTableNodeEntity> optNode = tableNodeMapper.selectTopByTableNameOrderByCreatedAtDesc(tableName);
             if (optNode.isPresent()) {
-                var node = optNode.get();
+                LineageTableNodeEntity node = optNode.get();
                 List<ColumnInfo> cols = parseColumnsFromNode(node.getColumns());
                 schemaMap.put(tableName, TableSchema.builder()
                         .tableName(node.getTableName())
@@ -152,7 +153,7 @@ public class MetadataUseCase {
 
     /**
      * 解析基线元数据的 JSON columns 字段
-     * JSON 格式：[{"name":"a","type":"int","comment":"编号"}, ...]
+     * JSON 格式：[{"name":"a","type":"int","comment":"..."}, ...]
      * 也兼容逗号分隔的列名列表
      */
     private List<ColumnInfo> parseColumnsFromJson(String columnsJson) {
@@ -213,7 +214,7 @@ public class MetadataUseCase {
      * 获取所有基线元数据
      */
     public List<IngestedTableEntity> listAll() {
-        return ingestedTableRepository.findAll();
+        return ingestedTableMapper.selectList(null);
     }
 
     /**
@@ -221,23 +222,25 @@ public class MetadataUseCase {
      */
     public IngestedTableEntity saveOrUpdate(IngestedTableEntity table) {
         // 如果同一表名已存在，更新它
-        var existing = ingestedTableRepository.findTopByTableNameOrderByUpdatedAtDesc(table.getTableName());
-        if (existing.isPresent()) {
-            IngestedTableEntity old = existing.get();
+        Optional<IngestedTableEntity> existingOpt = ingestedTableMapper.selectTopByTableNameOrderByUpdatedAtDesc(table.getTableName());
+        if (existingOpt.isPresent()) {
+            IngestedTableEntity old = existingOpt.get();
             if (table.getAlias() != null) old.setAlias(table.getAlias());
             if (table.getTableType() != null) old.setTableType(table.getTableType());
             if (table.getColumns() != null) old.setColumns(table.getColumns());
             if (table.getSchemaName() != null) old.setSchemaName(table.getSchemaName());
             if (table.getSource() != null) old.setSource(table.getSource());
-            return ingestedTableRepository.save(old);
+            ingestedTableMapper.updateById(old);
+            return old;
         }
-        return ingestedTableRepository.save(table);
+        ingestedTableMapper.insert(table);
+        return table;
     }
 
     /**
      * 删除基线元数据
      */
     public void deleteById(Long id) {
-        ingestedTableRepository.deleteById(id);
+        ingestedTableMapper.deleteById(id);
     }
 }
