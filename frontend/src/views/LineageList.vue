@@ -4,9 +4,14 @@
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
           <span><strong>分析历史</strong></span>
-          <el-button type="primary" @click="showDialog = true">
-            <el-icon><Plus /></el-icon> 新分析
-          </el-button>
+          <div style="display: flex; gap: 8px">
+            <el-button @click="showImportDialog = true">
+              <el-icon><Upload /></el-icon> 导入 Excel
+            </el-button>
+            <el-button type="primary" @click="showDialog = true">
+              <el-icon><Plus /></el-icon> 新分析
+            </el-button>
+          </div>
         </div>
       </template>
 
@@ -57,7 +62,7 @@
       </div>
     </el-card>
 
-    <!-- New Analysis Dialog -->
+    <!-- New SQL Analysis Dialog -->
     <el-dialog v-model="showDialog" title="SQL 血缘分析" width="700px">
       <el-input
         v-model="newSql"
@@ -90,14 +95,113 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- Excel Import Dialog -->
+    <el-dialog v-model="showImportDialog" title="导入 Excel" width="750px" @closed="resetImport">
+      <el-form label-width="100px">
+        <el-form-item label="Excel 文件" required>
+          <el-upload
+            ref="uploadRef"
+            :auto-upload="false"
+            :limit="1"
+            accept=".xlsx,.xls"
+            :on-change="handleFileChange"
+            :on-exceed="() => ElMessage.warning('仅支持单个文件')"
+          >
+            <el-button type="primary">
+              <el-icon><FolderOpened /></el-icon> 选择文件
+            </el-button>
+            <template #tip>
+              <span style="font-size: 12px; color: #999; margin-left: 8px">仅支持 .xlsx / .xls</span>
+            </template>
+          </el-upload>
+        </el-form-item>
+        <el-form-item label="表名">
+          <el-input v-model="importTableName" placeholder="import_table" />
+        </el-form-item>
+        <el-form-item label="Sheet 名">
+          <el-input v-model="importSheetName" placeholder="默认第一个 Sheet" />
+        </el-form-item>
+        <el-form-item label="Sheet 索引">
+          <el-input-number v-model="importSheetIndex" :min="0" :disabled="!!importSheetName" />
+        </el-form-item>
+      </el-form>
+
+      <!-- 导入结果 -->
+      <template v-if="importResult">
+        <el-divider />
+        <h4>导入结果</h4>
+
+        <!-- 解析元信息 -->
+        <el-card shadow="never" style="margin-bottom: 12px">
+          <template #header><strong>解析元信息</strong></template>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="总行数">{{ importResult.excelResult?.totalRows ?? '-' }}</el-descriptions-item>
+            <el-descriptions-item label="SQL 数量">{{ importResult.excelResult?.sqlStatements?.length ?? '-' }}</el-descriptions-item>
+            <el-descriptions-item label="错误数">{{ importResult.excelResult?.errors?.length ?? 0 }}</el-descriptions-item>
+            <el-descriptions-item label="血缘摘要">{{ lineageSummary }}</el-descriptions-item>
+          </el-descriptions>
+        </el-card>
+
+        <!-- 表节点概览 -->
+        <el-card shadow="never" style="margin-bottom: 12px" v-if="importResult.lineageResult">
+          <template #header><strong>血缘分析结果</strong></template>
+          <p><strong>摘要：</strong>{{ importResult.lineageResult.summary }}</p>
+          <p v-if="importResult.lineageResult.sourceTables?.length">
+            <strong>源表：</strong>
+            <el-tag v-for="t in importResult.lineageResult.sourceTables" :key="t.tableName" size="small" style="margin: 0 4px 4px 0">
+              {{ t.tableName }}{{ t.alias ? ` (${t.alias})` : '' }}
+            </el-tag>
+          </p>
+          <p v-if="importResult.lineageResult.targetTables?.length">
+            <strong>目标表：</strong>
+            <el-tag v-for="t in importResult.lineageResult.targetTables" :key="t.tableName" type="success" size="small" style="margin: 0 4px 4px 0">
+              {{ t.tableName }}{{ t.alias ? ` (${t.alias})` : '' }}
+            </el-tag>
+          </p>
+          <p v-if="lineageColumns.length">
+            <strong>列可选项：</strong>
+            <el-tag
+              v-for="col in lineageColumns" :key="col"
+              size="small"
+              type="info"
+              style="margin: 0 4px 4px 0"
+            >
+              {{ col }}
+            </el-tag>
+          </p>
+        </el-card>
+
+        <!-- 错误列表 -->
+        <el-alert
+          v-if="importResult.excelResult?.errors?.length"
+          :title="`解析过程中存在 ${importResult.excelResult.errors.length} 个错误`"
+          type="warning"
+          show-icon
+          :description="importResult.excelResult.errors.join('; ')"
+          style="margin-bottom: 12px"
+        />
+
+        <el-button type="primary" @click="showImportDialog = false" style="float: right">
+          完成
+        </el-button>
+      </template>
+
+      <template #footer v-if="!importResult">
+        <el-button @click="showImportDialog = false">取消</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="handleImport">
+          {{ importing ? '导入中...' : '开始导入' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </el-main>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, View, Delete } from '@element-plus/icons-vue'
-import { listAnalyses, deleteAnalysis, analyzeSql } from '../api/lineage'
+import { Plus, View, Delete, Upload, FolderOpened } from '@element-plus/icons-vue'
+import { listAnalyses, deleteAnalysis, analyzeSql, importExcelLineage } from '../api/lineage'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -106,10 +210,41 @@ const analyses = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
+
+// SQL 分析
 const showDialog = ref(false)
 const newSql = ref('')
 const analyzing = ref(false)
 const analysisResult = ref(null)
+
+// Excel 导入
+const showImportDialog = ref(false)
+const importFile = ref(null)
+const importTableName = ref('import_table')
+const importSheetName = ref('')
+const importSheetIndex = ref(0)
+const importing = ref(false)
+const importResult = ref(null)
+
+/**
+ * 列可选项：从血缘分析结果的源表/目标表中提取所有不重复列
+ */
+const lineageColumns = computed(() => {
+  if (!importResult.value?.lineageResult) return []
+  const { sourceTables, targetTables } = importResult.value.lineageResult
+  const cols = new Set()
+  ;[...(sourceTables || []), ...(targetTables || [])].forEach((t) => {
+    ;(t.columns || []).forEach((c) => cols.add(`${t.tableName}.${c}`))
+  })
+  return [...cols].sort()
+})
+
+/**
+ * 血缘摘要
+ */
+const lineageSummary = computed(() => {
+  return importResult.value?.lineageResult?.summary || '未分析'
+})
 
 function formatTime(t) {
   return t ? new Date(t).toLocaleString('zh-CN') : '-'
@@ -119,13 +254,11 @@ async function fetchData() {
   loading.value = true
   try {
     const res = await listAnalyses(currentPage.value - 1, pageSize.value)
-    // Page format: { content: [...], totalElements: ..., ... }
     if (res.data) {
       analyses.value = res.data.content || res.data
       total.value = res.data.totalElements || (Array.isArray(res.data) ? res.data.length : 0)
     }
   } catch (e) {
-    // 错误已在拦截器中处理
     analyses.value = []
   } finally {
     loading.value = false
@@ -138,7 +271,6 @@ async function handleDelete(id) {
     ElMessage.success('已删除')
     fetchData()
   } catch (e) {
-    // 错误已在拦截器中处理
   }
 }
 
@@ -155,9 +287,48 @@ async function handleAnalyze() {
     ElMessage.success('分析完成，已保存到数据库')
     fetchData()
   } catch (e) {
-    // 错误已在拦截器中处理
   } finally {
     analyzing.value = false
+  }
+}
+
+// ---------- Excel 导入 ----------
+
+function handleFileChange(file) {
+  importFile.value = file.raw
+}
+
+function resetImport() {
+  importFile.value = null
+  importResult.value = null
+  importing.value = false
+  importTableName.value = 'import_table'
+  importSheetName.value = ''
+  importSheetIndex.value = 0
+}
+
+async function handleImport() {
+  if (!importFile.value) {
+    ElMessage.warning('请先选择 Excel 文件')
+    return
+  }
+
+  importing.value = true
+  importResult.value = null
+  try {
+    const res = await importExcelLineage(
+      importFile.value,
+      importTableName.value,
+      importSheetName.value,
+      importSheetName.value ? null : importSheetIndex.value
+    )
+    importResult.value = res.data
+    ElMessage.success('Excel 导入分析完成')
+    fetchData()
+  } catch (e) {
+    ElMessage.error('导入失败: ' + (e.message || '请求错误'))
+  } finally {
+    importing.value = false
   }
 }
 

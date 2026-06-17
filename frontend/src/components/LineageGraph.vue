@@ -9,23 +9,65 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import * as d3 from 'd3'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
   relations: { type: Array, default: () => [] },
+  /** 基线元数据节点（IngestedTable），以不同样式渲染 */
+  baselineNodes: { type: Array, default: () => [] },
   height: { type: Number, default: 600 }
 })
 
 const container = ref(null)
 let resizeObserver = null
 
+/**
+ * 解析基线节点的 columns 字段：可能是 JSON 数组或逗号分隔
+ */
+function parseBaselineColumns(columnsStr) {
+  if (!columnsStr) return []
+  const trimmed = columnsStr.trim()
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      return (parsed || []).map(c => c.name || '').filter(Boolean)
+    } catch {
+      return []
+    }
+  }
+  return trimmed.split(',').map(c => c.trim()).filter(Boolean)
+}
+
+/**
+ * 将基线节点转为图谱节点格式
+ */
+function baselineToGraphNode(item) {
+  return {
+    id: item.tableName,
+    tableName: item.tableName,
+    alias: item.alias || '',
+    nodeType: 'baseline',
+    tableType: (item.tableType || 'TABLE').toUpperCase(),
+    columns: parseBaselineColumns(item.columns),
+    _isBaseline: true
+  }
+}
+
 function renderGraph() {
-  if (!container.value || !props.nodes.length) return
+  if (!container.value) return
 
   const el = container.value
   const width = el.clientWidth || 1000
   const height = props.height
   el.innerHTML = ''
+
+  // Merge baseline nodes into graph
+  const analysisNodes = props.nodes || []
+  const rawBaselineNodes = props.baselineNodes || []
+  const baselineGraphNodes = rawBaselineNodes.map(baselineToGraphNode)
+
+  if (!analysisNodes.length && !baselineGraphNodes.length) return
 
   const svg = d3.select(el)
     .append('svg')
@@ -45,7 +87,8 @@ function renderGraph() {
   const graphNodes = []
   const graphLinks = []
 
-  props.nodes.forEach(n => {
+  // 1. Add analysis nodes
+  analysisNodes.forEach(n => {
     const baseId = n.alias || n.tableName
     const lookupKey = baseId + '::' + n.nodeType
     if (!nodeMap.has(lookupKey)) {
@@ -60,6 +103,24 @@ function renderGraph() {
     }
   })
 
+  // 2. Add baseline nodes (with suffix to avoid collision)
+  baselineGraphNodes.forEach(n => {
+    const lookupKey = n.id + '::baseline'
+    if (!nodeMap.has(lookupKey)) {
+      nodeMap.set(lookupKey, {
+        id: n.id,
+        tableName: n.tableName,
+        alias: n.alias,
+        nodeType: 'baseline',
+        tableType: n.tableType,
+        columns: n.columns,
+        _isBaseline: true
+      })
+      graphNodes.push(nodeMap.get(lookupKey))
+    }
+  })
+
+  // 3. Build links from relations
   props.relations.forEach(r => {
     const sid = r.sourceTable + '::source'
     const tid = r.targetTable + '::target'
@@ -78,15 +139,17 @@ function renderGraph() {
 
   if (!graphNodes.length) return
 
-  // Layout: calculate dynamic positions based on actual container width
+  // Layout
   const padding = 60
   const nodeWidth = 180
   const nodeHeight = 36
   const sourceNodes = graphNodes.filter(n => n.nodeType === 'source')
-  const targetNodes = graphNodes.filter(n => n.nodeType !== 'source')
+  const targetNodes = graphNodes.filter(n => n.nodeType === 'target')
+  const baselineNodesOnly = graphNodes.filter(n => n.nodeType === 'baseline')
 
   const colWidth = width / 3
-  const rowHeight = Math.max(nodeHeight + 20, (height - padding * 2) / Math.max(sourceNodes.length, targetNodes.length, 1))
+  const maxRows = Math.max(sourceNodes.length, targetNodes.length, baselineNodesOnly.length, 1)
+  const rowHeight = Math.max(nodeHeight + 20, (height - padding * 2) / maxRows)
 
   sourceNodes.forEach((n, i) => {
     n.x = colWidth * 0.5 + padding
@@ -98,8 +161,14 @@ function renderGraph() {
     n.y = padding + i * rowHeight + rowHeight / 2
     n.fx = n.x
   })
+  // Baseline nodes: leftmost column
+  baselineNodesOnly.forEach((n, i) => {
+    n.x = padding
+    n.y = padding + i * rowHeight + rowHeight / 2
+    n.fx = n.x
+  })
 
-  // Draw edges first (behind nodes)
+  // Draw edges
   const linkGroup = g.append('g').attr('class', 'links')
 
   graphLinks.forEach(link => {
@@ -154,17 +223,37 @@ function renderGraph() {
 
   graphNodes.forEach(n => {
     const isSource = n.nodeType === 'source'
-    const bgColor = isSource ? '#e3f2fd' : '#e8f5e9'
-    const borderColor = isSource ? '#1565c0' : '#2e7d32'
-    const textColor = isSource ? '#0d47a1' : '#1b5e20'
+    const isTarget = n.nodeType === 'target'
+    const isBaseline = n.nodeType === 'baseline'
+
+    let bgColor, borderColor, textColor, strokeDasharray
+
+    if (isBaseline) {
+      const isView = n.tableType === 'VIEW' || n.tableType === 'MATERIALIZED_VIEW'
+      bgColor = isView ? '#fff8e1' : '#f3e5f5'
+      borderColor = isView ? '#f57f17' : '#7b1fa2'
+      textColor = isView ? '#e65100' : '#4a148c'
+      strokeDasharray = isView ? '5,3' : 'none'
+    } else if (isSource) {
+      bgColor = '#e3f2fd'
+      borderColor = '#1565c0'
+      textColor = '#0d47a1'
+      strokeDasharray = 'none'
+    } else {
+      bgColor = '#e8f5e9'
+      borderColor = '#2e7d32'
+      textColor = '#1b5e20'
+      strokeDasharray = 'none'
+    }
 
     const gNode = nodeGroup.append('g')
       .attr('transform', `translate(${n.x - nodeWidth / 2}, ${n.y - nodeHeight / 2})`)
       .style('cursor', 'pointer')
 
     const colText = n.columns.length ? `列: ${n.columns.join(', ')}` : '无列信息'
+    const typeLabel = isBaseline ? `基线-${n.tableType || 'TABLE'}` : n.nodeType
     gNode.append('title')
-      .text(`${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${n.nodeType}\n${colText}`)
+      .text(`${n.tableName}${n.alias ? ` (${n.alias})` : ''}\n类型: ${typeLabel}\n${colText}`)
 
     gNode.append('rect')
       .attr('width', nodeWidth)
@@ -174,6 +263,7 @@ function renderGraph() {
       .attr('fill', bgColor)
       .attr('stroke', borderColor)
       .attr('stroke-width', 2)
+      .attr('stroke-dasharray', strokeDasharray)
 
     gNode.append('text')
       .attr('x', nodeWidth / 2)
@@ -247,7 +337,89 @@ onBeforeUnmount(() => {
   }
 })
 
-watch(() => [props.nodes, props.relations], () => nextTick(renderGraph), { deep: true })
+watch(() => [props.nodes, props.relations, props.baselineNodes], () => nextTick(renderGraph), { deep: true })
+
+/**
+ * 导出为 SVG 文件
+ */
+function exportSvg(filename = 'lineage-graph.svg') {
+  const svgEl = container.value?.querySelector('svg')
+  if (!svgEl) {
+    ElMessage.warning('图谱尚未渲染')
+    return
+  }
+
+  const clone = svgEl.cloneNode(true)
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
+
+  const serializer = new XMLSerializer()
+  const svgString = serializer.serializeToString(clone)
+
+  const blob = new Blob([
+    '<?xml version="1.0" encoding="UTF-8"?>\n',
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" ',
+    '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n',
+    svgString
+  ], { type: 'image/svg+xml;charset=utf-8' })
+
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * 导出为 PNG Blob（2x 高清，嵌入 Excel 用）
+ */
+function exportAsImageBlob() {
+  const svgEl = container.value?.querySelector('svg')
+  if (!svgEl) return Promise.reject(new Error('SVG 未渲染'))
+
+  const clone = svgEl.cloneNode(true)
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  const svgData = new XMLSerializer().serializeToString(clone)
+
+  return new Promise((resolve, reject) => {
+    try {
+      const canvas = document.createElement('canvas')
+      const rect = svgEl.getBoundingClientRect()
+      const w = Math.max(rect.width, 600)
+      const h = Math.max(rect.height, 400)
+      canvas.width = w * 2
+      canvas.height = h * 2
+      const ctx = canvas.getContext('2d')
+      ctx.scale(2, 2)
+
+      const img = new Image()
+      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      img.onload = () => {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(img, 0, 0, w, h)
+        URL.revokeObjectURL(url)
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) resolve(pngBlob)
+          else reject(new Error('Canvas toBlob 失败'))
+        }, 'image/png')
+      }
+      img.onerror = () => {
+        URL.revokeObjectURL(url)
+        reject(new Error('SVG 图片加载失败'))
+      }
+      img.src = url
+    } catch (e) {
+      reject(e)
+    }
+  })
+}
+
+defineExpose({ exportSvg, exportAsImageBlob })
 </script>
 
 <style scoped>

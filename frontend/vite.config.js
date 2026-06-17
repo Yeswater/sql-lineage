@@ -6,6 +6,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/api/v1/integration': {
+        target: 'http://localhost:8083',
+        changeOrigin: true
+      },
       '/api': {
         target: 'http://localhost:8082',
         changeOrigin: true

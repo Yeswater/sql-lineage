@@ -24,4 +24,7 @@ public class SqlLineageResult {
     private List<LineageRelation> relations;
 
     private String rawResponse;
+
+    /** SQL 类型：DDL / DML / DQL */
+    private String sqlType;
 }
