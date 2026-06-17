@@ -14,8 +14,8 @@ target/
 log/
 
 # Frontend
-frontend/node_modules/
-frontend/dist/
+sql-lineage-web/node_modules/
+sql-lineage-web/dist/
 
 # OS
 .DS_Store
