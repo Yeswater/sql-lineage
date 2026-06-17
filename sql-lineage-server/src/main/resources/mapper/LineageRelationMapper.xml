@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper">
+
+    <!-- 实体映射结果 -->
+    <resultMap id="BaseResultMap" type="com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity">
+        <id column="id" property="id" />
+        <result column="analysis_id" property="analysisId" />
+        <result column="source_table" property="sourceTable" />
+        <result column="source_column" property="sourceColumn" />
+        <result column="target_table" property="targetTable" />
+        <result column="target_column" property="targetColumn" />
+        <result column="relation_type" property="relationType" />
+        <result column="created_at" property="createdAt" />
+    </resultMap>
+
+    <!-- 全字段查询列 -->
+    <sql id="BaseColumnList">
+        id, analysis_id, source_table, source_column, target_table, target_column, relation_type, created_at
+    </sql>
+
+    <!-- 按 analysis_id 查询关系列表 -->
+    <select id="selectByAnalysisId" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM lineage_relation
+        WHERE analysis_id = #{analysisId}
+    </select>
+
+    <!-- 按 analysis_id 删除关系 -->
+    <delete id="deleteByAnalysisId">
+        DELETE FROM lineage_relation
+        WHERE analysis_id = #{analysisId}
+    </delete>
+
+</mapper>
