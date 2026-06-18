@@ -1,7 +1,7 @@
 <template>
   <el-main>
     <div style="margin-bottom: 16px; display: flex; gap: 12px">
-      <el-button @click="$router.push('/')">
+      <el-button @click="$router.push('/analyses')">
         <el-icon><ArrowLeft /></el-icon> 返回列表
       </el-button>
     </div>
@@ -36,6 +36,14 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="置信度" width="100">
+              <template #default="{ row }">
+                <el-tag v-if="row.confidence" :color="confidenceColor(row.confidence)" size="small" style="color:#fff">
+                  {{ row.confidence }}
+                </el-tag>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
             <el-table-column prop="columns" label="列" min-width="120" show-overflow-tooltip />
           </el-table>
         </el-card>
@@ -59,6 +67,8 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column prop="confidence" label="置信度" width="90" />
+            <el-table-column prop="parseSource" label="来源" width="80" />
           </el-table>
         </el-card>
       </el-col>
@@ -120,6 +130,22 @@ function formatTime(t) {
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
   return types[type] || 'info'
+}
+
+/**
+ * 根据置信度值返回对应颜色
+ */
+function confidenceColor(confidence) {
+  const colors = {
+    HYBRID: '#673ab7',
+    PARSER_HIGH: '#1565c0',
+    PARSER_MEDIUM: '#42a5f5',
+    AI_HIGH: '#2e7d32',
+    AI_MEDIUM: '#66bb6a',
+    AI_LOW: '#ff9800',
+    CONFLICT: '#e53935'
+  }
+  return colors[confidence] || '#78909c'
 }
 
 /**

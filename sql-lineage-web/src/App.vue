@@ -14,8 +14,16 @@
         @select="handleMenuSelect"
       >
         <el-menu-item index="/">
+          <el-icon><DataAnalysis /></el-icon>
+          工作台
+        </el-menu-item>
+        <el-menu-item index="/analyses">
           <el-icon><List /></el-icon>
           分析列表
+        </el-menu-item>
+        <el-menu-item index="/datasources">
+          <el-icon><Connection /></el-icon>
+          数据源
         </el-menu-item>
         <el-menu-item index="/errors">
           <el-icon><WarningFilled /></el-icon>
@@ -26,8 +34,12 @@
           线程池
         </el-menu-item>
         <el-menu-item index="/flow-tracking">
-          <el-icon><Connection /></el-icon>
+          <el-icon><TrendCharts /></el-icon>
           流程跟踪
+        </el-menu-item>
+        <el-menu-item index="/settings">
+          <el-icon><Setting /></el-icon>
+          设置
         </el-menu-item>
       </el-menu>
 
@@ -46,7 +58,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DataAnalysis, List, WarningFilled, Monitor, Connection } from '@element-plus/icons-vue'
+import { DataAnalysis, List, WarningFilled, Monitor, TrendCharts, Setting, Connection } from '@element-plus/icons-vue'
 import AIChatWidget from './components/AIChatWidget.vue'
 
 const route = useRoute()

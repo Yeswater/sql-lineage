@@ -50,6 +50,29 @@ public class LineageAnalysisEntity {
     @TableField("flow_state")
     private String flowState;
 
+    /** 分析模式: AI_ONLY / PARSER_ONLY / HYBRID */
+    @TableField("analyze_mode")
+    private String analyzeMode;
+
+    /** 整体置信度 */
+    private String confidence;
+
+    /** 最终解析来源: parser / ai / hybrid */
+    @TableField("parse_source")
+    private String parseSource;
+
+    /** 关联数据源 ID */
+    @TableField("datasource_id")
+    private Long datasourceId;
+
+    /** 传统解析器原始输出（审计用） */
+    @TableField("parser_raw_json")
+    private String parserRawJson;
+
+    /** AI 原始响应（审计用） */
+    @TableField("ai_raw_response")
+    private String aiRawResponse;
+
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

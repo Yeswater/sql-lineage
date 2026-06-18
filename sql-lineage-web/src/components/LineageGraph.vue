@@ -1,7 +1,16 @@
 <template>
-  <div ref="container" class="lineage-graph" :style="{ width: '100%', height: height + 'px' }">
-    <div v-if="!nodes.length" class="empty-hint">
-      <el-empty description="暂无血缘数据" />
+  <div>
+    <div ref="container" class="lineage-graph" :style="{ width: '100%', height: height + 'px' }">
+      <div v-if="!nodes.length" class="empty-hint">
+        <el-empty description="暂无血缘数据" />
+      </div>
+    </div>
+    <!-- 置信度图例 -->
+    <div v-if="nodes.length" class="confidence-legend">
+      <span style="font-size: 11px; color: #909399; margin-right: 8px">置信度：</span>
+      <el-tag v-for="c in confidenceColors" :key="c.label"
+        :style="{ backgroundColor: c.color, color: '#fff', border: 'none', marginRight: '6px' }"
+        size="small">{{ c.label }}</el-tag>
     </div>
   </div>
 </template>
@@ -134,7 +143,9 @@ function buildGraphData() {
         targetNode: t,
         sourceColumn: r.sourceColumn,
         targetColumn: r.targetColumn,
-        relationType: r.relationType
+        relationType: r.relationType,
+        confidence: r.confidence,
+        parseSource: r.parseSource
       })
     }
   })
@@ -176,6 +187,37 @@ function computeLayout(width, height) {
 }
 
 // ---- 颜色映射 ----
+
+/**
+ * 置信度颜色映射表
+ */
+const CONFIDENCE_COLORS = {
+  HYBRID: '#673ab7',
+  PARSER_HIGH: '#1565c0',
+  PARSER_MEDIUM: '#42a5f5',
+  AI_HIGH: '#2e7d32',
+  AI_MEDIUM: '#66bb6a',
+  AI_LOW: '#ff9800',
+  CONFLICT: '#e53935'
+}
+
+const confidenceColors = [
+  { color: '#673ab7', label: 'HYBRID' },
+  { color: '#1565c0', label: 'PARSER_HIGH' },
+  { color: '#42a5f5', label: 'PARSER_MEDIUM' },
+  { color: '#2e7d32', label: 'AI_HIGH' },
+  { color: '#66bb6a', label: 'AI_MEDIUM' },
+  { color: '#ff9800', label: 'AI_LOW' },
+  { color: '#e53935', label: 'CONFLICT' },
+]
+
+/**
+ * 根据置信度值获取对应颜色
+ */
+function getConfidenceColor(confidence) {
+  return CONFIDENCE_COLORS[confidence] || null
+}
+
 function getRelationColor(type) {
   if (COLOR_CACHE.has(type)) return COLOR_CACHE.get(type)
   const colors = {
@@ -356,13 +398,15 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
     const mx = (x1 + x2) / 2
     const my = (y1 + y2) / 2 - 8
     const color = getRelationColor(d.relationType)
+    // 如果有置信度信息，则使用置信度颜色（边颜色的置信度感知）
+    const edgeColor = d.confidence ? (getConfidenceColor(d.confidence) || color) : color
     const label = d.sourceColumn ? `${d.sourceColumn} → ${d.targetColumn || '?'}` : ''
 
     // 直接操作 DOM 节点，避免创建 d3 selection
     const pathEl = this.querySelector('path')
     pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
     pathEl.setAttribute('fill', 'none')
-    pathEl.setAttribute('stroke', color)
+    pathEl.setAttribute('stroke', edgeColor)
     pathEl.setAttribute('stroke-width', '1.5')
     pathEl.setAttribute('stroke-opacity', '0.6')
     pathEl.setAttribute('marker-end', `url(#arrow-${d.relationType || 'default'})`)
@@ -372,7 +416,7 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
     textEl.setAttribute('y', my)
     textEl.setAttribute('text-anchor', 'middle')
     textEl.setAttribute('font-size', '10')
-    textEl.setAttribute('fill', color)
+    textEl.setAttribute('fill', edgeColor)
     textEl.setAttribute('opacity', '0.8')
     textEl.textContent = label
   })
@@ -698,5 +742,15 @@ defineExpose({ exportSvg, exportAsImageBlob })
   align-items: center;
   justify-content: center;
   height: 100%;
+}
+.confidence-legend {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: #fafafa;
+  border: 1px solid #e0e0e0;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  flex-wrap: wrap;
 }
 </style>

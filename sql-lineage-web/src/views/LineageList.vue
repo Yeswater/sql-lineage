@@ -3,7 +3,15 @@
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
-          <span><strong>分析历史</strong></span>
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span><strong>分析历史</strong></span>
+            <el-select v-model="analyzeMode" size="small" style="width: 120px">
+              <el-option label="混合模式" value="HYBRID" />
+              <el-option label="仅解析器" value="PARSER_ONLY" />
+              <el-option label="仅 AI" value="AI_ONLY" />
+            </el-select>
+            <el-switch v-model="enableAiEnhance" active-text="AI增强" inactive-text="" size="small" />
+          </div>
           <div style="display: flex; gap: 8px">
             <el-button @click="showImportDialog = true">
               <el-icon><Upload /></el-icon> 导入 Excel
@@ -33,7 +41,7 @@
         </el-table-column>
         <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="primary" link @click="$router.push(`/detail/${row.id}`)">
+            <el-button size="small" type="primary" link @click="$router.push(`/analyses/${row.id}`)">
               <el-icon><View /></el-icon> 查看
             </el-button>
             <el-popconfirm title="确认删除此分析记录？" @confirm="handleDelete(row.id)">
@@ -221,10 +229,21 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, View, Delete, Upload, FolderOpened } from '@element-plus/icons-vue'
 import { listAnalyses, deleteAnalysis, analyzeSql, importExcelLineage } from '../api/lineage'
+import { useAnalysisStore } from '../stores/analysisStore'
 import { ElMessage } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 
 const router = useRouter()
+const analysisStore = useAnalysisStore()
+
+const analyzeMode = computed({
+  get: () => analysisStore.analyzeMode,
+  set: (v) => analysisStore.setAnalyzeMode(v)
+})
+const enableAiEnhance = computed({
+  get: () => analysisStore.enableAiEnhance,
+  set: (v) => analysisStore.enableAiEnhance = v
+})
 
 // 加载状态带超时保护：若请求卡死，超时后自动关闭加载
 const loading = ref(true)
@@ -330,6 +349,7 @@ async function handleAnalyze() {
   try {
     const res = await analyzeSql(newSql.value)
     analysisResult.value = res.data
+    analysisStore.setAnalyzeMode(analyzeMode.value)
     ElMessage.success('分析完成，已保存到数据库')
     fetchData()
   } catch (e) {

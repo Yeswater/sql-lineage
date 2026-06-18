@@ -48,6 +48,21 @@ public class LineageRelationEntity {
     @TableField("relation_type")
     private String relationType;
 
+    /** 置信度 */
+    private String confidence;
+
+    /** 解析来源: parser / ai / hybrid */
+    @TableField("parse_source")
+    private String parseSource;
+
+    /** 转换表达式详情 */
+    @TableField("expression_detail")
+    private String expressionDetail;
+
+    /** 子类型: direct/expression/aggregate/window/case_when/udf */
+    @TableField("relation_sub_type")
+    private String relationSubType;
+
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

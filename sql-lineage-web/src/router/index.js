@@ -1,41 +1,22 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import LineageList from '../views/LineageList.vue'
 import LineageDetail from '../views/LineageDetail.vue'
+import Dashboard from '../views/Dashboard.vue'
 import ErrorLogView from '../views/ErrorLogView.vue'
 import ThreadPoolMonitor from '../views/ThreadPoolMonitor.vue'
 import FlowTrackView from '../views/FlowTrackView.vue'
+import DatasourceManager from '../views/DatasourceManager.vue'
+import Settings from '../views/Settings.vue'
 
 const routes = [
-  {
-    path: '/',
-    name: 'LineageList',
-    component: LineageList,
-    meta: { title: '分析列表' }
-  },
-  {
-    path: '/detail/:id',
-    name: 'LineageDetail',
-    component: LineageDetail,
-    meta: { title: '血缘详情' }
-  },
-  {
-    path: '/errors',
-    name: 'ErrorLog',
-    component: ErrorLogView,
-    meta: { title: '错误任务' }
-  },
-  {
-    path: '/thread-pools',
-    name: 'ThreadPoolMonitor',
-    component: ThreadPoolMonitor,
-    meta: { title: '线程池状态' }
-  },
-  {
-    path: '/flow-tracking',
-    name: 'FlowTrack',
-    component: FlowTrackView,
-    meta: { title: '流程跟踪' }
-  }
+  { path: '/', name: 'Dashboard', component: Dashboard, meta: { title: '工作台' } },
+  { path: '/analyses', name: 'LineageList', component: LineageList, meta: { title: '分析列表' } },
+  { path: '/analyses/:id', name: 'LineageDetail', component: LineageDetail, meta: { title: '血缘详情' } },
+  { path: '/datasources', name: 'DatasourceManager', component: DatasourceManager, meta: { title: '数据源管理' } },
+  { path: '/settings', name: 'Settings', component: Settings, meta: { title: '系统设置' } },
+  { path: '/errors', name: 'ErrorLog', component: ErrorLogView, meta: { title: '错误任务' } },
+  { path: '/thread-pools', name: 'ThreadPoolMonitor', component: ThreadPoolMonitor, meta: { title: '线程池状态' } },
+  { path: '/flow-tracking', name: 'FlowTrack', component: FlowTrackView, meta: { title: '流程跟踪' } },
 ]
 
 const router = createRouter({

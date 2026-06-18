@@ -6,9 +6,9 @@ spring:
     name: sql-lineage-server
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/bids
-    username: bids
-    password: bids
+    url: jdbc:postgresql://localhost:5432/sql_lineage
+    username: lineage
+    password: lineage@2024
     driver-class-name: org.postgresql.Driver
 
   servlet:

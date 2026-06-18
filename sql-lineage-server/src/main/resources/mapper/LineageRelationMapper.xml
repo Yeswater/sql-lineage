@@ -11,12 +11,17 @@
         <result column="target_table" property="targetTable" />
         <result column="target_column" property="targetColumn" />
         <result column="relation_type" property="relationType" />
+        <result column="confidence" property="confidence" />
+        <result column="parse_source" property="parseSource" />
+        <result column="expression_detail" property="expressionDetail" />
+        <result column="relation_sub_type" property="relationSubType" />
         <result column="created_at" property="createdAt" />
     </resultMap>
 
     <!-- 全字段查询列 -->
     <sql id="BaseColumnList">
-        id, analysis_id, source_table, source_column, target_table, target_column, relation_type, created_at
+        id, analysis_id, source_table, source_column, target_table, target_column, relation_type,
+        confidence, parse_source, expression_detail, relation_sub_type, created_at
     </sql>
 
     <!-- 按 analysis_id 查询关系列表 -->
