@@ -19,7 +19,8 @@ public class RuleEngine {
     private final List<LineageRule> rules;
 
     public RuleEngine(List<LineageRule> rules) {
-        this.rules = rules;
+        // 使用可变列表，支持排序操作
+        this.rules = new java.util.ArrayList<>(rules);
     }
 
     @PostConstruct
