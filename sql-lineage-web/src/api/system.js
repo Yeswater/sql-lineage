@@ -30,10 +30,17 @@ export function getThreadPoolStatus() {
 }
 
 /**
- * 获取最近批处理任务
+ * 动态调整线程池并发量
  */
-export function getRecentTasks(limit = 20) {
-  return api.get('/tasks/recent', { params: { limit } })
+export function updateThreadPool(poolName, corePoolSize, maxPoolSize) {
+  return api.put(`/thread-pools/${poolName}`, { corePoolSize, maxPoolSize })
+}
+
+/**
+ * 分页查询批处理任务
+ */
+export function getRecentTasks(params = {}) {
+  return api.get('/tasks/recent', { params: { page: params.page || 1, size: params.size || 20 } })
 }
 
 /**

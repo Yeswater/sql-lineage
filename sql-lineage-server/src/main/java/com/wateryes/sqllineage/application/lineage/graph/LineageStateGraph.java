@@ -1,13 +1,13 @@
 package com.wateryes.sqllineage.application.lineage.graph;
 
-import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
+import com.alibaba.cloud.ai.graph.OverAllStateFactory;
 import com.alibaba.cloud.ai.graph.StateGraph;
 import com.alibaba.cloud.ai.graph.action.AsyncEdgeAction;
 import com.alibaba.cloud.ai.graph.action.AsyncNodeAction;
-import com.alibaba.cloud.ai.graph.action.EdgeAction;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.alibaba.cloud.ai.graph.exception.GraphStateException;
+import com.alibaba.cloud.ai.graph.state.strategy.ReplaceStrategy;
 import com.wateryes.sqllineage.application.lineage.graph.nodes.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +27,10 @@ import java.util.concurrent.CompletableFuture;
  *                                      └──不重复──→ ExtractTables → BuildContext → AiAnalyze → ParseResponse → PersistResult → END
  * </pre>
  * <p>
- * 每个节点通过 {@link AsyncNodeAction#node_async(NodeAction)} 包装为异步执行。
+ * 线程安全设计：本配置只暴露 {@link StateGraph} 作为线程安全的图定义单例，
+ * 调用方在每次执行时调用 {@link StateGraph#compile()} 获取新的执行实例。
+ * 自定义的 {@link OverAllStateFactory} 预注册了所有状态 key 的策略，
+ * 确保 {@link OverAllState#input(Map)} 能正确写入数据。
  *
  * @author wateryes
  */
@@ -65,21 +68,31 @@ public class LineageStateGraph {
     public static final String SKIP_END = "skip_end";
 
     /**
-     * 构建 SQL 血缘分析 StateGraph
+     * 所有状态 key 的名称数组，用于统一注册策略
+     */
+    private static final String[] ALL_STATE_KEYS = {
+            KEY_TASK_ID, KEY_SQL_TEXT, KEY_SQL_INDEX, KEY_SQL_MD5,
+            KEY_NORMALIZED_SQL, KEY_IS_DUPLICATE, KEY_AI_RESPONSE,
+            KEY_RESULT, KEY_ANALYSIS_ID, KEY_ERROR, KEY_SKIPPED, KEY_SKIP_REASON
+    };
+
+    /**
+     * 构建 SQL 血缘分析 StateGraph（线程安全单例）
      * <p>
-     * 将每个同步 {@link NodeAction} 通过 {@link AsyncNodeAction#node_async(NodeAction)}
-     * 包装为 {@link AsyncNodeAction} 后添加到图中。
+     * 使用自定义的 {@link OverAllStateFactory}，预注册所有状态 key 的
+     * {@link ReplaceStrategy}，确保 {@link OverAllState#input(Map)}
+     * 不会过滤外部传入的 key，同时让 {@code updateState()} 的 key 校验通过。
      */
     @Bean("lineageGraph")
-    public CompiledGraph lineageGraph(NormalizeSqlNode normalizeNode,
-                                       CheckDuplicateNode duplicateNode,
-                                       ExtractTablesNode extractNode,
-                                       BuildContextNode contextNode,
-                                       AiAnalyzeNode aiNode,
-                                       ParseResponseNode parseNode,
-                                       PersistResultNode persistNode) throws GraphStateException {
+    public StateGraph lineageStateGraph(NormalizeSqlNode normalizeNode,
+                                         CheckDuplicateNode duplicateNode,
+                                         ExtractTablesNode extractNode,
+                                         BuildContextNode contextNode,
+                                         AiAnalyzeNode aiNode,
+                                         ParseResponseNode parseNode,
+                                         PersistResultNode persistNode) throws GraphStateException {
 
-        StateGraph graph = new StateGraph();
+        StateGraph graph = new StateGraph(createStateFactory());
 
         // 1. 添加所有节点（包装为异步执行）
         graph.addNode(NODE_NORMALIZE, AsyncNodeAction.node_async(normalizeNode));
@@ -116,20 +129,31 @@ public class LineageStateGraph {
         graph.addEdge(NODE_PARSE, NODE_PERSIST);
         graph.addEdge(NODE_PERSIST, StateGraph.END);
 
-        // 3. 编译生成可执行图
-        CompiledGraph compiledGraph = graph.compile();
+        log.info("SQL 血缘分析 StateGraph 构建完成，节点数=7，边数=8（含 1 条件边）");
+        return graph;
+    }
 
-        log.info("SQL 血缘分析 StateGraph 编译完成，节点数=7，边数=8（含 1 条件边）");
-        return compiledGraph;
+    /**
+     * 创建自定义 OverAllState 工厂
+     * <p>
+     * 创建的 {@link OverAllState} 预注册了 {@link #ALL_STATE_KEYS} 中
+     * 所有 key 的 {@link ReplaceStrategy}，外加默认的 "input" key。
+     * 这样 {@code input(Map)} 不会过滤数据，且 {@code updateState()} 的
+     * key 校验也能通过。
+     */
+    private static OverAllStateFactory createStateFactory() {
+        return () -> {
+            OverAllState state = new OverAllState();
+            ReplaceStrategy strategy = new ReplaceStrategy();
+            for (String key : ALL_STATE_KEYS) {
+                state.registerKeyAndStrategy(key, strategy);
+            }
+            return state;
+        };
     }
 
     /**
      * 构建图执行的初始输入
-     *
-     * @param taskId  任务 ID
-     * @param sqlText SQL 文本
-     * @param index   SQL 在批量中的索引
-     * @return 初始状态 Map
      */
     public static Map<String, Object> buildInput(String taskId, String sqlText, int index) {
         Map<String, Object> input = new HashMap<>();

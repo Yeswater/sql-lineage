@@ -2,6 +2,8 @@ package com.wateryes.sqllineage.application.lineage;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.domain.lineage.model.AnalysisTask;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.AnalysisTaskMapper;
@@ -70,7 +72,7 @@ public class AnalysisTaskService {
     }
 
     /**
-     * 递增任务计数
+     * 递增任务计数，并在所有 SQL 处理完毕后自动标记完成
      *
      * @param taskId 任务 ID
      * @param total  递增总数
@@ -88,6 +90,17 @@ public class AnalysisTaskService {
             entity.setFailedCount(entity.getFailedCount() + failed);
             entity.setSkippedCount(entity.getSkippedCount() + skipped);
             taskMapper.updateById(entity);
+
+            // 自动标记完成：成功+失败+跳过 >= 总数，且不是 PENDING（总计=0 或还未初始化）
+            int done = entity.getSuccessCount() + entity.getFailedCount() + entity.getSkippedCount();
+            if (entity.getTotalCount() > 0 && done >= entity.getTotalCount()
+                    && "RUNNING".equals(entity.getTaskStatus())) {
+                String finalStatus = entity.getFailedCount() > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED";
+                updateTaskStatus(taskId, finalStatus);
+                log.info("MQ 任务自动完成: taskId={}, status={}, total={}, success={}, failed={}",
+                        taskId, finalStatus, entity.getTotalCount(),
+                        entity.getSuccessCount(), entity.getFailedCount());
+            }
         }
     }
 
@@ -113,11 +126,14 @@ public class AnalysisTaskService {
     }
 
     /**
-     * 分页查询任务列表
+     * 分页查询任务列表，按创建时间倒序
+     *
+     * @param page 页码（1-indexed）
+     * @param size 每页条数
      */
-    public List<AnalysisTaskEntity> listRecent(int limit) {
-        return taskMapper.selectList(new LambdaQueryWrapper<AnalysisTaskEntity>()
-                .orderByDesc(AnalysisTaskEntity::getCreatedAt)
-                .last("LIMIT " + limit));
+    public IPage<AnalysisTaskEntity> listRecent(int page, int size) {
+        Page<AnalysisTaskEntity> pageParam = new Page<>(page, size);
+        return taskMapper.selectPage(pageParam, new LambdaQueryWrapper<AnalysisTaskEntity>()
+                .orderByDesc(AnalysisTaskEntity::getCreatedAt));
     }
 }

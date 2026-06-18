@@ -1,0 +1,117 @@
+---
+description: SQL Lineage 项目关键 Bug 修复记录与上下文，供 AI 代理参考避免重复踩坑
+---
+
+# Bug 修复历史与架构上下文
+
+## 1. Alibaba StateGraph 线程安全问题
+
+### 问题
+`CompiledGraph` 内部持有可变的 `OverAllState` 字段，非线程安全。注入单例 `CompiledGraph` 后，并发调用 `invoke()` 导致 `NullPointerException` 或状态污染。
+
+### 修复
+- StateGraph 注入为 `StateGraph`（线程安全）而非 `CompiledGraph`
+- `StateGraph` 用 `new StateGraph(OverAllState::new)` 工厂实例化，每次 `.compile()` 创建独立实例
+- 自定义 `OverAllStateFactory`，显式注册所有 StateGraph KEY（`KEY_TASK_ID`、`KEY_SQL_TEXT` 等）的 `ReplaceStrategy`，防止 `input(Map)` 过滤未注册键
+
+### 涉及文件
+- `LineageStateGraph.java` — 返回 `StateGraph` 而非 `CompiledGraph`
+- `SqlLineageOrchestratorService.java` — 调用 `lineageStateGraph.compile().invoke(input)`
+- `LineageMessageConsumer.java` — 同上方调用模式
+
+## 2. AI API 并发限流导致 RestClientException
+
+### 问题
+多条 SQL 并发调用 DeepSeek API（每次 8+ 并发），API 返回非标准错误响应（限流/超载），Spring AI 无法反序列化为 `ChatCompletion`，抛出 `RestClientException: Error while extracting response for type OpenAiApi$ChatCompletion`。
+
+### 修复
+- 添加 `Semaphore` Bean（`aiConcurrencySemaphore`，默认 1 个许可）
+- `AiAnalyzeNode.callAi()` 通过 `tryAcquire(60s)` 获取许可，`finally` 释放
+- 等待超时或 `InterruptedException` 均转为 `BusinessException(AI_CALL_FAILED)`
+- 前端可通过线程池监控页面 `PUT /api/v1/system/thread-pools/ai-concurrency-limiter` 调整许可数
+
+### 涉及文件
+- `ThreadPoolConfig.java` — 定义 `aiConcurrencySemaphore` Bean
+- `AiAnalyzeNode.java` — Semaphore 并发限流 + `RestClientException` 异常捕获
+- `ThreadPoolMonitorService.java` — 管理信号量状态查询和动态调整
+
+## 3. AI 响应 JSON 被 Markdown 包裹
+
+### 问题
+AI 模型返回的 JSON 有时包裹在 `` ```json ``` `` Markdown 代码块中，`ObjectMapper.readValue()` 无法解析，抛出 `Unexpected character ('`' (code 96))`。
+
+### 修复
+`ParseResponseNode.processNode()` 中增加预处理：检测响应是否以 `` ``` `` 开头，若是则用正则去除开头 ` ```json ` / ` ``` ` 和结尾 ` ``` `。
+
+### 涉及文件
+- `ParseResponseNode.java`
+
+## 4. 错误类型记录不准确
+
+### 问题
+`LineageMessageConsumer` 的 catch 块将所有异常固定记录为 `GRAPH_ERROR`，未提取 `BusinessException` 中的 `BizCode`，导致前端错误日志显示为模糊的 `GRAPH_ERROR`。
+
+### 修复
+- `determineErrorType()` 从异常链中解析 `CompletionException` → `ExecutionException` → `BusinessException` 并映射 `BizCode`
+- `AI_CALL_FAILED` / `AI_TIMEOUT` → `"AI_TIMEOUT"`，`AI_RESPONSE_PARSE_ERROR` → `"AI_PARSE_ERROR"` 等
+- `extractRootCauseMessage()` 去除外层异常包装返回内层消息
+
+### 涉及文件
+- `LineageMessageConsumer.java`
+
+## 5. 流程跟踪页面默认不自动刷新（2026-06-18）
+
+### 问题
+流程跟踪页面上次修复后默认开启 3 秒自动刷新，对已完成任务无意义，增加不必要请求。
+
+### 修复
+`autoRefreshEnabled` 默认值从 `true` 改为 `false`。
+
+### 涉及文件
+- `FlowTrackView.vue`
+
+## 6. 流程跟踪页面添加分页（2026-06-18）
+
+### 问题
+任务列表无分页，数据量大时前端卡顿。
+
+### 修复
+- 后端 `/api/v1/system/tasks/recent` 改为返回 `IPage<AnalysisTaskEntity>`（MyBatis Plus 分页），接受 `page`/`size` 参数
+- 前端 `getRecentTasks` API 改为 `{ page, size }` 对象参数
+- `FlowTrackView.vue` 添加 `el-pagination`，含分页切换和大小调整
+
+### 涉及文件
+- `SystemController.java`
+- `AnalysisTaskService.java`
+- `system.js`
+- `FlowTrackView.vue`
+
+## 7. 流程图连线黑边（2026-06-18）
+
+### 问题
+D3.js 渲染的 SVG 路径周围出现黑色区域。
+
+### 修复
+`renderLinkElements` 中添加 `pathEl.setAttribute('fill', 'none')`。
+
+### 涉及文件
+- `LineageGraph.vue`
+
+## 架构决策记录
+
+### RocketMQ 异步处理
+- Excel 导入时，每条 SQL 作为独立 `SqlAnalysisMessage` 发送到 RocketMQ
+- 消费端 `LineageMessageConsumer` 提交到 `sqlAnalysisExecutor` 线程池异步执行
+- 并发量可通过前端线程池监控页面动态调整
+- 发送失败不自动重试（`retry-times-when-send-failed: 0`），由页面手动处理
+
+### 线程池分工
+- `sqlAnalysisExecutor`：核心 = CPU 核数，最大 = 2x CPU 核数，用于 Graph 编排
+- `aiCallExecutor`：核心 = max(2, CPU/2)，最大 = CPU 核数，用于 AI 调用
+- `aiConcurrencySemaphore`：信号量，限制 AI API 并发（默认 1，可通过前端调整）
+
+### 异常处理策略
+- 不内置自动重试（超时或错误由页面手动重试）
+- 所有 AI 调用异常包装为 `BusinessException(AI_CALL_FAILED)`
+- 异常沿 `AbstractGraphNode.apply()` → `processSingleSql` 传播
+- ErrorLog 和 FlowNode 状态在 Graph 节点中自动记录

@@ -48,9 +48,19 @@ public class ParseResponseNode extends AbstractGraphNode {
             throw new BusinessException(BizCode.AI_RESPONSE_PARSE_ERROR, "AI 响应为空，无法解析");
         }
 
+        // 清理 AI 响应：去除 markdown 代码块标记（```json、``` 等）
+        String cleanedResponse = aiResponse.trim();
+        if (cleanedResponse.startsWith("```")) {
+            // 移除开头的 ```json 或 ``` 以及结尾的 ```
+            cleanedResponse = cleanedResponse.replaceAll("(?s)^```(?:json)?\\s*", "")
+                    .replaceAll("(?s)\\s*```$", "")
+                    .trim();
+            log.debug("AI 响应包含 markdown 代码块标记，已清理");
+        }
+
         try {
             // 解析 JSON
-            Map<String, Object> parsed = objectMapper.readValue(aiResponse,
+            Map<String, Object> parsed = objectMapper.readValue(cleanedResponse,
                     new TypeReference<Map<String, Object>>() {});
 
             // 构建 SqlLineageResult

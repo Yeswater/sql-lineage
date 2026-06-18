@@ -9,6 +9,7 @@ import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.*;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
+import org.springframework.web.client.RestClientException;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
@@ -46,6 +47,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     private static final Logger log = LoggerFactory.getLogger(AiLineageAnalysisAdapter.class);
+
+    /** 发送给 AI 的 SQL 文本最大长度（字符数），超出部分截断丢弃 */
+    private static final int MAX_INPUT_SQL_LENGTH = 20000;
 
     /** 简单内存缓存：SQL MD5 → 原始 AI 响应文本 */
     private final Map<String, CacheEntry> responseCache = new ConcurrentHashMap<>();
@@ -115,10 +119,25 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     }
 
     protected SqlLineageResult doAnalyze(String sqlText, List<TableSchema> externalSchemas) {
-        SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
-                .originalSql(sqlText);
+        if (sqlText == null || sqlText.isBlank()) {
+            throw new BusinessException(BizCode.SQL_EMPTY);
+        }
 
-        // 1. 尝试从缓存获取
+        // 截断超长 SQL，防止 AI 调用时超出上下文窗口
+        String truncatedSql = sqlText;
+        boolean truncated = false;
+        if (sqlText.length() > MAX_INPUT_SQL_LENGTH) {
+            truncatedSql = sqlText.substring(0, MAX_INPUT_SQL_LENGTH)
+                    + "\n\n-- [以下省略 " + (sqlText.length() - MAX_INPUT_SQL_LENGTH) + " 字符]";
+            truncated = true;
+            log.warn("SQL 文本过长 ({} 字符)，截断至 {} 字符后发送给 AI",
+                    sqlText.length(), MAX_INPUT_SQL_LENGTH);
+        }
+
+        SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
+                .originalSql(sqlText);  // 保留完整原始 SQL
+
+        // 1. 尝试从缓存获取（用原始 SQL 的 MD5 做缓存键，确保缓存命中不受截断影响）
         String sqlMd5 = md5(sqlText);
         CacheEntry cached = responseCache.get(sqlMd5);
         if (cached != null && !cached.isExpired()) {
@@ -131,7 +150,7 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             return result;
         }
 
-        // 2. 注入上下文记忆（OpenCode 格式，避免每次全文分析）
+        // 2. 从原始完整 SQL 提取表名（不受截断影响）
         Set<String> tableNames = metadataService.extractTableNames(sqlText);
         String memoryContext = "";
         if (contextMemoryService != null) {
@@ -143,33 +162,34 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             }
         }
 
-        // 3. 构建上下文：提取 SQL 涉及的表名 → 查询基线元数据 + 历史分析结果
+        // 3. 构建上下文（从完整表名列表查询）
         List<TableSchema> contextSchemas = metadataService.buildContextForTables(tableNames);
-
-        // 如果请求中传入了外部表结构，合并进去
         if (externalSchemas != null && !externalSchemas.isEmpty()) {
-            // 外部 schema 优先级更高
             contextSchemas = externalSchemas;
         }
-
         String contextPrompt = metadataService.buildContextPrompt(contextSchemas);
 
-        // 3. 调用 AI（不重试，超时或错误由页面手动重试），传入上下文
-        String responseContent = callAi(sqlText, contextPrompt);
+        // 4. 用截断后的 SQL 调用 AI
+        String responseContent = callAi(truncatedSql, contextPrompt);
         builder.rawResponse(responseContent);
 
-        // 4. 写入缓存
+        // 5. 写入缓存（使用原始 SQL 的 MD5）
         if (responseCache.size() >= CACHE_MAX_SIZE) {
             responseCache.clear();
         }
         responseCache.put(sqlMd5, new CacheEntry(responseContent));
 
-        // 5. 解析 AI 响应
+        // 6. 解析 AI 响应
         parseAndPopulate(builder, responseContent);
 
         SqlLineageResult result = builder.build();
 
-        // 6. 解析并设置 sqlType
+        // 7. 在摘要中标记截断
+        if (truncated && result.getSummary() != null) {
+            result.setSummary("[SQL 过长已截断] " + result.getSummary());
+        }
+
+        // 8. 解析并设置 sqlType
         try {
             Map<String, Object> parsed = objectMapper.readValue(responseContent,
                     new TypeReference<Map<String, Object>>() {});
@@ -219,28 +239,43 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     /**
      * 实际 AI 调用，注入基线上下文字符串
+     * <p>
+     * 捕获 {@link RestClientException} 等 Spring AI 底层异常，转换为 {@link BusinessException}，
+     * 便于上层统一记录错误日志。
      */
     private String callAi(String sqlText, String contextPrompt) {
-        String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
+        try {
+            String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
 
-        if (chatClient != null) {
-            return chatClient.prompt()
-                    .system(SYSTEM_PROMPT)
-                    .user(userPrompt)
-                    .call()
-                    .content();
+            if (chatClient != null) {
+                return chatClient.prompt()
+                        .system(SYSTEM_PROMPT)
+                        .user(userPrompt)
+                        .call()
+                        .content();
+            }
+
+            if (chatModel != null) {
+                Prompt prompt = new Prompt(List.of(
+                        new SystemMessage(SYSTEM_PROMPT),
+                        new UserMessage(userPrompt)
+                ));
+                var response = chatModel.call(prompt);
+                return response.getResult().getOutput().getText();
+            }
+
+            throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
+        } catch (BusinessException e) {
+            throw e;
+        } catch (RestClientException e) {
+            log.error("AI 服务响应异常（RestClient）: {}", e.getMessage(), e);
+            throw new BusinessException(BizCode.AI_CALL_FAILED,
+                    "AI 服务响应异常: " + e.getMessage());
+        } catch (Exception e) {
+            log.error("AI 调用异常: {}", e.getMessage(), e);
+            throw new BusinessException(BizCode.AI_CALL_FAILED,
+                    "AI 调用失败: " + e.getMessage());
         }
-
-        if (chatModel != null) {
-            Prompt prompt = new Prompt(List.of(
-                    new SystemMessage(SYSTEM_PROMPT),
-                    new UserMessage(userPrompt)
-            ));
-            var response = chatModel.call(prompt);
-            return response.getResult().getOutput().getText();
-        }
-
-        throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
     }
 
     /**

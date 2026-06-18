@@ -96,6 +96,20 @@
       </el-table>
 
       <el-empty v-if="!tasks.length && !loadingTasks" description="暂无任务数据" style="padding: 40px" />
+
+      <!-- 分页 -->
+      <div style="display: flex; justify-content: flex-end; margin-top: 16px" v-if="!isSearchMode && total > 0">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 流程详情对话框 -->
@@ -224,8 +238,14 @@ const loadingTasks = ref(false)
 const tasks = ref([])
 const searchTaskId = ref('')
 
+// 分页
+const currentPage = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const isSearchMode = ref(false)
+
 // 自动刷新
-const autoRefreshEnabled = ref(true)
+const autoRefreshEnabled = ref(false)
 const refreshInterval = 3
 let refreshTimer = null
 
@@ -280,6 +300,7 @@ function taskStatusLabel(status) {
 function nodeNameLabel(name) {
   const map = {
     BATCH_START: '批处理启动',
+    excel_parse: 'Excel 解析',
     normalize_sql: 'SQL 规范化',
     check_duplicate: 'MD5 去重检查',
     extract_tables: '提取表名',
@@ -326,33 +347,58 @@ function retryStatusLabel(status) {
 async function fetchTasks() {
   loadingTasks.value = true
   try {
-    const res = await getRecentTasks(50)
-    tasks.value = res.data || []
+    const res = await getRecentTasks({ page: currentPage.value, size: pageSize.value })
+    const pageData = res.data || res
+    tasks.value = pageData.records || []
+    total.value = pageData.total || 0
+    currentPage.value = pageData.current || 1
   } catch (e) {
     console.error('获取任务列表失败:', e)
     tasks.value = []
+    total.value = 0
   } finally {
     loadingTasks.value = false
   }
 }
 
+function handlePageChange(page) {
+  currentPage.value = page
+  isSearchMode.value = false
+  searchTaskId.value = ''
+  fetchTasks()
+}
+
+function handleSizeChange(size) {
+  pageSize.value = size
+  currentPage.value = 1
+  isSearchMode.value = false
+  searchTaskId.value = ''
+  fetchTasks()
+}
+
 async function searchByTaskId() {
   if (!searchTaskId.value.trim()) {
+    isSearchMode.value = false
+    currentPage.value = 1
     fetchTasks()
     return
   }
 
   loadingTasks.value = true
+  isSearchMode.value = true
   try {
     const res = await getTaskDetail(searchTaskId.value.trim())
     if (res.data && res.data.task) {
       tasks.value = [res.data.task]
+      total.value = 1
     } else {
       tasks.value = []
+      total.value = 0
       ElMessage.warning('未找到该任务')
     }
   } catch (e) {
     tasks.value = []
+    total.value = 0
     ElMessage.error('查询失败: ' + (e.message || '请求错误'))
   } finally {
     loadingTasks.value = false

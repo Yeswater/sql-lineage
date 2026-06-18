@@ -130,7 +130,17 @@
       <!-- 导入结果 -->
       <template v-if="importResult">
         <el-divider />
-        <h4>导入结果</h4>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px">
+          <h4 style="margin: 0">导入结果</h4>
+          <el-button
+            v-if="importResult.taskId"
+            size="small"
+            type="primary"
+            @click="router.push('/flow-tracking')"
+          >
+            查看流程跟踪
+          </el-button>
+        </div>
 
         <!-- 解析元信息 -->
         <el-card shadow="never" style="margin-bottom: 12px">
@@ -140,6 +150,9 @@
             <el-descriptions-item label="SQL 数量">{{ importResult.excelResult?.sqlStatements?.length ?? '-' }}</el-descriptions-item>
             <el-descriptions-item label="错误数">{{ importResult.excelResult?.errors?.length ?? 0 }}</el-descriptions-item>
             <el-descriptions-item label="血缘摘要">{{ lineageSummary }}</el-descriptions-item>
+            <el-descriptions-item label="任务 ID" v-if="importResult.taskId">
+              <el-tag size="small" type="info">{{ importResult.taskId }}</el-tag>
+            </el-descriptions-item>
           </el-descriptions>
         </el-card>
 
@@ -346,7 +359,7 @@ async function handleImport() {
       importSheetName.value ? null : importSheetIndex.value
     )
     importResult.value = res.data
-    ElMessage.success('Excel 导入分析完成')
+    ElMessage.success('Excel 已提交到异步队列，正在分析中')
     fetchData()
   } catch (e) {
     ElMessage.error('导入失败: ' + (e.message || '请求错误'))

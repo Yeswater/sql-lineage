@@ -2,11 +2,11 @@ package com.wateryes.sqllineage.infrastructure.config;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
@@ -24,6 +24,9 @@ public class ThreadPoolConfig {
     /** SQL 分析超时（秒），可通过配置文件覆盖 */
     @Getter
     private int analysisTimeoutSeconds = 120;
+
+    /** AI API 最大并发数（默认 1，通过 Semaphore 控制） */
+    private static final int DEFAULT_MAX_CONCURRENT_AI_CALLS = 1;
 
     /**
      * SQL 分析线程池
@@ -71,76 +74,14 @@ public class ThreadPoolConfig {
     }
 
     /**
-     * SQL 分析线程池运行状态
+     * AI API 并发限流信号量
+     * <p>
+     * 控制同时调用 AI API 的最大请求数，防止 API 限流。
+     * 默认 3，可通过前端线程池监控页面调整。
      */
-    public ThreadPoolStatus getSqlAnalysisPoolStatus(
-            @Qualifier("sqlAnalysisExecutor") ThreadPoolTaskExecutor executor) {
-        return buildStatus(executor);
-    }
-
-    /**
-     * AI 调用线程池运行状态
-     */
-    public ThreadPoolStatus getAiCallPoolStatus(
-            @Qualifier("aiCallExecutor") ThreadPoolTaskExecutor executor) {
-        return buildStatus(executor);
-    }
-
-    /**
-     * 构建线程池状态快照
-     */
-    private ThreadPoolStatus buildStatus(ThreadPoolTaskExecutor executor) {
-        ThreadPoolExecutor threadPoolExecutor = executor.getThreadPoolExecutor();
-        ThreadPoolStatus status = new ThreadPoolStatus();
-        status.setPoolName(executor.getThreadNamePrefix());
-        status.setCorePoolSize(executor.getCorePoolSize());
-        status.setMaxPoolSize(executor.getMaxPoolSize());
-        status.setPoolSize(threadPoolExecutor.getPoolSize());
-        status.setActiveCount(threadPoolExecutor.getActiveCount());
-        status.setQueueSize(threadPoolExecutor.getQueue().size());
-        status.setQueueRemainingCapacity(threadPoolExecutor.getQueue().remainingCapacity());
-        status.setCompletedTaskCount(threadPoolExecutor.getCompletedTaskCount());
-        status.setTaskCount(threadPoolExecutor.getTaskCount());
-        status.setLargestPoolSize(threadPoolExecutor.getLargestPoolSize());
-        return status;
-    }
-
-    /**
-     * 线程池状态快照
-     */
-    @Getter
-    public static class ThreadPoolStatus {
-        private String poolName;
-        private int corePoolSize;
-        private int maxPoolSize;
-        private int poolSize;
-        private int activeCount;
-        private int queueSize;
-        private int queueRemainingCapacity;
-        private long completedTaskCount;
-        private long taskCount;
-        private int largestPoolSize;
-
-        public void setPoolName(String poolName) { this.poolName = poolName; }
-        public void setCorePoolSize(int corePoolSize) { this.corePoolSize = corePoolSize; }
-        public void setMaxPoolSize(int maxPoolSize) { this.maxPoolSize = maxPoolSize; }
-        public void setPoolSize(int poolSize) { this.poolSize = poolSize; }
-        public void setActiveCount(int activeCount) { this.activeCount = activeCount; }
-        public void setQueueSize(int queueSize) { this.queueSize = queueSize; }
-        public void setQueueRemainingCapacity(int queueRemainingCapacity) { this.queueRemainingCapacity = queueRemainingCapacity; }
-        public void setCompletedTaskCount(long completedTaskCount) { this.completedTaskCount = completedTaskCount; }
-        public void setTaskCount(long taskCount) { this.taskCount = taskCount; }
-        public void setLargestPoolSize(int largestPoolSize) { this.largestPoolSize = largestPoolSize; }
-
-        /** 队列使用率（百分比） */
-        public double getQueueUsageRate() {
-            int total = queueSize + queueRemainingCapacity;
-            return total > 0 ? (double) queueSize / total * 100 : 0;
-        }
-
-        /** 线程使用率（百分比） */
-        public double getThreadUsageRate() {
-            return maxPoolSize > 0 ? (double) activeCount / maxPoolSize * 100 : 0;
-        }
+    @Bean("aiConcurrencySemaphore")
+    public Semaphore aiConcurrencySemaphore() {
+        log.info("AI API 并发信号量初始化完成：permits={}", DEFAULT_MAX_CONCURRENT_AI_CALLS);
+        return new Semaphore(DEFAULT_MAX_CONCURRENT_AI_CALLS, true);
     }
 }

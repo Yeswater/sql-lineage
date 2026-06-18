@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  # ========== RocketMQ NameServer ==========
+  rocketmq-namesrv:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apache/rocketmq:5.3.0
+    container_name: rmq-namesrv
+    ports:
+      - 9876:9876
+    environment:
+      - JAVA_OPT_EXT=-server -Xms256m -Xmx256m
+    command: sh mqnamesrv
+    networks:
+      - rocketmq-net
+
+  # ========== RocketMQ Broker ==========
+  rocketmq-broker:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apache/rocketmq:5.3.0
+    container_name: rmq-broker
+    ports:
+      - 10909:10909
+      - 10911:10911
+      - 10912:10912
+    environment:
+      - JAVA_OPT_EXT=-server -Xms512m -Xmx512m
+      - NAMESRV_ADDR=rocketmq-namesrv:9876
+    depends_on:
+      - rocketmq-namesrv
+    volumes:
+      - ./rocketmq/broker.conf:/etc/rocketmq/broker.conf
+    command: sh mqbroker -c /etc/rocketmq/broker.conf
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10911"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - rocketmq-net
+
+  # ========== RocketMQ Dashboard（管理控制台） ==========
+  rocketmq-dashboard:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apacherocketmq/rocketmq-dashboard:latest
+    container_name: rmq-dashboard
+    ports:
+      - 8086:8080
+    environment:
+      - JAVA_OPT_EXT=-Drocketmq.namesrv.addr=rocketmq-namesrv:9876
+    depends_on:
+      - rocketmq-namesrv
+    networks:
+      - rocketmq-net
+
+networks:
+  rocketmq-net:
+    driver: bridge

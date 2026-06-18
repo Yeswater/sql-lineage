@@ -1,6 +1,6 @@
 package com.wateryes.sqllineage.application.lineage;
 
-import com.alibaba.cloud.ai.graph.CompiledGraph;
+import com.alibaba.cloud.ai.graph.StateGraph;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -51,7 +51,7 @@ public class SqlLineageOrchestratorService {
 
     @Autowired
     @Qualifier("lineageGraph")
-    private CompiledGraph lineageGraph;
+    private StateGraph lineageStateGraph;
 
     @Autowired
     private LineageAnalysisPort lineageAnalysisPort;
@@ -134,8 +134,8 @@ public class SqlLineageOrchestratorService {
             // 构建 Graph 初始输入
             Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, index);
 
-            // 执行 StateGraph（同步等待完成，invoke 返回 Optional<OverAllState>）
-            lineageGraph.invoke(input);
+            // 编译新的 CompiledGraph 并执行（避免 CompiledGraph 线程安全问题）
+            lineageStateGraph.compile().invoke(input);
 
             // 统计成功
             taskService.incrementCounts(taskId, 1, 1, 0, 0);
@@ -205,7 +205,7 @@ public class SqlLineageOrchestratorService {
 
                 Map<String, Object> input = LineageStateGraph.buildInput(
                         retryTaskId, errorLog.getSqlText(), 0);
-                lineageGraph.invoke(input);
+                lineageStateGraph.compile().invoke(input);
 
                 errorLogService.markResolved(errorLogId);
                 log.info("重试成功: errorLogId={}", errorLogId);

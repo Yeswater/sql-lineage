@@ -17,17 +17,22 @@ spring:
       max-request-size: 50MB
 
   ai:
-    # 是否跳过 SSL 证书验证（内网部署时设为 true，避免证书问题）
-    # 注意：生产外网环境请设为 false
     ignore-ssl-verification: ${AI_IGNORE_SSL:true}
     openai:
       api-key: ${AI_API_KEY:}
-      # DeepSeek 兼容 OpenAI 格式的接口地址
       base-url: https://api.deepseek.com
       chat:
         options:
           model: deepseek-v4-pro
           temperature: 0.1
+
+# RocketMQ 配置（Excel 导入时异步发送 SQL 分析消息）
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: sql-lineage-producer-group
+    send-message-timeout: 3000
+    retry-times-when-send-failed: 0   # 发送失败不自动重试，由页面手动处理
 
 # MyBatis Plus 配置
 mybatis-plus:

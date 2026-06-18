@@ -62,15 +62,32 @@ public class SystemController {
         return Result.success(threadPoolMonitorService.getAllPoolStatus());
     }
 
+    /**
+     * 动态调整线程池并发量
+     */
+    @PutMapping("/thread-pools/{poolName}")
+    public Result<ThreadPoolStatus> updateThreadPool(
+            @PathVariable String poolName,
+            @RequestBody Map<String, Integer> params) {
+        int corePoolSize = params.getOrDefault("corePoolSize", 0);
+        int maxPoolSize = params.getOrDefault("maxPoolSize", 0);
+        if (corePoolSize < 1 || maxPoolSize < 1) {
+            return Result.badRequest("corePoolSize 和 maxPoolSize 必须大于 0");
+        }
+        ThreadPoolStatus status = threadPoolMonitorService.resizePool(poolName, corePoolSize, maxPoolSize);
+        return Result.success(status);
+    }
+
     // ========== 批处理任务 ==========
 
     /**
-     * 获取最近的批处理任务列表
+     * 分页查询批处理任务列表
      */
     @GetMapping("/tasks/recent")
-    public Result<List<AnalysisTaskEntity>> getRecentTasks(
-            @RequestParam(defaultValue = "20") int limit) {
-        return Result.success(taskService.listRecent(limit));
+    public Result<IPage<AnalysisTaskEntity>> getRecentTasks(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return Result.success(taskService.listRecent(page, size));
     }
 
     /**

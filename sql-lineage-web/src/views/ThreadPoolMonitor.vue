@@ -4,9 +4,12 @@
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
           <span><strong>服务线程池运行状态</strong></span>
-          <el-button size="small" @click="fetchData" :loading="loading">
-            <el-icon><Refresh /></el-icon> 刷新
-          </el-button>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <el-tag type="info" size="small">修改后立即生效，无需重启</el-tag>
+            <el-button size="small" @click="fetchData" :loading="loading">
+              <el-icon><Refresh /></el-icon> 刷新
+            </el-button>
+          </div>
         </div>
       </template>
 
@@ -68,6 +71,37 @@
                   :stroke-width="12"
                 />
               </div>
+
+              <!-- 并发配置 -->
+              <el-divider style="margin: 12px 0" />
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px">并发配置</div>
+              <el-form :model="configForms[pool.poolName]" size="small" inline>
+                <el-form-item label="核心线程">
+                  <el-input-number
+                    v-model="configForms[pool.poolName].corePoolSize"
+                    :min="1"
+                    :max="32"
+                    style="width: 100px"
+                  />
+                </el-form-item>
+                <el-form-item label="最大线程">
+                  <el-input-number
+                    v-model="configForms[pool.poolName].maxPoolSize"
+                    :min="1"
+                    :max="64"
+                    style="width: 100px"
+                  />
+                </el-form-item>
+                <el-form-item>
+                  <el-button
+                    type="primary"
+                    :loading="updating[pool.poolName]"
+                    @click="handleUpdate(pool.poolName)"
+                  >
+                    应用
+                  </el-button>
+                </el-form-item>
+              </el-form>
             </el-card>
           </el-col>
         </el-row>
@@ -79,12 +113,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { getThreadPoolStatus } from '../api/system'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { getThreadPoolStatus, updateThreadPool } from '../api/system'
 import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 
 const loading = ref(false)
 const pools = ref([])
+const updating = reactive({})
+const configForms = reactive({})
 let refreshTimer = null
 
 function poolNameLabel(name) {
@@ -117,7 +154,16 @@ async function fetchData() {
   loading.value = true
   try {
     const res = await getThreadPoolStatus()
-    pools.value = res.data || []
+    const data = res.data || []
+    pools.value = data
+    // 同步配置表单
+    data.forEach(pool => {
+      if (!configForms[pool.poolName]) {
+        configForms[pool.poolName] = reactive({ corePoolSize: 0, maxPoolSize: 0 })
+      }
+      configForms[pool.poolName].corePoolSize = pool.corePoolSize
+      configForms[pool.poolName].maxPoolSize = pool.maximumPoolSize
+    })
   } catch (e) {
     console.error('获取线程池状态失败:', e)
     pools.value = []
@@ -126,9 +172,28 @@ async function fetchData() {
   }
 }
 
+async function handleUpdate(poolName) {
+  const form = configForms[poolName]
+  if (!form) return
+  if (form.corePoolSize > form.maxPoolSize) {
+    ElMessage.warning('核心线程数不能大于最大线程数')
+    return
+  }
+
+  updating[poolName] = true
+  try {
+    await updateThreadPool(poolName, form.corePoolSize, form.maxPoolSize)
+    ElMessage.success(`${poolNameLabel(poolName)} 已调整：核心=${form.corePoolSize}, 最大=${form.maxPoolSize}`)
+    await fetchData()
+  } catch (e) {
+    ElMessage.error('调整失败: ' + (e.message || '请求错误'))
+  } finally {
+    updating[poolName] = false
+  }
+}
+
 onMounted(() => {
   fetchData()
-  // 每 10 秒自动刷新
   refreshTimer = setInterval(fetchData, 10000)
 })
 
