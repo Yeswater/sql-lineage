@@ -7,6 +7,8 @@ import com.wateryes.sqllineage.application.integration.model.IntegrationRequest;
 import com.wateryes.sqllineage.application.integration.model.IntegrationResult;
 import com.wateryes.sqllineage.application.integration.DatabaseImportUseCase;
 import com.wateryes.sqllineage.application.integration.ExcelSqlLineageUseCase;
+import com.wateryes.sqllineage.application.integration.JsonSqlLineageUseCase;
+import com.wateryes.sqllineage.domain.json.model.JsonStructureResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,9 @@ public class IntegrationController {
 
     @Autowired
     private ExcelSqlLineageUseCase excelSqlLineageUseCase;
+
+    @Autowired
+    private JsonSqlLineageUseCase jsonSqlLineageUseCase;
 
     @Autowired
     private DatabaseImportUseCase databaseImportService;
@@ -60,6 +65,53 @@ public class IntegrationController {
             throw new BusinessException(BizCode.SQL_EMPTY);
         }
         IntegrationResult result = excelSqlLineageUseCase.processSqlText(sqlText);
+        return Result.success(result);
+    }
+
+    // ==================== JSON 导入 ====================
+
+    /**
+     * 发现 JSON 文件中的可用数据结构
+     * <p>
+     * 上传 JSON 文件后，返回树形结构+展平路径列表，供前端选用数据源。
+     * 前端据此渲染路径选择器，类似 Excel 选 Sheet 的体验。
+     */
+    @PostMapping(value = "/json-structure", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<JsonStructureResult> discoverJsonStructure(@RequestParam("file") MultipartFile file) {
+        if (file.isEmpty()) {
+            throw new BusinessException(BizCode.EXCEL_EMPTY);
+        }
+        JsonStructureResult result = jsonSqlLineageUseCase.discoverStructure(file);
+        return Result.success(result);
+    }
+
+    /**
+     * JSON 上传 → SQL 生成 → 血缘分析
+     * <p>
+     * 按用户选定的 JSON Path 解析数组元素，生成 INSERT SQL 后发送到 RocketMQ 异步处理。
+     * 流程与 Excel 导入一致，共享 MQ 消费端和 StateGraph。
+     */
+    @PostMapping(value = "/json-lineage", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<IntegrationResult> jsonToLineage(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("jsonPath") String jsonPath,
+            @RequestParam(value = "tableName", required = false, defaultValue = "import_table") String tableName,
+            @RequestParam(value = "sqlTextField", required = false) String sqlTextField) {
+
+        if (file.isEmpty()) {
+            throw new BusinessException(BizCode.EXCEL_EMPTY);
+        }
+        if (jsonPath == null || jsonPath.isBlank()) {
+            throw new BusinessException(BizCode.SQL_EMPTY, "jsonPath 不能为空");
+        }
+
+        IntegrationRequest request = IntegrationRequest.builder()
+                .jsonPath(jsonPath)
+                .tableName(tableName)
+                .sqlTextField(sqlTextField)
+                .build();
+
+        IntegrationResult result = jsonSqlLineageUseCase.processJsonFile(file, request);
         return Result.success(result);
     }
 

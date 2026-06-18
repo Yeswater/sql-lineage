@@ -104,6 +104,38 @@ export function importExcelLineage(file, tableName = 'import_table', sheetName =
   })
 }
 
+// ---------- JSON 导入 API ----------
+
+/**
+ * 发现 JSON 文件中的可用数据结构
+ * 上传 JSON 后返回树形路径列表，用于前端路径选择器
+ */
+export function discoverJsonStructure(file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return integrationApi.post('/json-structure', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+/**
+ * 上传 JSON 并执行全链路：解析 → SQL 生成 → 血缘分析
+ * @param {File} file - JSON 文件
+ * @param {string} jsonPath - 数据路径（如 "$.sql_scripts"）
+ * @param {string} tableName - 目标表名
+ * @param {string} sqlTextField - SQL 文本字段名（可选，设置后启用 SQL 提取模式）
+ */
+export function importJsonLineage(file, jsonPath, tableName = 'import_table', sqlTextField = '') {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('jsonPath', jsonPath)
+  if (tableName) formData.append('tableName', tableName)
+  if (sqlTextField) formData.append('sqlTextField', sqlTextField)
+  return integrationApi.post('/json-lineage', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
 // ---------- 错误日志 API ----------
 
 const errorApi = axios.create({

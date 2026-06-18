@@ -8,6 +8,9 @@
             <el-button @click="showImportDialog = true">
               <el-icon><Upload /></el-icon> 导入 Excel
             </el-button>
+            <el-button @click="showJsonImportDialog = true">
+              <el-icon><Upload /></el-icon> 导入 JSON
+            </el-button>
             <el-button type="primary" @click="showDialog = true">
               <el-icon><Plus /></el-icon> 新分析
             </el-button>
@@ -207,6 +210,9 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- JSON Import Dialog -->
+    <JsonImportDialog v-model:visible="showJsonImportDialog" @imported="fetchData" />
   </el-main>
 </template>
 
@@ -216,6 +222,7 @@ import { useRouter } from 'vue-router'
 import { Plus, View, Delete, Upload, FolderOpened } from '@element-plus/icons-vue'
 import { listAnalyses, deleteAnalysis, analyzeSql, importExcelLineage } from '../api/lineage'
 import { ElMessage } from 'element-plus'
+import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 
 const router = useRouter()
 
@@ -242,6 +249,9 @@ const importSheetName = ref('')
 const importSheetIndex = ref(0)
 const importing = ref(false)
 const importResult = ref(null)
+
+// JSON 导入
+const showJsonImportDialog = ref(false)
 
 /**
  * 列可选项：从血缘分析结果的源表/目标表中提取所有不重复列

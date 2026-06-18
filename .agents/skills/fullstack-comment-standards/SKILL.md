@@ -209,7 +209,112 @@ const props = withDefaults(defineProps<LineageGraphProps>(), {
 -- ============================================
 ```
 
-### 2. 列注释
+### 2. 表注释（COMMENT 语法）
+
+使用数据库方言提供的 `COMMENT` 语法为表添加元数据注释，方便 IDE、ORM 和数据字典工具自动识别表用途。
+
+**MySQL / MariaDB（CREATE TABLE 尾部内联语法）：**
+
+```sql
+CREATE TABLE user_info (
+    id       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    username VARCHAR(64)     NOT NULL,
+    email    VARCHAR(128)    NOT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='用户表，存储系统用户信息';
+```
+
+> 注意：MySQL `COMMENT` 值中的单引号需转义：`COMMENT='用户''表'`
+
+**PostgreSQL / Oracle（独立 COMMENT 语句）：**
+
+```sql
+COMMENT ON TABLE user_info IS '用户表，存储系统用户信息';
+```
+
+**SQL Server（扩展属性方式，SQL Server 2005+）：**
+
+```sql
+EXEC sys.sp_addextendedproperty
+    @name       = N'MS_Description',
+    @value      = N'用户表，存储系统用户信息',
+    @level0type = N'SCHEMA', @level0name = N'dbo',
+    @level1type = N'TABLE',  @level1name = N'user_info';
+```
+
+### 3. 列注释（COMMENT 语法 + 行内注释）
+
+为新项目或自解释 DDL 优先使用方言 `COMMENT` 语法，让 ORM / 元数据服务可自动提取列描述。
+
+#### 方式一：建表时使用方言 COMMENT 语法（推荐，DDL 自解释）
+
+**MySQL / MariaDB（列级内联语法，定义字段后直接写 COMMENT）：**
+
+```sql
+CREATE TABLE lineage_analysis (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
+    original_sql TEXT             NOT NULL                COMMENT '原始 SQL 语句',
+    summary      TEXT                                      COMMENT '血缘分析摘要',
+    created_at   TIMESTAMP        DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='血缘分析记录表，存储每次 AI 分析的原始 SQL、摘要和原始响应';
+```
+
+**PostgreSQL（独立 COMMENT 语句，CREATE TABLE 之后逐条执行）：**
+
+```sql
+CREATE TABLE lineage_analysis (
+    id           BIGSERIAL    PRIMARY KEY,
+    original_sql TEXT         NOT NULL,
+    summary      TEXT,
+    created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE  lineage_analysis               IS '血缘分析记录表';
+COMMENT ON COLUMN lineage_analysis.id             IS '主键 ID';
+COMMENT ON COLUMN lineage_analysis.original_sql   IS '原始 SQL 语句';
+COMMENT ON COLUMN lineage_analysis.summary        IS '血缘分析摘要';
+COMMENT ON COLUMN lineage_analysis.created_at     IS '创建时间';
+```
+
+**Oracle（独立 COMMENT 语句，用法同 PostgreSQL）：**
+
+```sql
+COMMENT ON TABLE  lineage_analysis               IS '血缘分析记录表';
+COMMENT ON COLUMN lineage_analysis.id             IS '主键 ID';
+COMMENT ON COLUMN lineage_analysis.original_sql   IS '原始 SQL 语句';
+```
+
+**SQL Server（扩展属性方式）：**
+
+```sql
+-- 表注释
+EXEC sys.sp_addextendedproperty
+    @name       = N'MS_Description',
+    @value      = N'血缘分析记录表',
+    @level0type = N'SCHEMA', @level0name = N'dbo',
+    @level1type = N'TABLE',  @level1name = N'lineage_analysis';
+
+-- id 列注释
+EXEC sys.sp_addextendedproperty
+    @name       = N'MS_Description',
+    @value      = N'主键 ID',
+    @level0type = N'SCHEMA', @level0name = N'dbo',
+    @level1type = N'TABLE',  @level1name = N'lineage_analysis',
+    @level2type = N'COLUMN', @level2name = N'id';
+
+-- original_sql 列注释
+EXEC sys.sp_addextendedproperty
+    @name       = N'MS_Description',
+    @value      = N'原始 SQL 语句',
+    @level0type = N'SCHEMA', @level0name = N'dbo',
+    @level1type = N'TABLE',  @level1name = N'lineage_analysis',
+    @level2type = N'COLUMN', @level2name = N'original_sql';
+```
+
+#### 方式二：行内短注释（跨方言通用，适用于管理工具导出或迁移脚本）
 
 ```sql
 CREATE TABLE lineage_analysis (
@@ -220,7 +325,9 @@ CREATE TABLE lineage_analysis (
 );
 ```
 
-### 3. 索引和约束注释
+> **选择建议：** 新项目优先使用方言 `COMMENT` 语法（方式一），便于 ORM/数据字典自动提取；迁移脚本或数据库无关场景使用行内 `--` 注释（方式二）。
+
+### 4. 索引和约束注释
 
 ```sql
 -- 加速按 analysis_id 查询表节点
@@ -230,7 +337,7 @@ CREATE INDEX idx_lineage_table_node_analysis_id ON lineage_table_node(analysis_i
 CREATE UNIQUE INDEX uk_lineage_table_node_analysis_table ON lineage_table_node(analysis_id, table_name);
 ```
 
-### 4. 复杂 SQL 注释
+### 5. 复杂 SQL 注释
 
 ```sql
 -- CTE：先计算每张表的总行数，再关联血缘关系表找出无下游依赖的表
@@ -289,11 +396,29 @@ i++;
 ```
 
 ```sql
--- ❌ 禁止：无意义的列注释
+-- ❌ 禁止：无意义的行内列注释（与列名重复）
 CREATE TABLE t (
     id INT PRIMARY KEY, -- id
     name VARCHAR(100)   -- name
 );
+
+-- ❌ 禁止：MySQL COMMENT 值为空或与列名相同
+CREATE TABLE t (
+    id   INT          COMMENT '',
+    name VARCHAR(100) COMMENT 'name'
+);
+
+-- ❌ 禁止：PostgreSQL 缺少 COMMENT ON（有表有列但无元数据注释）
+CREATE TABLE order_info (
+    id          BIGSERIAL PRIMARY KEY,
+    order_no    VARCHAR(64) NOT NULL,
+    total_amount DECIMAL(12,2)
+);
+-- 缺少：COMMENT ON TABLE/COLUMN ... IS '...';
+
+-- ❌ 禁止：COMMENT 内容过于简略无信息量
+COMMENT ON COLUMN order_info.order_no IS '订单号';
+-- 应为：'业务订单编号，格式 ORD-YYYYMMDD-XXXX'
 ```
 
 ## 提交前自查清单
@@ -301,6 +426,9 @@ CREATE TABLE t (
 - [ ] 所有 public 类、接口有 Javadoc
 - [ ] 所有接口方法有 Javadoc（参数/返回值/异常）
 - [ ] 枚举类和每个常量有中文注释
+- [ ] 建表 SQL 有表 COMMENT（MySQL 内联 / PG `COMMENT ON TABLE` / SQL Server 扩展属性）
+- [ ] 每个字段有列 COMMENT（方言语法或行内 `--` 注释），内容不与字段名重复
+- [ ] COMMENT 内容具体有信息量，不写空串或简略描述
 - [ ] 无注释掉的死代码
 - [ ] 注释与代码逻辑一致
 - [ ] 无赘述性注释（`// 返回结果` 等）

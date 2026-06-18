@@ -1,55 +1,293 @@
+# ============================================================
+# SQL 血缘分析平台 - 完整 Docker Compose 部署
+# ============================================================
+# 使用方式：
+#   开发环境：docker compose -f docker-compose.yml -f docker-compose.macos.yml up -d
+#   生产环境：docker compose -f docker-compose.yml up -d
+# ============================================================
+# 服务端口分配：
+#   前端 Nginx         :80
+#   Spring Boot API    :8080
+#   PostgreSQL         :5432
+#   Redis              :6379
+#   RocketMQ Namesrv   :9876
+#   RocketMQ Broker    :10909/10911/10912
+#   RocketMQ Dashboard :8086
+#   SQLGlot Sidecar    :8000
+#   Prometheus         :9090
+# ============================================================
+
 version: '3.8'
 
+x-common-app: &common-app
+  networks:
+    - sql-lineage-net
+  restart: unless-stopped
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
-  # ========== RocketMQ NameServer ==========
+
+  # ============================================================
+  # 前端 - Nginx 静态资源服务
+  # ============================================================
+  sql-lineage-web:
+    <<: *common-app
+    image: sql-lineage-web:${TAG:-latest}
+    build:
+      context: ../sql-lineage-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    ports:
+      - "80:80"
+    depends_on:
+      sql-lineage-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ============================================================
+  # 后端 - Spring Boot 应用服务
+  # ============================================================
+  sql-lineage-server:
+    <<: *common-app
+    image: sql-lineage-server:${TAG:-latest}
+    build:
+      context: ../sql-lineage-server
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      # Spring 配置
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SERVER_PORT: 8080
+
+      # 数据库
+      DB_URL: jdbc:postgresql://postgres:5432/sql_lineage
+      DB_USERNAME: ${DB_USERNAME:-lineage}
+      DB_PASSWORD: ${DB_PASSWORD:-lineage@2024}
+      DB_DRIVER: org.postgresql.Driver
+
+      # Redis 缓存
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+
+      # RocketMQ 消息队列
+      ROCKETMQ_NAME_SERVER: rocketmq-namesrv:9876
+      ROCKETMQ_PRODUCER_GROUP: sql-lineage-producer-group
+      ROCKETMQ_CONSUMER_GROUP: sql-lineage-consumer-group
+
+      # AI 模型（DeepSeek）
+      AI_API_KEY: ${DEEPSEEK_API_KEY:?请设置 DEEPSEEK_API_KEY 环境变量}
+      AI_BASE_URL: https://api.deepseek.com
+      AI_MODEL: deepseek-v4-pro
+      AI_TEMPERATURE: 0.1
+
+      # SQLGlot Sidecar 解析引擎
+      PARSER_SIDECAR_URL: http://sqlglot-parser:8000
+      PARSER_SIDECAR_ENABLED: ${PARSER_SIDECAR_ENABLED:-true}
+
+      # JVM 参数
+      JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx1024m}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rocketmq-namesrv:
+        condition: service_started
+      sqlglot-parser:
+        condition: service_started
+
+  # ============================================================
+  # SQLGlot Sidecar - 传统 SQL 解析服务（Python/FastAPI）
+  # ============================================================
+  sqlglot-parser:
+    <<: *common-app
+    image: sqlglot-parser:${TAG:-latest}
+    build:
+      context: ../sqlglot-parser
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      PARSER_HOST: 0.0.0.0
+      PARSER_PORT: 8000
+      PARSER_WORKERS: ${PARSER_WORKERS:-4}
+      CACHE_ENABLED: ${PARSER_CACHE_ENABLED:-true}
+      CACHE_MAXSIZE: ${PARSER_CACHE_MAXSIZE:-10000}
+      LOG_LEVEL: ${PARSER_LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ============================================================
+  # PostgreSQL 数据库
+  # ============================================================
+  postgres:
+    <<: *common-app
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: sql_lineage
+      POSTGRES_USER: ${DB_USERNAME:-lineage}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-lineage@2024}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: Asia/Shanghai
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../docs/sql/schema.sql:/docker-entrypoint-initdb.d/01-init-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-lineage} -d sql_lineage"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ============================================================
+  # Redis 缓存
+  # ============================================================
+  redis:
+    <<: *common-app
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    environment:
+      TZ: Asia/Shanghai
+    command: redis-server --appendonly yes --save 300 10 --save 60 10000
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ============================================================
+  # RocketMQ NameServer
+  # ============================================================
   rocketmq-namesrv:
+    <<: *common-app
     image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apache/rocketmq:5.3.0
     container_name: rmq-namesrv
     ports:
-      - 9876:9876
+      - "9876:9876"
     environment:
-      - JAVA_OPT_EXT=-server -Xms256m -Xmx256m
+      JAVA_OPT_EXT: -server -Xms256m -Xmx256m
     command: sh mqnamesrv
-    networks:
-      - rocketmq-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9876"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
-  # ========== RocketMQ Broker ==========
+  # ============================================================
+  # RocketMQ Broker
+  # ============================================================
   rocketmq-broker:
+    <<: *common-app
     image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apache/rocketmq:5.3.0
     container_name: rmq-broker
     ports:
-      - 10909:10909
-      - 10911:10911
-      - 10912:10912
+      - "10909:10909"
+      - "10911:10911"
+      - "10912:10912"
     environment:
-      - JAVA_OPT_EXT=-server -Xms512m -Xmx512m
-      - NAMESRV_ADDR=rocketmq-namesrv:9876
+      JAVA_OPT_EXT: -server -Xms512m -Xmx512m
+      NAMESRV_ADDR: rocketmq-namesrv:9876
     depends_on:
-      - rocketmq-namesrv
+      rocketmq-namesrv:
+        condition: service_started
     volumes:
-      - ./rocketmq/broker.conf:/etc/rocketmq/broker.conf
+      - ./rocketmq/broker.conf:/etc/rocketmq/broker.conf:ro
+      - rocketmq_store:/home/rocketmq/store
+      - rocketmq_logs:/home/rocketmq/logs
     command: sh mqbroker -c /etc/rocketmq/broker.conf
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10911"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    networks:
-      - rocketmq-net
 
-  # ========== RocketMQ Dashboard（管理控制台） ==========
+  # ============================================================
+  # RocketMQ Dashboard（管理控制台，可选）
+  # ============================================================
   rocketmq-dashboard:
+    <<: *common-app
     image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/apacherocketmq/rocketmq-dashboard:latest
     container_name: rmq-dashboard
     ports:
-      - 8086:8080
+      - "8086:8080"
     environment:
-      - JAVA_OPT_EXT=-Drocketmq.namesrv.addr=rocketmq-namesrv:9876
+      JAVA_OPT_EXT: -Drocketmq.namesrv.addr=rocketmq-namesrv:9876
     depends_on:
-      - rocketmq-namesrv
-    networks:
-      - rocketmq-net
+      rocketmq-namesrv:
+        condition: service_started
+
+  # ============================================================
+  # Prometheus + Grafana 监控（可选，生产环境建议启用）
+  # ============================================================
+  prometheus:
+    <<: *common-app
+    image: prom/prometheus:v2.53.0
+    profiles:
+      - monitoring
+    ports:
+      - "9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      sql-lineage-server:
+        condition: service_healthy
+
+  grafana:
+    <<: *common-app
+    image: grafana/grafana:11.1.0
+    profiles:
+      - monitoring
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  rocketmq_store:
+    driver: local
+  rocketmq_logs:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
 
 networks:
-  rocketmq-net:
+  sql-lineage-net:
     driver: bridge
