@@ -93,7 +93,7 @@ async function loadSuggestions() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await suggestSchema(props.analysisId)
+    const data = await suggestSchema(props.analysisId)
     result.value = data
   } catch (e) {
     error.value = e.message || 'AI 分析失败'

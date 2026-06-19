@@ -148,7 +148,7 @@ async function doTrace() {
   result.value = null
   try {
     const res = await analyzeTrace(queryForm.tableName, queryForm.depth)
-    result.value = res.data
+    result.value = res
   } catch (e) {
     result.value = null
   } finally {

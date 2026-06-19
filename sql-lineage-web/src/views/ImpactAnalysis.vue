@@ -148,7 +148,7 @@ async function doAnalyze() {
   result.value = null
   try {
     const res = await analyzeImpact(queryForm.tableName, queryForm.depth)
-    result.value = res.data
+    result.value = res
   } catch (e) {
     result.value = null
   } finally {

@@ -98,7 +98,7 @@ async function fetchData() {
   loading.value = true
   try {
     const res = await listDatasources()
-    datasources.value = res.data || []
+    datasources.value = res || []
   } catch (e) { datasources.value = [] }
   finally { loading.value = false }
 }

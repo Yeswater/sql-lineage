@@ -176,7 +176,7 @@ async function sendMessage(text) {
     )
 
     // 添加 AI 回复
-    const reply = res.data?.reply || '抱歉，我暂时无法回答这个问题。'
+    const reply = res?.reply || '抱歉，我暂时无法回答这个问题。'
     messages.value.push({ role: 'assistant', content: reply })
   } catch (e) {
     ElMessage.error('AI 回复失败: ' + (e.message || '请求错误'))

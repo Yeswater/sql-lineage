@@ -118,7 +118,7 @@ function formatTime(t) {
 async function fetchRecent() {
   try {
     const res = await listAnalyses(1, 5)
-    if (res && res.data) recentAnalyses.value = res.data.records || []
+    recentAnalyses.value = res?.records || []
   } catch (e) { recentAnalyses.value = [] }
 }
 
@@ -128,7 +128,7 @@ async function handleAnalyze() {
   analysisResult.value = null
   try {
     const res = await analyzeSql(newSql.value)
-    analysisResult.value = res.data
+    analysisResult.value = res
     ElMessage.success('分析完成')
     fetchRecent()
   } catch (e) { /* 错误由拦截器处理 */ }
@@ -138,12 +138,12 @@ async function handleAnalyze() {
 onMounted(async () => {
   try {
     const stats = await getDashboardStats()
-    if (stats && stats.data) {
+    if (stats) {
       statCards.value = [
-        { label: '分析总数', value: stats.data.totalAnalyses ?? 0, icon: 'DataAnalysis', color: '#409eff' },
-        { label: '今日新增', value: stats.data.todayAnalyses ?? 0, icon: 'TrendCharts', color: '#67c23a' },
-        { label: '涉及表数', value: stats.data.tableCount ?? 0, icon: 'Collection', color: '#e6a23c' },
-        { label: '错误数', value: stats.data.errorCount ?? 0, icon: 'WarningFilled', color: '#f56c6c' },
+        { label: '分析总数', value: stats.totalAnalyses ?? 0, icon: 'DataAnalysis', color: '#409eff' },
+        { label: '今日新增', value: stats.todayAnalyses ?? 0, icon: 'TrendCharts', color: '#67c23a' },
+        { label: '涉及表数', value: stats.tableCount ?? 0, icon: 'Collection', color: '#e6a23c' },
+        { label: '错误数', value: stats.errorCount ?? 0, icon: 'WarningFilled', color: '#f56c6c' },
       ]
     }
   } catch (e) { /* 错误由拦截器处理 */ }

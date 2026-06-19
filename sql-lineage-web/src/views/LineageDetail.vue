@@ -420,7 +420,7 @@ onMounted(async () => {
 
   try {
     const res = await getAnalysisDetail(route.params.id)
-    detail.value = res.data || {}
+    detail.value = res || {}
   } catch (e) {
     console.error('[getAnalysisDetail] 加载分析详情失败:', e)
     ElMessage.error('加载分析详情失败')

@@ -354,9 +354,9 @@ async function fetchData() {
 
   try {
     const res = await listAnalyses(currentPage.value, pageSize.value)
-    if (res && res.data) {
-      analyses.value = res.data.records || []
-      total.value = res.data.total || 0
+    if (res) {
+      analyses.value = res.records || []
+      total.value = res.total || 0
     } else {
       analyses.value = []
       total.value = 0
@@ -390,7 +390,7 @@ async function handleAnalyze() {
   analysisResult.value = null
   try {
     const res = await analyzeSql(newSql.value)
-    analysisResult.value = res.data
+    analysisResult.value = res
     analysisStore.setAnalyzeMode(analyzeMode.value)
     ElMessage.success('分析完成，已保存到数据库')
     fetchData()
@@ -412,7 +412,7 @@ async function handleProcedureAnalyze() {
   procError.value = ''
   try {
     const res = await analyzeProcedure(newProcedureText.value)
-    procResult.value = res.data
+    procResult.value = res
     ElMessage.success('存储过程分析完成')
     fetchData()
   } catch (e) {

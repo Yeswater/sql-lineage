@@ -353,10 +353,9 @@ async function fetchTasks() {
   loadingTasks.value = true
   try {
     const res = await getRecentTasks({ page: currentPage.value, size: pageSize.value })
-    const pageData = res.data || res
-    tasks.value = pageData.records || []
-    total.value = pageData.total || 0
-    currentPage.value = pageData.current || 1
+    tasks.value = res?.records || []
+    total.value = res?.total || 0
+    currentPage.value = res?.current || 1
   } catch (e) {
     console.error('获取任务列表失败:', e)
     tasks.value = []
@@ -393,8 +392,8 @@ async function searchByTaskId() {
   isSearchMode.value = true
   try {
     const res = await getTaskDetail(searchTaskId.value.trim())
-    if (res.data && res.data.task) {
-      tasks.value = [res.data.task]
+    if (res?.task) {
+      tasks.value = [res.task]
       total.value = 1
     } else {
       tasks.value = []
@@ -424,17 +423,17 @@ async function showFlowNodes(taskId) {
       getFlowNodes({ taskId })
     ])
 
-    if (taskRes.data) {
-      currentTask.value = taskRes.data.task || null
-      currentTaskErrors.value = taskRes.data.errors || []
+    if (taskRes) {
+      currentTask.value = taskRes.task || null
+      currentTaskErrors.value = taskRes.errors || []
       // 如果 taskRes 中有 flowNodes 优先使用
-      if (taskRes.data.flowNodes?.length) {
-        flowNodes.value = taskRes.data.flowNodes
+      if (taskRes.flowNodes?.length) {
+        flowNodes.value = taskRes.flowNodes
       } else {
-        flowNodes.value = nodesRes.data || []
+        flowNodes.value = nodesRes || []
       }
     } else {
-      flowNodes.value = nodesRes.data || []
+      flowNodes.value = nodesRes || []
     }
   } catch (e) {
     ElMessage.error('获取流程节点失败')
@@ -446,7 +445,7 @@ async function showFlowNodes(taskId) {
 async function handleRetry(errorLogId) {
   try {
     const res = await retryErrorLog(errorLogId)
-    ElMessage.success(res.data || '已提交重试')
+    ElMessage.success(res || '已提交重试')
   } catch (e) {
     ElMessage.error('重试失败')
   }
@@ -455,7 +454,7 @@ async function handleRetry(errorLogId) {
 async function handleRetryAll(taskId) {
   try {
     const res = await retryTaskErrors(taskId)
-    ElMessage.success(res.data || '已提交全部重试')
+    ElMessage.success(res || '已提交全部重试')
   } catch (e) {
     ElMessage.error('批量重试失败')
   }
@@ -464,7 +463,7 @@ async function handleRetryAll(taskId) {
 async function handleRetryTask(taskId) {
   try {
     const res = await retryTaskErrors(taskId)
-    ElMessage.success(res.data || '已提交任务重试')
+    ElMessage.success(res || '已提交任务重试')
   } catch (e) {
     ElMessage.error('任务重试失败')
   }
@@ -486,11 +485,11 @@ function startAutoRefresh() {
           getFlowNodes({ taskId })
         ])
           .then(([taskRes, nodesRes]) => {
-            if (taskRes.data?.task) {
-              currentTask.value = taskRes.data.task
-              currentTaskErrors.value = taskRes.data.errors || []
+            if (taskRes?.task) {
+              currentTask.value = taskRes.task
+              currentTaskErrors.value = taskRes.errors || []
             }
-            if (nodesRes.data) flowNodes.value = nodesRes.data
+            if (nodesRes) flowNodes.value = nodesRes
           })
           .catch(() => {})
       }

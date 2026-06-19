@@ -130,9 +130,9 @@ async function fetchData() {
   loading.value = true
   try {
     const res = await listErrorLogs(currentPage.value, pageSize.value, filterStatus.value)
-    if (res && res.data) {
-      errorLogs.value = res.data.records || []
-      total.value = res.data.total || 0
+    if (res) {
+      errorLogs.value = res.records || []
+      total.value = res.total || 0
     }
   } catch (e) {
     console.error('加载错误日志失败:', e)
@@ -147,7 +147,7 @@ async function handleRetry(row) {
   retryingId.value = row.id
   try {
     const res = await retryErrorLog(row.id)
-    ElMessage.success(res.data || '已提交重试')
+    ElMessage.success(res || '已提交重试')
     fetchData()
   } catch (e) {
     ElMessage.error('重试失败: ' + (e.message || '请求错误'))

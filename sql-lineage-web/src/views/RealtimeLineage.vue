@@ -117,7 +117,7 @@ onUnmounted(() => {
 
 async function loadStats() {
   try {
-    const { data } = await getRealtimeStats()
+    const data = await getRealtimeStats()
     connected.value = data.connected
     todayProcessed.value = data.todayProcessed || 0
     latency.value = data.pendingQueueSize > 0 ? `${data.pendingQueueSize} 待处理` : '-'
@@ -129,8 +129,8 @@ async function loadStats() {
 async function loadSqlStream() {
   streamLoading.value = true
   try {
-    const { data } = await getRealtimeSqlStream({ page: page.value, size: size.value })
-    sqlStream.value = data || []
+    const data = await getRealtimeSqlStream({ page: page.value, size: size.value })
+    sqlStream.value = data?.records || data || []
   } catch {
     // 静默失败
   } finally {

@@ -109,7 +109,7 @@ onMounted(() => loadConflicts())
 async function loadConflicts() {
   loading.value = true
   try {
-    const { data } = await listConflicts({ page: page.value, size: size.value })
+    const data = await listConflicts({ page: page.value, size: size.value })
     if (data && data.records) {
       conflicts.value = data.records.map(r => ({
         ...r,
@@ -134,7 +134,7 @@ function toggleExpand(row) {
 async function handleAnalyze(row) {
   row._analyzing = true
   try {
-    const { data } = await analyzeConflict(row.id)
+    const data = await analyzeConflict(row.id)
     row._proposal = data
     ElMessage.success('AI 诊断完成')
   } catch (e) {

@@ -158,11 +158,10 @@ function queuePercent(pool) {
 async function fetchData() {
   loading.value = true
   try {
-    const res = await getThreadPoolStatus()
-    const data = res.data || []
-    pools.value = data
+    const data = await getThreadPoolStatus()
+    pools.value = data || []
     // 同步配置表单
-    data.forEach(pool => {
+    (data || []).forEach(pool => {
       if (!configForms[pool.poolName]) {
         configForms[pool.poolName] = reactive({ corePoolSize: 0, maxPoolSize: 0 })
       }

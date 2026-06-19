@@ -63,7 +63,7 @@ onMounted(() => loadStatus())
 async function loadStatus() {
   loading.value = true
   try {
-    const { data } = await getMcpStatus()
+    const data = await getMcpStatus()
     serverRunning.value = data.running
     tools.value = data.tools || []
   } catch {
