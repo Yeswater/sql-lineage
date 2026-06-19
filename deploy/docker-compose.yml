@@ -86,7 +86,7 @@ services:
       # AI 模型（DeepSeek）
       AI_API_KEY: ${DEEPSEEK_API_KEY:?请设置 DEEPSEEK_API_KEY 环境变量}
       AI_BASE_URL: https://api.deepseek.com
-      AI_MODEL: deepseek-v4-pro
+      AI_MODEL: deepseek-v4-flush
       AI_TEMPERATURE: 0.1
 
       # SQLGlot Sidecar 解析引擎

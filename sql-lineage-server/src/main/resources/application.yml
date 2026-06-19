@@ -23,7 +23,7 @@ spring:
       base-url: https://api.deepseek.com
       chat:
         options:
-          model: deepseek-v4-pro
+          model: deepseek-v4-flush
           temperature: 0.1
 
 # RocketMQ 配置（Excel 导入时异步发送 SQL 分析消息）
