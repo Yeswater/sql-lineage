@@ -52,6 +52,8 @@ public class LineageStateGraph {
     public static final String KEY_ERROR = "error";
     public static final String KEY_SKIPPED = "skipped";
     public static final String KEY_SKIP_REASON = "skipReason";
+    public static final String KEY_ENABLE_AI = "enableAi";
+    public static final String KEY_SKIP_AI = "skipAi";
 
     /* ========== 节点 ID 常量 ========== */
 
@@ -76,7 +78,7 @@ public class LineageStateGraph {
             KEY_NORMALIZED_SQL, KEY_IS_DUPLICATE, KEY_TABLE_NAMES,
             KEY_CONTEXT_PROMPT, KEY_HAS_SCHEMA, KEY_PARSER_RESULT,
             KEY_AI_RESPONSE, KEY_AI_RESULT, KEY_RESULT, KEY_ANALYSIS_ID,
-            KEY_ERROR, KEY_SKIPPED, KEY_SKIP_REASON
+            KEY_ERROR, KEY_SKIPPED, KEY_SKIP_REASON, KEY_ENABLE_AI, KEY_SKIP_AI
     };
 
     /**
@@ -125,13 +127,38 @@ public class LineageStateGraph {
 
         graph.addEdge(NODE_EXTRACT, NODE_BUILD_CTX);
         graph.addEdge(NODE_BUILD_CTX, NODE_PARSER_ANALYZE);
-        graph.addEdge(NODE_PARSER_ANALYZE, NODE_AI_ANALYZE);
-        graph.addEdge(NODE_AI_ANALYZE, NODE_PARSE);
+
+        graph.addConditionalEdges(NODE_PARSER_ANALYZE,
+                (AsyncEdgeAction) (OverAllState state) -> {
+                    boolean enableAi = state.value(KEY_ENABLE_AI)
+                            .map(v -> !Boolean.FALSE.equals(v)).orElse(true);
+                    String route = enableAi ? NODE_AI_ANALYZE : NODE_FUSION;
+                    return CompletableFuture.completedFuture(route);
+                },
+                Map.of(
+                        NODE_AI_ANALYZE, NODE_AI_ANALYZE,
+                        NODE_FUSION, NODE_FUSION
+                )
+        );
+
+        graph.addConditionalEdges(NODE_AI_ANALYZE,
+                (AsyncEdgeAction) (OverAllState state) -> {
+                    boolean skipAi = state.value(KEY_SKIP_AI)
+                            .map(v -> Boolean.TRUE.equals(v)).orElse(false);
+                    String route = skipAi ? NODE_FUSION : NODE_PARSE;
+                    return CompletableFuture.completedFuture(route);
+                },
+                Map.of(
+                        NODE_PARSE, NODE_PARSE,
+                        NODE_FUSION, NODE_FUSION
+                )
+        );
+
         graph.addEdge(NODE_PARSE, NODE_FUSION);
         graph.addEdge(NODE_FUSION, NODE_PERSIST);
         graph.addEdge(NODE_PERSIST, StateGraph.END);
 
-        log.info("SQL 血缘分析 StateGraph 构建完成，节点数=9，边数=10（含 1 条件边）");
+        log.info("SQL 血缘分析 StateGraph 构建完成，节点数=9，边数=12（含 3 条件边）");
         return graph;
     }
 
@@ -150,10 +177,24 @@ public class LineageStateGraph {
      * 构建图执行的初始输入
      */
     public static Map<String, Object> buildInput(String taskId, String sqlText, int index) {
+        return buildInput(taskId, sqlText, index, true);
+    }
+
+    /**
+     * 构建图执行的初始输入（可指定是否启用 AI）
+     *
+     * @param taskId   任务 ID
+     * @param sqlText  SQL 文本
+     * @param index    SQL 索引
+     * @param enableAi 是否启用 AI 分析
+     * @return 图初始状态
+     */
+    public static Map<String, Object> buildInput(String taskId, String sqlText, int index, boolean enableAi) {
         Map<String, Object> input = new HashMap<>();
         input.put(KEY_TASK_ID, taskId);
         input.put(KEY_SQL_TEXT, sqlText);
         input.put(KEY_SQL_INDEX, index);
+        input.put(KEY_ENABLE_AI, enableAi);
         return input;
     }
 }

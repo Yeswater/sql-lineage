@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.persistence.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,4 +35,13 @@ public interface LineageTableNodeMapper extends BaseMapper<LineageTableNodeEntit
      * 查询某个表的最新节点记录
      */
     Optional<LineageTableNodeEntity> selectTopByTableNameOrderByCreatedAtDesc(String tableName);
+
+    /**
+     * 按关键词模糊查询去重表名
+     *
+     * @param keyword 搜索关键词
+     * @param limit   最大返回条数
+     * @return 去重后的表名列表
+     */
+    List<String> selectDistinctTableNamesContaining(@Param("keyword") String keyword, @Param("limit") int limit);
 }

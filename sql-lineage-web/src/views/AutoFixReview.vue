@@ -25,10 +25,10 @@
     <el-card shadow="never">
       <template #header><strong>CONFLICT 审核列表</strong></template>
 
-      <el-table :data="conflicts" border size="small" v-loading="loading">
+      <el-table ref="tableRef" :data="conflicts" border size="small" v-loading="loading" row-key="id">
         <el-table-column type="expand">
           <template #default="{ row }">
-            <div v-if="row._expanded" style="padding: 12px">
+            <div style="padding: 12px">
               <div style="margin-bottom: 8px">
                 <strong>原始 SQL：</strong>
                 <pre style="background: #f5f7fa; padding: 8px; border-radius: 4px; margin-top: 4px; font-size: 12px; white-space: pre-wrap">{{ row.originalSql }}</pre>
@@ -42,7 +42,7 @@
                   <p><strong>置信度：</strong>{{ row._proposal.confidence }}%</p>
                   <div v-if="row._proposal.proposedRelations && row._proposal.proposedRelations.length > 0" style="margin-top: 8px">
                     <strong>建议新增的关系：</strong>
-                    <el-table :data="row._proposal.proposedRelations" size="mini" border style="margin-top: 4px">
+                    <el-table :data="row._proposal.proposedRelations" size="small" border style="margin-top: 4px">
                       <el-table-column prop="sourceTable" label="源表" />
                       <el-table-column prop="sourceColumn" label="源列" />
                       <el-table-column prop="targetTable" label="目标表" />
@@ -70,7 +70,7 @@
         <el-table-column prop="summary" label="摘要" min-width="200" />
         <el-table-column label="操作" width="100" align="center">
           <template #default="{ row }">
-            <el-button size="small" type="primary" link @click="toggleExpand(row)">诊断</el-button>
+            <el-button size="small" type="primary" link @click="openDiagnose(row)">诊断</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -99,10 +99,13 @@ const loading = ref(false)
 const page = ref(1)
 const size = ref(15)
 const total = ref(0)
+const tableRef = ref(null)
+const sessionApplied = ref(0)
+const sessionRejected = ref(0)
 
-const pendingCount = computed(() => conflicts.value.filter(c => !c._proposal && c._expanded).length)
-const appliedCount = computed(() => conflicts.value.filter(c => c._fixAction === 'APPLIED').length)
-const rejectedCount = computed(() => conflicts.value.filter(c => c._fixAction === 'REJECTED').length)
+const pendingCount = computed(() => Math.max(0, total.value - sessionApplied.value - sessionRejected.value))
+const appliedCount = computed(() => sessionApplied.value)
+const rejectedCount = computed(() => sessionRejected.value)
 
 onMounted(() => loadConflicts())
 
@@ -113,7 +116,6 @@ async function loadConflicts() {
     if (data && data.records) {
       conflicts.value = data.records.map(r => ({
         ...r,
-        _expanded: false,
         _analyzing: false,
         _proposal: null,
         _fixAction: null
@@ -127,8 +129,9 @@ async function loadConflicts() {
   }
 }
 
-function toggleExpand(row) {
-  row._expanded = !row._expanded
+function openDiagnose(row) {
+  tableRef.value?.toggleRowExpansion(row, true)
+  handleAnalyze(row)
 }
 
 async function handleAnalyze(row) {
@@ -150,7 +153,8 @@ async function handleApply(row) {
     ElMessage.success('修复已应用')
     row._fixAction = 'APPLIED'
     row._proposal = null
-    row._expanded = false
+    tableRef.value?.toggleRowExpansion(row, false)
+    sessionApplied.value += 1
     await loadConflicts()
   } catch (e) {
     ElMessage.error(e.message || '应用失败')
@@ -163,7 +167,8 @@ async function handleReject(row) {
     ElMessage.info('已拒绝')
     row._fixAction = 'REJECTED'
     row._proposal = null
-    row._expanded = false
+    tableRef.value?.toggleRowExpansion(row, false)
+    sessionRejected.value += 1
     await loadConflicts()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
@@ -172,7 +177,7 @@ async function handleReject(row) {
 
 function handleCollapse(row) {
   row._proposal = null
-  row._expanded = false
+  tableRef.value?.toggleRowExpansion(row, false)
 }
 
 function truncateSql(sql) {

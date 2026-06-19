@@ -61,22 +61,26 @@ class ThreadPoolConfigTest {
     }
 
     @Test
-    @DisplayName("lineageMqExecutor 应使用 DiscardPolicy（日志告警）")
-    void lineageMqExecutor_shouldUseDiscardPolicy() {
+    @DisplayName("lineageMqExecutor 应使用 CallerRunsPolicy 避免任务丢失")
+    void lineageMqExecutor_shouldUseCallerRunsPolicy() {
         assertNotNull(lineageMqExecutor, "lineageMqExecutor bean 应存在");
         assertEquals(2, lineageMqExecutor.getCorePoolSize(), "corePoolSize 应为 2");
-        assertEquals(4, lineageMqExecutor.getMaxPoolSize(), "maxPoolSize 应为 4");
+        assertEquals(8, lineageMqExecutor.getMaxPoolSize(), "maxPoolSize 应为 8");
+
+        ThreadPoolExecutor raw = lineageMqExecutor.getThreadPoolExecutor();
+        assertInstanceOf(ThreadPoolExecutor.CallerRunsPolicy.class, raw.getRejectedExecutionHandler(),
+                "RejectedExecutionHandler 应为 CallerRunsPolicy");
 
         assertEquals("lineage-mq-", lineageMqExecutor.getThreadNamePrefix(),
                 "线程名前缀应为 lineage-mq-");
     }
 
     @Test
-    @DisplayName("T-004: aiConcurrencySemaphore permits 默认应为 3")
-    void aiConcurrencySemaphore_shouldHave3Permits() {
+    @DisplayName("T-004: aiConcurrencySemaphore permits 默认应为 1")
+    void aiConcurrencySemaphore_shouldHave1Permits() {
         assertNotNull(aiConcurrencySemaphore, "aiConcurrencySemaphore bean 应存在");
-        assertEquals(3, aiConcurrencySemaphore.availablePermits(),
-                "默认 permits 应为 3");
+        assertEquals(1, aiConcurrencySemaphore.availablePermits(),
+                "默认 permits 应为 1（单 API Key 限流场景）");
     }
 
     @Test
@@ -106,9 +110,9 @@ class ThreadPoolConfigTest {
     }
 
     @Test
-    @DisplayName("DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 3")
-    void constant_shouldBe3() {
-        assertEquals(3, ThreadPoolConfig.DEFAULT_MAX_CONCURRENT_AI_CALLS,
-                "DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 3，与注释一致");
+    @DisplayName("DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 1")
+    void constant_shouldBe1() {
+        assertEquals(1, ThreadPoolConfig.DEFAULT_MAX_CONCURRENT_AI_CALLS,
+                "DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 1，单 Key 限流场景");
     }
 }

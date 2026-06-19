@@ -47,4 +47,13 @@
         LIMIT 1
     </select>
 
+    <!-- 按关键词模糊查询去重表名 -->
+    <select id="selectDistinctTableNamesContaining" resultType="java.lang.String">
+        SELECT DISTINCT table_name
+        FROM lineage_table_node
+        WHERE table_name ILIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY table_name
+        LIMIT #{limit}
+    </select>
+
 </mapper>

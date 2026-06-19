@@ -5,6 +5,7 @@ import com.wateryes.sqllineage.application.ai.LineageChatService;
 import com.wateryes.sqllineage.application.lineage.AnalysisErrorLogService;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
+import com.wateryes.sqllineage.application.lineage.TaskQueryUseCase;
 import com.wateryes.sqllineage.application.lineage.SqlLineageOrchestratorService;
 import com.wateryes.sqllineage.application.lineage.ThreadPoolMonitorService;
 import com.wateryes.sqllineage.application.system.SystemHealthService;
@@ -44,6 +45,9 @@ public class SystemController {
 
     @Autowired
     private AnalysisTaskService taskService;
+
+    @Autowired
+    private TaskQueryUseCase taskQueryUseCase;
 
     @Autowired
     private AnalysisFlowNodeService flowNodeService;
@@ -123,20 +127,9 @@ public class SystemController {
      */
     @GetMapping("/tasks/{taskId}")
     public Result<Map<String, Object>> getTaskDetail(@PathVariable String taskId) {
-        AnalysisTaskEntity task = taskService.findByTaskId(taskId)
-                .orElse(null);
-        if (task == null) {
-            return Result.notFound("任务不存在: " + taskId);
-        }
-
-        List<AnalysisErrorLogEntity> errors = errorLogService.findByTaskId(taskId);
-        List<AnalysisFlowNodeEntity> flowNodes = flowNodeService.findByTaskId(taskId);
-
-        Map<String, Object> detail = new HashMap<>();
-        detail.put("task", task);
-        detail.put("errors", errors);
-        detail.put("flowNodes", flowNodes);
-        return Result.success(detail);
+        return taskQueryUseCase.getTaskDetail(taskId)
+                .map(Result::success)
+                .orElseGet(() -> Result.notFound("任务不存在: " + taskId));
     }
 
     // ========== 错误日志管理 ==========

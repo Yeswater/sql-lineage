@@ -6,6 +6,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/api/v1/ws': {
+        target: 'http://localhost:8080',
+        ws: true,
+        changeOrigin: true
+      },
       '/api/v1/integration': {
         target: 'http://localhost:8080',
         changeOrigin: true
@@ -19,15 +24,17 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-vue': ['vue', 'vue-router', 'pinia'],
-          'vendor-ui': ['element-plus', '@element-plus/icons-vue'],
-          'vendor-chart': ['d3'],
-          'vendor-util': ['axios', 'dayjs', 'lodash-es']
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('element-plus') || id.includes('@element-plus')) return 'vendor-ui'
+            if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router')) return 'vendor-vue'
+            if (id.includes('d3')) return 'vendor-chart'
+            if (id.includes('xlsx') || id.includes('exceljs') || id.includes('file-saver')) return 'vendor-excel'
+            if (id.includes('axios') || id.includes('dayjs') || id.includes('lodash-es')) return 'vendor-util'
+          }
         }
       }
     },
-    // 生产环境去除 console 和 debugger
     esbuild: {
       drop: ['console', 'debugger']
     }

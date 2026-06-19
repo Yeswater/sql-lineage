@@ -64,6 +64,17 @@
         ORDER BY table_name
     </select>
 
+    <!-- 按关键词搜索（表名 / schema / schema.table） -->
+    <select id="searchByKeyword" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE table_name ILIKE CONCAT('%', #{keyword}, '%')
+           OR schema_name ILIKE CONCAT('%', #{keyword}, '%')
+           OR CONCAT(schema_name, '.', table_name) ILIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY table_name
+        LIMIT #{limit}
+    </select>
+
     <!-- 按同步状态查询 -->
     <select id="selectBySyncStatus" resultMap="BaseResultMap">
         SELECT <include refid="BaseColumnList" />

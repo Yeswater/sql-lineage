@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.domain.lineage.model.AnalysisTask;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.AnalysisTaskMapper;
+import com.wateryes.sqllineage.infrastructure.websocket.RealtimePushService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,9 @@ public class AnalysisTaskService {
 
     @Autowired
     private AnalysisTaskMapper taskMapper;
+
+    @Autowired(required = false)
+    private RealtimePushService realtimePushService;
 
     /**
      * 创建新任务
@@ -72,6 +76,16 @@ public class AnalysisTaskService {
     }
 
     /**
+     * 设置任务总计数（批处理开始前调用）
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void setTotalCount(String taskId, int total) {
+        taskMapper.update(null, new LambdaUpdateWrapper<AnalysisTaskEntity>()
+                .eq(AnalysisTaskEntity::getTaskId, taskId)
+                .set(AnalysisTaskEntity::getTotalCount, total));
+    }
+
+    /**
      * 递增任务计数，并在所有 SQL 处理完毕后自动标记完成
      *
      * @param taskId 任务 ID
@@ -101,6 +115,13 @@ public class AnalysisTaskService {
                         taskId, finalStatus, entity.getTotalCount(),
                         entity.getSuccessCount(), entity.getFailedCount());
             }
+            pushProgressIfPresent(entity);
+        }
+    }
+
+    private void pushProgressIfPresent(AnalysisTaskEntity entity) {
+        if (realtimePushService != null && entity != null) {
+            realtimePushService.pushImportProgress(entity);
         }
     }
 

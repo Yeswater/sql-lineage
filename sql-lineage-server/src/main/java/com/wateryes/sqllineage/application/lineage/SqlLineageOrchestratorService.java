@@ -69,7 +69,52 @@ public class SqlLineageOrchestratorService {
     private AnalysisFlowNodeService flowNodeService;
 
     /**
-     * 批量处理多条 SQL 的血缘分析
+     * 异步提交批量分析，立即返回 taskId
+     *
+     * @param sqlTexts SQL 列表
+     * @param taskName 任务名称
+     * @return 任务 ID
+     */
+    public String submitBatchAnalyzeAsync(List<String> sqlTexts, String taskName) {
+        var task = taskService.createTask(taskName);
+        String taskId = task.getTaskId();
+        taskService.updateTaskStatus(taskId, "RUNNING");
+        taskService.setTotalCount(taskId, sqlTexts.size());
+
+        log.info("异步提交批量分析: taskId={}, sqlCount={}", taskId, sqlTexts.size());
+
+        Long startNodeId = flowNodeService.createNode(taskId, "BATCH_START", 0,
+                "批量分析共 " + sqlTexts.size() + " 条 SQL");
+
+        CompletableFuture.runAsync(() -> runBatchAnalyze(taskId, sqlTexts, startNodeId), sqlAnalysisExecutor);
+        return taskId;
+    }
+
+    private void runBatchAnalyze(String taskId, List<String> sqlTexts, Long startNodeId) {
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        for (int i = 0; i < sqlTexts.size(); i++) {
+            String sqlText = sqlTexts.get(i);
+            int index = i;
+            futures.add(CompletableFuture.runAsync(
+                    () -> processSingleSqlWithGraph(taskId, sqlText, index), sqlAnalysisExecutor));
+        }
+
+        CompletableFuture<Void> allOf = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+        try {
+            allOf.get(SQL_ANALYSIS_TIMEOUT_SECONDS * sqlTexts.size(), TimeUnit.SECONDS);
+            taskService.updateTaskStatus(taskId, "COMPLETED");
+            log.info("批量分析完成（StateGraph）: taskId={}", taskId);
+        } catch (Exception e) {
+            taskService.setTaskError(taskId, "批量分析超时或异常: " + e.getMessage());
+            log.error("批量分析失败（StateGraph）: taskId={}", taskId, e);
+        }
+
+        flowNodeService.markCompleted(startNodeId,
+                "批量分析完成，总 " + sqlTexts.size() + " 条", 0L);
+    }
+
+    /**
+     * 批量处理多条 SQL 的血缘分析（同步阻塞，供内部或测试使用）
      * <p>
      * 每条 SQL 独立提交到线程池并行处理，每条 SQL 运行独立的 StateGraph 实例。
      *
@@ -82,6 +127,7 @@ public class SqlLineageOrchestratorService {
         var task = taskService.createTask(taskName);
         String taskId = task.getTaskId();
         taskService.updateTaskStatus(taskId, "RUNNING");
+        taskService.setTotalCount(taskId, sqlTexts.size());
 
         log.info("开始批量分析（StateGraph）: taskId={}, sqlCount={}", taskId, sqlTexts.size());
 
@@ -138,14 +184,14 @@ public class SqlLineageOrchestratorService {
             lineageStateGraph.compile().invoke(input);
 
             // 统计成功
-            taskService.incrementCounts(taskId, 1, 1, 0, 0);
+            taskService.incrementCounts(taskId, 0, 1, 0, 0);
             log.info("SQL 分析成功（StateGraph）: index={}, sql={}",
                     index, truncate(sqlText, 80));
 
         } catch (Exception e) {
             // Graph 执行异常，记录错误到 error_log 表
             String errorMsg = e.getMessage() != null ? e.getMessage() : "Graph 执行异常";
-            taskService.incrementCounts(taskId, 1, 0, 1, 0);
+            taskService.incrementCounts(taskId, 0, 0, 1, 0);
 
             // 根据异常类型确定错误类型
             String errorType = determineErrorType(e);

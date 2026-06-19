@@ -1,5 +1,6 @@
 package com.wateryes.sqllineage.infrastructure.lineage;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.ParserPort;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
@@ -10,10 +11,13 @@ import com.wateryes.sqllineage.domain.lineage.model.ParsedASTNode.TargetTable;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -47,11 +51,16 @@ public class SqlGlotSidecarClient implements ParserPort {
     @Value("${sqlglot.sidecar.timeout:30000}")
     private int timeout;
 
-    public SqlGlotSidecarClient() {
+    public SqlGlotSidecarClient(@Autowired ObjectMapper objectMapper) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
         factory.setReadTimeout(java.time.Duration.ofSeconds(30));
+        MappingJackson2HttpMessageConverter jsonConverter = new MappingJackson2HttpMessageConverter(objectMapper);
         this.restClient = RestClient.builder()
                 .requestFactory(factory)
+                .messageConverters(converters -> {
+                    converters.removeIf(MappingJackson2HttpMessageConverter.class::isInstance);
+                    converters.add(jsonConverter);
+                })
                 .build();
     }
 
@@ -83,6 +92,7 @@ public class SqlGlotSidecarClient implements ParserPort {
             );
             Map<String, Object> response = restClient.post()
                     .uri(sidecarUrl + "/parse")
+                    .contentType(MediaType.APPLICATION_JSON)
                     .body(requestBody)
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});

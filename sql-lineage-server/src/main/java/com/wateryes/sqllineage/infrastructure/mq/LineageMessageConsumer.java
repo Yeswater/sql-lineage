@@ -23,6 +23,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * SQL 分析消息消费者——异步执行血缘分析
@@ -63,19 +64,39 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
 
     @Override
     public void onMessage(MessageExt messageExt) {
+        SqlAnalysisMessage msg = null;
         try {
             String body = new String(messageExt.getBody());
-            SqlAnalysisMessage msg = objectMapper.readValue(body, SqlAnalysisMessage.class);
+            msg = objectMapper.readValue(body, SqlAnalysisMessage.class);
 
             log.info("收到 SQL 分析消息: taskId={}, sqlIndex={}", msg.getTaskId(), msg.getSqlIndex());
 
-            // 提交到 MQ 专用线程池执行，本方法立即返回（ACK 消息）
-            // 队列满时丢弃任务并记录告警日志，不阻塞 MQ 消费线程
-            lineageMqExecutor.submit(() -> processSingleSql(msg));
+            SqlAnalysisMessage finalMsg = msg;
+            try {
+                lineageMqExecutor.submit(() -> processSingleSql(finalMsg));
+            } catch (RejectedExecutionException rejectEx) {
+                handleRejectedMessage(finalMsg, rejectEx);
+            }
 
         } catch (Exception e) {
             log.error("MQ 消息解析失败: {}", e.getMessage(), e);
+            if (msg != null && msg.getTaskId() != null) {
+                taskService.incrementCounts(msg.getTaskId(), 0, 0, 1, 0);
+                errorLogService.recordError(msg.getTaskId(), msg.getSqlText(), null,
+                        "QUEUE_REJECTED", "MQ 消息处理失败: " + e.getMessage(), getStackTrace(e));
+            }
         }
+    }
+
+    /**
+     * 线程池拒绝时标记失败，避免任务进度卡住
+     */
+    private void handleRejectedMessage(SqlAnalysisMessage msg, RejectedExecutionException rejectEx) {
+        log.warn("血缘 MQ 任务队列已满，标记失败: taskId={}, sqlIndex={}",
+                msg.getTaskId(), msg.getSqlIndex(), rejectEx);
+        taskService.incrementCounts(msg.getTaskId(), 0, 0, 1, 0);
+        errorLogService.recordError(msg.getTaskId(), msg.getSqlText(), null,
+                "QUEUE_REJECTED", "MQ 线程池队列已满: " + rejectEx.getMessage(), getStackTrace(rejectEx));
     }
 
     /**
@@ -87,10 +108,11 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
         int sqlIndex = msg.getSqlIndex();
 
         try {
-            Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, sqlIndex);
+            boolean enableAi = msg.getEnableAi() == null || msg.getEnableAi();
+            Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, sqlIndex, enableAi);
             lineageStateGraph.compile().invoke(input);
 
-            taskService.incrementCounts(taskId, 1, 1, 0, 0);
+            taskService.incrementCounts(taskId, 0, 1, 0, 0);
             log.info("MQ SQL 分析成功: taskId={}, sqlIndex={}", taskId, sqlIndex);
 
         } catch (Exception e) {
@@ -99,7 +121,7 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
             // 提取最内层的业务错误消息（去掉外层 ExecutionException/CompletionException 包装）
             String errorMsg = extractRootCauseMessage(e);
 
-            taskService.incrementCounts(taskId, 1, 0, 1, 0);
+            taskService.incrementCounts(taskId, 0, 0, 1, 0);
             errorLogService.recordError(taskId, sqlText, null,
                     errorType, errorMsg, getStackTrace(e));
             log.error("MQ SQL 分析失败: taskId={}, sqlIndex={}, errorType={}, error={}",

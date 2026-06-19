@@ -14,7 +14,7 @@ import { CONFIDENCE_COLORS, CONFIDENCE_LABELS, CONFIDENCE_TAG_TYPES } from './co
  * @param {string} format - 格式化模板，默认 YYYY-MM-DD HH:mm:ss
  * @returns {string} 格式化后的时间字符串，空值返回短横线
  */
-export function formatTime(time, format = 'YYYY-MM-DD HH:mm:ss') {
+export function formatTime(time: string | Date | number | null | undefined, format = 'YYYY-MM-DD HH:mm:ss') {
   if (!time) return '-'
   return dayjs(time).format(format)
 }
@@ -24,7 +24,7 @@ export function formatTime(time, format = 'YYYY-MM-DD HH:mm:ss') {
  * @param {number|null|undefined} bytes - 字节数
  * @returns {string} 可读文件大小字符串
  */
-export function formatSize(bytes) {
+export function formatSize(bytes: number | null | undefined) {
   if (!bytes && bytes !== 0) return '-'
   if (bytes === 0) return '0 B'
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -37,9 +37,11 @@ export function formatSize(bytes) {
  * @param {string|null|undefined} confidence - 置信度级别（后端枚举名）
  * @returns {string} 中文标签，未知值原样返回，空值返回短横线
  */
-export function confidenceLabel(confidence) {
+type ConfidenceKey = keyof typeof CONFIDENCE_LABELS
+
+export function confidenceLabel(confidence: string | null | undefined) {
   if (!confidence) return '-'
-  return CONFIDENCE_LABELS[confidence] || confidence
+  return CONFIDENCE_LABELS[confidence as ConfidenceKey] || confidence
 }
 
 /**
@@ -49,8 +51,8 @@ export function confidenceLabel(confidence) {
 export function confidenceLegendItems() {
   return Object.keys(CONFIDENCE_COLORS).map((key) => ({
     key,
-    label: CONFIDENCE_LABELS[key] || key,
-    color: CONFIDENCE_COLORS[key]
+    label: CONFIDENCE_LABELS[key as ConfidenceKey] || key,
+    color: CONFIDENCE_COLORS[key as ConfidenceKey]
   }))
 }
 
@@ -59,15 +61,10 @@ export function confidenceLegendItems() {
  * @param {string} confidence - 置信度级别
  * @returns {string} Element Plus Tag type
  */
-export function relationTagType(confidence) {
-  return CONFIDENCE_TAG_TYPES[confidence] || 'info'
+export function relationTagType(confidence: string) {
+  return CONFIDENCE_TAG_TYPES[confidence as ConfidenceKey] || 'info'
 }
 
-/**
- * 置信度对应的颜色值
- * @param {string} confidence - 置信度级别
- * @returns {string} CSS 颜色值
- */
-export function confidenceColor(confidence) {
-  return CONFIDENCE_COLORS[confidence] || '#78909c'
+export function confidenceColor(confidence: string) {
+  return CONFIDENCE_COLORS[confidence as ConfidenceKey] || '#78909c'
 }

@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.ai.adapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
+import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -25,6 +26,9 @@ public class AutoFixAdapter implements AutoFixPort {
 
     @Autowired(required = false)
     private ChatClient chatClient;
+
+    @Autowired
+    private AiApiCallHelper aiApiCallHelper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -74,11 +78,14 @@ public class AutoFixAdapter implements AutoFixPort {
         String prompt = PROMPT_TEMPLATE.formatted(originalSql, parserResultJson, aiResultJson);
 
         try {
-            String response = chatClient.prompt()
-                    .system("你是一个 SQL 血缘分析修复专家。只输出 JSON。")
-                    .user(prompt)
-                    .call()
-                    .content();
+            String response = aiApiCallHelper.executeWithRetry(
+                    () -> chatClient.prompt()
+                            .system("你是一个 SQL 血缘分析修复专家。只输出 JSON。")
+                            .user(prompt)
+                            .call()
+                            .content(),
+                    "AutoFixAdapter.analyzeConflict",
+                    prompt.length());
 
             @SuppressWarnings("unchecked")
             Map<String, Object> parsed = objectMapper.readValue(response, Map.class);

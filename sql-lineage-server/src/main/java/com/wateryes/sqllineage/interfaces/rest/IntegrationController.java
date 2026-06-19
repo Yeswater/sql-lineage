@@ -10,6 +10,7 @@ import com.wateryes.sqllineage.application.integration.DatabaseImportUseCase;
 import com.wateryes.sqllineage.application.integration.ExcelSqlLineageUseCase;
 import com.wateryes.sqllineage.application.integration.JsonSqlLineageUseCase;
 import com.wateryes.sqllineage.application.integration.SqlFileImportUseCase;
+import com.wateryes.sqllineage.application.lineage.TaskQueryUseCase;
 import com.wateryes.sqllineage.domain.json.model.JsonStructureResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -38,6 +39,9 @@ public class IntegrationController {
 
     @Autowired
     private SqlFileImportUseCase sqlFileImportUseCase;
+
+    @Autowired
+    private TaskQueryUseCase taskQueryUseCase;
 
     /**
      * Excel 上传 → SQL 生成 → 血缘分析
@@ -171,5 +175,18 @@ public class IntegrationController {
         result.put("fileName", importResult.getFileName());
         result.put("message", "SQL 文件已提交分析");
         return Result.success(result);
+    }
+
+    /**
+     * 查询导入任务状态（与 system/tasks 对齐的别名端点）
+     *
+     * @param taskId 任务 ID
+     * @return 任务详情
+     */
+    @GetMapping("/tasks/{taskId}")
+    public Result<Map<String, Object>> getTaskDetail(@PathVariable String taskId) {
+        return taskQueryUseCase.getTaskDetail(taskId)
+                .map(Result::success)
+                .orElseGet(() -> Result.notFound("任务不存在: " + taskId));
     }
 }

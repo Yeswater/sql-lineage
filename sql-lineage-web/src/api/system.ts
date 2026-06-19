@@ -1,5 +1,10 @@
-import api from './request'
 import axios from 'axios'
+import api from './request'
+
+interface TaskListParams {
+  page?: number
+  size?: number
+}
 
 /** 获取所有线程池状态 */
 export function getThreadPoolStatus() {
@@ -7,39 +12,39 @@ export function getThreadPoolStatus() {
 }
 
 /** 动态调整线程池并发量 */
-export function updateThreadPool(poolName, corePoolSize, maxPoolSize) {
+export function updateThreadPool(poolName: string, corePoolSize: number, maxPoolSize: number) {
   return api.put(`/system/thread-pools/${poolName}`, { corePoolSize, maxPoolSize })
 }
 
 /** 分页查询批处理任务 */
-export function getRecentTasks(params = {}) {
+export function getRecentTasks(params: TaskListParams = {}) {
   return api.get('/system/tasks/recent', { params: { page: params.page || 1, size: params.size || 20 } })
 }
 
 /** 查询任务详情 */
-export function getTaskDetail(taskId) {
+export function getTaskDetail(taskId: string) {
   return api.get(`/system/tasks/${taskId}`)
 }
 
 /** 分页查询错误日志 */
 export function listErrorLogs(page = 1, size = 20, retryStatus = '') {
-  const params = { page, size }
+  const params: Record<string, string | number> = { page, size }
   if (retryStatus) params.retryStatus = retryStatus
   return api.get('/system/error-logs', { params })
 }
 
 /** 重试单个错误日志 */
-export function retryErrorLog(id) {
+export function retryErrorLog(id: number | string) {
   return api.post(`/system/error-logs/${id}/retry`)
 }
 
 /** 重试任务中所有错误 */
-export function retryTaskErrors(taskId) {
+export function retryTaskErrors(taskId: string) {
   return api.post(`/system/tasks/${taskId}/retry-all`)
 }
 
 /** 查询流程节点 */
-export function getFlowNodes(params) {
+export function getFlowNodes(params: Record<string, unknown>) {
   return api.get('/system/flow-nodes', { params })
 }
 

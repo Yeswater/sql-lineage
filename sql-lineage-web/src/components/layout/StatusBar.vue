@@ -44,7 +44,7 @@
 </template>
 
 <script setup>
-import { onMounted, onBeforeUnmount, reactive } from 'vue'
+import { onMounted, onBeforeUnmount, reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNotificationStore } from '../../stores/notificationStore'
 
@@ -78,16 +78,22 @@ function syncHealth() {
   health.queueBacklog = s.queueBacklog ?? 0
 }
 
+watch(() => store.healthStatus, syncHealth, { deep: true })
+
 onMounted(() => {
+  store.connectWebSocket()
   store.fetchHealthStatus().then(syncHealth)
   pollTimer = setInterval(async () => {
-    await store.fetchHealthStatus()
+    if (!store.wsConnected) {
+      await store.fetchHealthStatus()
+    }
     syncHealth()
   }, 30000)
 })
 
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
+  store.disconnectWebSocket()
 })
 </script>
 

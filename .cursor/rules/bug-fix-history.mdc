@@ -97,6 +97,84 @@ D3.js 渲染的 SVG 路径周围出现黑色区域。
 ### 涉及文件
 - `LineageGraph.vue`
 
+## 8. SqlGlot Sidecar RestClient 未序列化请求体（DTS006-003，2026-06-19）
+
+### 问题
+`SqlGlotSidecarClient` 使用裸 `RestClient`，`.body(Map)` 未转为 JSON，Sidecar 返回 `422 Field required ["body"]`。
+
+### 修复
+- 注入 `ObjectMapper`，挂载 `MappingJackson2HttpMessageConverter`
+- POST 显式 `.contentType(APPLICATION_JSON)`
+
+### 涉及文件
+- `SqlGlotSidecarClient.java`
+
+## 9. MQ 线程池丢弃任务导致导入进度卡住（DTS006-004，2026-06-19）
+
+### 问题
+`lineageMqExecutor` 队列满时丢弃 runnable 且不计数，`success+failed < total`，任务永远「进行中」。
+
+### 修复
+- 拒绝策略改为 `CallerRunsPolicy`，扩大 max/queue
+- `LineageMessageConsumer` 捕获 `RejectedExecutionException` 并 `incrementCounts(failed)`
+
+### 涉及文件
+- `ThreadPoolConfig.java`
+- `LineageMessageConsumer.java`
+
+## 10. 批量导入 AI 失败应降级 parser-only（DTS006-002，2026-06-19）
+
+### 问题
+StateGraph 硬串联 AI 节点，AI 响应异常时整段失败；`SqlAnalysisMessage` 无 `enableAi` 开关。
+
+### 修复
+- `KEY_ENABLE_AI` / `KEY_SKIP_AI` 条件边；`enableAi=false` 跳过 AI
+- `AiAnalyzeNode`：有 `parserResult` 时 AI 失败降级，直接融合
+
+### 涉及文件
+- `LineageStateGraph.java`
+- `AiAnalyzeNode.java`
+- `SqlAnalysisMessage.java`
+- `SqlFileImportUseCase.java`
+
+## 11. 全局搜索 API 缺失（DTS006-001，2026-06-19）
+
+### 问题
+前端 `GET /api/v1/search` 无后端 Handler，报 `No static resource api/v1/search`。
+
+### 修复
+新增 `SearchController` + `GlobalSearchUseCase`，搜索 `table_metadata`、`lineage_table_node`、`lineage_analysis`。
+
+## 12. AutoFixReview 展开与统计失效（DTS006-005，2026-06-19）
+
+### 问题
+展开列 `v-if="row._expanded"` 与 Element Plus 冲突；诊断按钮未 `toggleRowExpansion`；`pendingCount` 依赖 `_expanded` 恒为 0。
+
+### 修复
+移除冲突 `v-if`，诊断时展开行并调用 API；统计用 `total - applied - rejected`。
+
+### 涉及文件
+- `sql-lineage-web/src/views/AutoFixReview.vue`
+
+## 13. 单 API Key 限流导致 ChatCompletion 反序列化失败（DTS006-006，2026-06-19）
+
+### 问题
+批量导入并发调用 AI 时，DeepSeek 返回限流 error JSON，Spring AI 无法解析为 `ChatCompletion`；此前仅降级 parser-only，无法保证 AI 成功。
+
+### 修复
+- 新增 `AiApiCallHelper` + `AiCallProperties`：全局 Semaphore + 指数退避（429/500/502/503、ChatCompletion 反序列化关键词）
+- 默认 AI 并发降为 1；**全路径**经 Helper：`AiAnalyzeNode`、`LineageChatService`、`AutoFixAdapter`、`AiSuggestionAdapter`、`AiLineageAnalysisAdapter`
+- 仅重试耗尽后才 `skipAi` 降级
+- 官方依据：[限速](https://api-docs.deepseek.com/zh-cn/quick_start/rate_limit)、[错误码](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes)
+
+### 涉及文件
+- `infrastructure/ai/AiApiCallHelper.java`
+- `infrastructure/config/AiCallProperties.java`
+- `AiAnalyzeNode.java`、`LineageChatService.java`
+- `AutoFixAdapter.java`、`AiSuggestionAdapter.java`、`AiLineageAnalysisAdapter.java`
+- `ThreadPoolConfig.java`、`application.yml`
+- US：`us_6_09_AI限流统一治理`
+
 ## 架构决策记录
 
 ### RocketMQ 异步处理
@@ -107,8 +185,9 @@ D3.js 渲染的 SVG 路径周围出现黑色区域。
 
 ### 线程池分工
 - `sqlAnalysisExecutor`：核心 = CPU 核数，最大 = 2x CPU 核数，用于 Graph 编排
-- `aiCallExecutor`：核心 = max(2, CPU/2)，最大 = CPU 核数，用于 AI 调用
-- `aiConcurrencySemaphore`：信号量，限制 AI API 并发（默认 1，可通过前端调整）
+- `lineageMqExecutor`：MQ 消费异步执行，**CallerRunsPolicy**，禁止丢弃任务
+- `batchImportExecutor`：Excel/文件导入专用
+- `aiConcurrencySemaphore`：信号量，限制 AI API 并发（默认 3，可通过前端调整）
 
 ### 异常处理策略
 - 不内置自动重试（超时或错误由页面手动重试）

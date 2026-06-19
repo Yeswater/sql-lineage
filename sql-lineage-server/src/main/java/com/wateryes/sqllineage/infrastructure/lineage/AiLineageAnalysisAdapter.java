@@ -10,7 +10,7 @@ import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.*;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
-import org.springframework.web.client.RestClientException;
+import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
@@ -66,6 +66,9 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     @Autowired
     private ChatClient chatClient;
+
+    @Autowired
+    private AiApiCallHelper aiApiCallHelper;
 
     @Autowired
     private LineageAnalysisMapper analysisMapper;
@@ -259,9 +262,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
      * 便于上层统一记录错误日志。
      */
     private String callAi(String sqlText, String contextPrompt) {
-        try {
-            String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
-
+        String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
+        return aiApiCallHelper.executeWithRetry(() -> {
             if (chatClient != null) {
                 return chatClient.prompt()
                         .system(SYSTEM_PROMPT)
@@ -269,7 +271,6 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                         .call()
                         .content();
             }
-
             if (chatModel != null) {
                 Prompt prompt = new Prompt(List.of(
                         new SystemMessage(SYSTEM_PROMPT),
@@ -278,19 +279,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                 var response = chatModel.call(prompt);
                 return response.getResult().getOutput().getText();
             }
-
             throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
-        } catch (BusinessException e) {
-            throw e;
-        } catch (RestClientException e) {
-            log.error("AI 服务响应异常（RestClient）: {}", e.getMessage(), e);
-            throw new BusinessException(BizCode.AI_CALL_FAILED,
-                    "AI 服务响应异常: " + e.getMessage());
-        } catch (Exception e) {
-            log.error("AI 调用异常: {}", e.getMessage(), e);
-            throw new BusinessException(BizCode.AI_CALL_FAILED,
-                    "AI 调用失败: " + e.getMessage());
-        }
+        }, "AiLineageAnalysisAdapter", userPrompt.length());
     }
 
     /**

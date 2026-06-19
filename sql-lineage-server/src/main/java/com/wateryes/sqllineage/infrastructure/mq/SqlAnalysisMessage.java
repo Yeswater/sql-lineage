@@ -27,4 +27,7 @@ public class SqlAnalysisMessage {
 
     /** SQL 在批次中的索引 */
     private int sqlIndex;
+
+    /** 是否启用 AI 分析（默认 true） */
+    private Boolean enableAi;
 }

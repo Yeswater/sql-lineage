@@ -44,6 +44,15 @@ public interface TableMetadataMapper extends BaseMapper<TableMetadataEntity> {
     List<TableMetadataEntity> selectByTableNameContaining(@Param("tableName") String tableName);
 
     /**
+     * 按关键词搜索表元数据（表名或 schema.table）
+     *
+     * @param keyword 搜索关键词
+     * @param limit   最大返回条数
+     * @return 匹配的表元数据列表
+     */
+    List<TableMetadataEntity> searchByKeyword(@Param("keyword") String keyword, @Param("limit") int limit);
+
+    /**
      * 按同步状态查询
      */
     List<TableMetadataEntity> selectBySyncStatus(@Param("syncStatus") String syncStatus);

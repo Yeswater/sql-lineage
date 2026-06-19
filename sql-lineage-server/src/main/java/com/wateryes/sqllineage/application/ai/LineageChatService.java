@@ -8,6 +8,7 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNod
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -58,6 +59,9 @@ public class LineageChatService {
     private ChatClient chatClient;
 
     @Autowired
+    private AiApiCallHelper aiApiCallHelper;
+
+    @Autowired
     private LineageAnalysisMapper analysisMapper;
 
     @Autowired
@@ -103,17 +107,22 @@ public class LineageChatService {
         // 添加当前用户消息
         messages.add(Map.of("role", "user", "content", message));
 
-        // 3. 调用 AI
-        return chatClient.prompt()
-                .system(SYSTEM_PROMPT)
-                .user(u -> u.text("""
-                        分析上下文：
-                        %s
-                        
-                        用户问题：%s
-                        """.formatted(context != null ? context : "无特定分析上下文", message)))
-                .call()
-                .content();
+        // 3. 调用 AI（与导入 Graph 共享全局并发控制与限流重试）
+        String userContent = """
+                分析上下文：
+                %s
+                
+                用户问题：%s
+                """.formatted(context != null ? context : "无特定分析上下文", message);
+
+        return aiApiCallHelper.executeWithRetry(
+                () -> chatClient.prompt()
+                        .system(SYSTEM_PROMPT)
+                        .user(userContent)
+                        .call()
+                        .content(),
+                "LineageChatService.chat",
+                userContent.length());
     }
 
     /**
@@ -126,16 +135,19 @@ public class LineageChatService {
             contextBuilder.append(buildContext(id));
         }
 
-        return chatClient.prompt()
-                .system(SYSTEM_PROMPT)
-                .user(u -> u.text("""
-                        以下是多次分析的综合上下文：
-                        %s
-                        
-                        用户问题：%s
-                        """.formatted(contextBuilder, message)))
-                .call()
-                .content();
+        return aiApiCallHelper.executeWithRetry(
+                () -> chatClient.prompt()
+                        .system(SYSTEM_PROMPT)
+                        .user("""
+                                以下是多次分析的综合上下文：
+                                %s
+                                
+                                用户问题：%s
+                                """.formatted(contextBuilder, message))
+                        .call()
+                        .content(),
+                "LineageChatService.chatWithMultipleAnalyses",
+                contextBuilder.length() + message.length());
     }
 
     /**

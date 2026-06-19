@@ -1,5 +1,6 @@
 package com.wateryes.sqllineage.infrastructure.lineage;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("SqlGlotSidecarClient 解析逻辑测试")
 class SqlGlotSidecarClientTest {
 
-    private final SqlGlotSidecarClient client = new SqlGlotSidecarClient();
+    private final SqlGlotSidecarClient client = new SqlGlotSidecarClient(new ObjectMapper());
 
     // ==============================
     // canHandle 方法测试

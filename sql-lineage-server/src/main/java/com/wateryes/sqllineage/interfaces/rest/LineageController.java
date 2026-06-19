@@ -5,8 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.application.lineage.AuditReportService;
+import com.wateryes.sqllineage.application.lineage.BatchAnalyzeUseCase;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.lineage.procedure.ProcedureAnalysisUseCase;
+import com.wateryes.sqllineage.interfaces.rest.dto.BatchAnalyzeRequest;
+import com.wateryes.sqllineage.interfaces.rest.dto.BatchAnalyzeResponse;
 import com.wateryes.sqllineage.domain.lineage.model.ProcedureAnalysisResult;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageRequest;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -74,6 +77,9 @@ public class LineageController {
     @Autowired
     private AuditReportService auditReportService;
 
+    @Autowired
+    private BatchAnalyzeUseCase batchAnalyzeUseCase;
+
     // ---------- 分析 API ----------
 
     /**
@@ -98,6 +104,14 @@ public class LineageController {
         }
         SqlLineageResult result = sqlLineageService.analyzeLineage(sqlText);
         return Result.success(result);
+    }
+
+    /**
+     * 批量 SQL 血缘分析（异步提交，通过 tasks API 查询进度）
+     */
+    @PostMapping("/analyze/batch")
+    public Result<BatchAnalyzeResponse> batchAnalyze(@RequestBody BatchAnalyzeRequest request) {
+        return Result.success(batchAnalyzeUseCase.submit(request));
     }
 
     /**

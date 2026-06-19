@@ -77,7 +77,7 @@ public class SqlFileImportUseCase {
 
         try {
             // 4. 更新任务总计数
-            taskService.incrementCounts(taskId, sqlStatements.size(), 0, 0, 0);
+            taskService.setTotalCount(taskId, sqlStatements.size());
 
             // 5. 发送到 RocketMQ 异步处理
             List<SqlAnalysisMessage> messages = new ArrayList<>();
@@ -86,6 +86,7 @@ public class SqlFileImportUseCase {
                         .taskId(taskId)
                         .sqlText(sqlStatements.get(i))
                         .sqlIndex(i)
+                        .enableAi(enableAi)
                         .build());
             }
             messageProducer.sendBatch(messages);

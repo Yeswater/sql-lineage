@@ -115,11 +115,10 @@ class ThreadPoolMonitorServiceTest {
     }
 
     @Test
-    @DisplayName("T-004: aiConcurrencySemaphore 默认 permits 应为 3")
-    void aiConcurrencySemaphore_shouldHavePermits3() {
-        // 验证 ThreadPoolConfig 中常量的正确性
-        assertEquals(3, com.wateryes.sqllineage.infrastructure.config.ThreadPoolConfig.DEFAULT_MAX_CONCURRENT_AI_CALLS,
-                "DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 3，与注释一致");
+    @DisplayName("T-004: aiConcurrencySemaphore 默认 permits 应为 1")
+    void aiConcurrencySemaphore_shouldHave1Permits() {
+        assertEquals(1, com.wateryes.sqllineage.infrastructure.config.ThreadPoolConfig.DEFAULT_MAX_CONCURRENT_AI_CALLS,
+                "DEFAULT_MAX_CONCURRENT_AI_CALLS 应为 1（单 API Key 限流场景）");
     }
 
     @Test

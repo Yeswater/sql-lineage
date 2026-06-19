@@ -2,6 +2,16 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '../api/request'
 
+interface BrowseTableNode {
+  depth: number
+  [key: string]: unknown
+}
+
+interface BrowseResult {
+  upstream?: BrowseTableNode[]
+  downstream?: BrowseTableNode[]
+}
+
 /**
  * 血缘浏览状态管理 Store
  */
@@ -10,8 +20,8 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const direction = ref('both')
   const depth = ref(10)
   const loading = ref(false)
-  const result = ref(null)
-  const error = ref(null)
+  const result = ref<BrowseResult | null>(null)
+  const error = ref<string | null>(null)
 
   const upstreamCount = computed(() => result.value?.upstream?.length ?? 0)
   const downstreamCount = computed(() => result.value?.downstream?.length ?? 0)
@@ -30,12 +40,12 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
     loading.value = true
     error.value = null
     try {
-      const res = await api.get('/sqllineage/browse', {
+      const res = await api.get<BrowseResult>('/sqllineage/browse', {
         params: { tableName: tableName.value, direction: direction.value, depth: depth.value }
       })
       result.value = res
-    } catch (err) {
-      error.value = err.message || '分析失败'
+    } catch (err: unknown) {
+      error.value = err instanceof Error ? err.message : '分析失败'
       result.value = null
     } finally {
       loading.value = false

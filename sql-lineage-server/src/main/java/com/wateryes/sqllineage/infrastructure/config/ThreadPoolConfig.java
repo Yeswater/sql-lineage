@@ -25,8 +25,8 @@ public class ThreadPoolConfig {
     @Getter
     private int analysisTimeoutSeconds = 120;
 
-    /** AI API 最大并发数（默认 3，通过 Semaphore 控制） */
-    public static final int DEFAULT_MAX_CONCURRENT_AI_CALLS = 3;
+    /** AI API 最大并发数（单 Key 场景默认 1，通过 Semaphore 控制） */
+    public static final int DEFAULT_MAX_CONCURRENT_AI_CALLS = 1;
 
     /**
      * SQL 分析线程池
@@ -53,35 +53,9 @@ public class ThreadPoolConfig {
     }
 
     /**
-     * AI 调用专用线程池（与 SQL 分析分离，避免互相阻塞）
-     * <p>
-     * 已废弃，保留 Bean 定义避免其他代码引用时报 NoSuchBeanDefinitionException。
-     * 不再注册到监控面板，后续版本清理。
-     */
-    @Deprecated
-    @Bean("aiCallExecutor")
-    public ThreadPoolTaskExecutor aiCallExecutor() {
-        int cores = Runtime.getRuntime().availableProcessors();
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(Math.max(2, cores / 2));
-        executor.setMaxPoolSize(cores);
-        executor.setQueueCapacity(200);
-        executor.setKeepAliveSeconds(60);
-        executor.setThreadNamePrefix("ai-call-");
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(30);
-        executor.initialize();
-
-        log.info("AI 调用线程池初始化完成：core={}, max={}, queue={}", Math.max(2, cores / 2), cores, 200);
-        return executor;
-    }
-
-    /**
      * AI API 并发限流信号量
      * <p>
-     * 控制同时调用 AI API 的最大请求数，防止 API 限流。
-     * 默认 3，可通过前端线程池监控页面调整。
+     * 控制同时调用 AI API 的最大请求数，单 Key 场景默认 1，可通过运维 API 动态调整。
      */
     @Bean("aiConcurrencySemaphore")
     public Semaphore aiConcurrencySemaphore() {
@@ -118,26 +92,23 @@ public class ThreadPoolConfig {
     /**
      * MQ 消息消费线程池
      * <p>
-     * 用于 RocketMQ 消息的异步消费，避免 MQ 消费线程因 CallerRunsPolicy 阻塞。
-     * 队列满时丢弃任务并记录告警日志，不阻塞 MQ 消费线程。
+     * 用于 RocketMQ 消息的异步消费。队列满时使用 CallerRunsPolicy 在消费线程执行，
+     * 确保任务不被丢弃、进度可完成。
      */
     @Bean("lineageMqExecutor")
     public ThreadPoolTaskExecutor lineageMqExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(4);
-        executor.setQueueCapacity(200);
+        executor.setMaxPoolSize(8);
+        executor.setQueueCapacity(500);
         executor.setKeepAliveSeconds(60);
         executor.setThreadNamePrefix("lineage-mq-");
-        // 拒绝时丢弃并告警，不阻塞 MQ 消费线程
-        executor.setRejectedExecutionHandler((r, e) ->
-                log.warn("血缘 MQ 任务队列已满，丢弃任务: {}", r.getClass().getSimpleName())
-        );
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
         executor.initialize();
 
-        log.info("MQ 消息消费线程池初始化完成：core=2, max=4, queue=200");
+        log.info("MQ 消息消费线程池初始化完成：core=2, max=8, queue=500");
         return executor;
     }
 }

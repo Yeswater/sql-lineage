@@ -6,7 +6,7 @@ export function fetchNotifications(params = {}) {
 }
 
 /** 标记单条通知已读 */
-export function markNotificationRead(id) {
+export function markNotificationRead(id: number | string) {
   return api.put(`/notifications/${id}/read`)
 }
 

@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.ai.adapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
 import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
+import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -25,6 +26,9 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
 
     @Autowired(required = false)
     private ChatClient chatClient;
+
+    @Autowired
+    private AiApiCallHelper aiApiCallHelper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -66,11 +70,14 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
                 knownSchemaJson != null ? knownSchemaJson : "无已知 schema");
 
         try {
-            String response = chatClient.prompt()
-                    .system("你是一个专业的 SQL 数据建模专家。只输出 JSON。")
-                    .user(prompt)
-                    .call()
-                    .content();
+            String response = aiApiCallHelper.executeWithRetry(
+                    () -> chatClient.prompt()
+                            .system("你是一个专业的 SQL 数据建模专家。只输出 JSON。")
+                            .user(prompt)
+                            .call()
+                            .content(),
+                    "AiSuggestionAdapter.suggestSchema",
+                    prompt.length());
 
             @SuppressWarnings("unchecked")
             Map<String, Object> parsed = objectMapper.readValue(response, Map.class);

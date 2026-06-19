@@ -26,8 +26,9 @@
         <el-table-column prop="updatedAt" label="更新时间" width="160">
           <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" type="success" link :loading="syncingId === row.id" @click="handleSync(row)">同步元数据</el-button>
             <el-button size="small" type="primary" link @click="openEditDialog(row)">编辑</el-button>
             <el-popconfirm title="确认删除此数据源？" @confirm="handleDelete(row.id)">
               <template #reference>
@@ -80,7 +81,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { listDatasources, createDatasource, updateDatasource, deleteDatasource } from '../api/datasource'
+import { listDatasources, createDatasource, updateDatasource, deleteDatasource, syncDatasourceMetadata } from '../api/datasource'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 
@@ -89,6 +90,7 @@ const datasources = ref([])
 const dialogVisible = ref(false)
 const isEditing = ref(false)
 const saving = ref(false)
+const syncingId = ref(null)
 const form = ref({ name: '', type: 'PostgreSQL', host: '', port: 5432, databaseName: '', username: '', password: '' })
 const editingId = ref(null)
 
@@ -132,6 +134,19 @@ async function handleSave() {
     fetchData()
   } catch (e) { ElMessage.error('保存失败') }
   finally { saving.value = false }
+}
+
+async function handleSync(row) {
+  syncingId.value = row.id
+  try {
+    const result = await syncDatasourceMetadata(row.id)
+    ElMessage.success(`同步完成：更新 ${result.syncedTables} 表，耗时 ${result.durationMs}ms`)
+    fetchData()
+  } catch (e) {
+    ElMessage.error(e?.message || '同步失败')
+  } finally {
+    syncingId.value = null
+  }
 }
 
 async function handleDelete(id) {

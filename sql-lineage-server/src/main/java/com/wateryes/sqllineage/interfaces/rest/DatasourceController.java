@@ -1,8 +1,10 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
+import com.wateryes.sqllineage.application.datasource.DatasourceMetadataSyncUseCase;
 import com.wateryes.sqllineage.application.datasource.DatasourceUseCase;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.DatasourceEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.DatasourceSyncResultVO;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -18,9 +20,12 @@ import java.util.List;
 public class DatasourceController {
 
     private final DatasourceUseCase datasourceUseCase;
+    private final DatasourceMetadataSyncUseCase metadataSyncUseCase;
 
-    public DatasourceController(DatasourceUseCase datasourceUseCase) {
+    public DatasourceController(DatasourceUseCase datasourceUseCase,
+                                DatasourceMetadataSyncUseCase metadataSyncUseCase) {
         this.datasourceUseCase = datasourceUseCase;
+        this.metadataSyncUseCase = metadataSyncUseCase;
     }
 
     /** 查询数据源列表 */
@@ -52,5 +57,16 @@ public class DatasourceController {
     public Result<Void> delete(@PathVariable Long id) {
         datasourceUseCase.delete(id);
         return Result.success();
+    }
+
+    /**
+     * 手动同步数据源元数据
+     *
+     * @param id 数据源 ID
+     * @return 同步摘要
+     */
+    @PostMapping("/{id}/sync")
+    public Result<DatasourceSyncResultVO> syncMetadata(@PathVariable Long id) {
+        return Result.success(metadataSyncUseCase.syncMetadata(id));
     }
 }

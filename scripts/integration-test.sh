@@ -597,6 +597,41 @@ SQLEOF
   )
   assert_eq "SQL 文件导入拆分为 3 条语句" "3" "$sql_count"
 
+  local import_task_id
+  import_task_id=$(echo "$import_resp" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('taskId',''))" 2>/dev/null || echo "")
+  if [ -n "$import_task_id" ]; then
+    local task_detail_resp
+    task_detail_resp=$(curl -s "${BASE_URL}/api/v1/system/tasks/${import_task_id}")
+    assert_contains "任务详情 system/tasks 可查询" '"code":200' "$task_detail_resp"
+    assert_contains "任务详情含 task 字段" '"task"' "$task_detail_resp"
+
+    local integration_task_resp
+    integration_task_resp=$(curl -s "${BASE_URL}/api/v1/integration/tasks/${import_task_id}")
+    assert_contains "任务详情 integration/tasks 别名可查询" '"code":200' "$integration_task_resp"
+  else
+    assert_contains "SQL 导入应返回 taskId" 'taskId' "$import_resp"
+  fi
+
+  echo "【4.4.1】批量 SQL 分析 API"
+  local batch_resp
+  batch_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/batch" \
+    -H "Content-Type: application/json" \
+    -d '{"sqlTexts":["SELECT 1","SELECT 2"],"taskName":"集成测试批量"}')
+  assert_contains "批量分析返回 code 200" '"code":200' "$batch_resp"
+  assert_contains "批量分析返回 taskId" '"taskId"' "$batch_resp"
+
+  echo "【4.4.2】数据源元数据同步 API"
+  local ds_for_sync
+  ds_for_sync=$(curl -s "${BASE_URL}/api/v1/datasources")
+  local ds_sync_id
+  ds_sync_id=$(echo "$ds_for_sync" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',[]); print(d[0]['id'] if d else '')" 2>/dev/null || echo "")
+  if [ -n "$ds_sync_id" ]; then
+    local sync_resp
+    sync_resp=$(curl -s -X POST "${BASE_URL}/api/v1/datasources/${ds_sync_id}/sync")
+    assert_contains "数据源同步返回 code 200" '"code":200' "$sync_resp"
+    assert_contains "数据源同步返回 syncedTables" '"syncedTables"' "$sync_resp"
+  fi
+
   # 非 .sql 文件导入应失败
   local tmp_txt=$(mktemp)
   echo "not sql" > "$tmp_txt"

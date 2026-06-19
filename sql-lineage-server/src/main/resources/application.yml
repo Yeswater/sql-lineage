@@ -73,6 +73,14 @@ management:
 
 # 实时血缘（RocketMQ + 可选 CDC 模拟器）
 sqllineage:
+  websocket:
+    health-push-ms: 30000
+  ai:
+    retry:
+      max-attempts: 5
+      base-backoff-ms: 2000
+      max-backoff-ms: 30000
+      acquire-timeout-seconds: 120
   realtime:
     simulator-enabled: ${REALTIME_SIMULATOR:true}
     simulator-interval-ms: ${REALTIME_SIMULATOR_INTERVAL_MS:600000}
