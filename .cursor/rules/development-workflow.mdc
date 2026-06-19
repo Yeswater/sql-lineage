@@ -1,0 +1,145 @@
+---
+description: SQL Lineage 项目开发、测试、Bug 修复及交付件的标准流程
+alwaysApply: true
+---
+
+# SQL Lineage 项目开发工作流
+
+## 1. 开发流程
+
+### 1.1 阶段启动
+1. 阅读 `docs/dev-plan/阶段N-*.md` 确认当前阶段任务清单
+2. 参考 `docs/SQL血缘分析平台系统设计文档.md` 确认 API 和数据模型设计
+3. 若涉及创造性工作，使用 brainstorming 技能探索设计方案
+
+### 1.2 代码实现规范
+- **DDD 分层严格**：Interface → Application → Domain → Infrastructure，禁止 Controller 直调 Repository
+- **接口 Javadoc 必须写**，实现类不重复注释
+- **枚举常量必须带中文注释**
+- **表名列名小写下划线**，必须有 `id`、`gmt_create`、`gmt_modified`
+- **新功能开发优先使用 subagent 并行**：可同时派发多个子代理处理独立模块
+- **非 PostgreSQL 方言优先使用 SQLGlot Sidecar**，通过 `SqlGlotSidecarClient` 调用
+
+### 1.3 设计文档优先
+- 现有代码与 `docs/SQL血缘分析平台系统设计文档.md` 冲突时，**以设计文档为准**重构
+- 基于 `docs/test/淘宝电商数仓测试场景/` 中的 SQL 构造测试数据
+- 新功能按阶段计划顺序实现，不跳跃阶段
+
+## 2. 测试流程
+
+### 2.1 测试类型与位置
+
+| 类型 | 位置 | 框架 |
+|------|------|------|
+| Java 单测 | `sql-lineage-server/src/test/java/` | JUnit 5 + Mockito |
+| Python 单测 | `sqlglot-sidecar/test_*.py` | pytest |
+| 集成测试 | `scripts/integration-test.sh` | Bash + curl |
+
+### 2.2 开发完成后必做检查
+
+```bash
+# 1. 编译检查
+cd sql-lineage-server && mvn compile -q
+
+# 2. Java 单测
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+mvn test
+
+# 3. Python 单测（如果修改了 sidecar）
+cd sqlglot-sidecar && python3 -m pytest test_analyzer.py -v
+
+# 4. 集成测试（需前后端 + sidecar 全部运行）
+bash scripts/integration-test.sh
+```
+
+### 2.3 测试覆盖要求
+- **核心解析逻辑**（ProcedureParser、DialectDetector、Sidecar 客户端）：必须单测覆盖
+- **Controller 层**：不必单测，通过集成测试验证
+- **新增 API 端点**：必须在集成测试脚本中增加对应断言
+- **Python Sidecar**：analyze_lineage、detect_dialect、normalize_dialect 必须单测覆盖
+
+### 2.4 测试验证标准
+- Java 单测：当前总计 111+ 用例，新增代码 ≥ 85% 覆盖率
+- Python 单测：44 个，必须全部通过
+- 集成测试：109 个，0 失败
+- 历史失败数必须为零，不允许跳过
+
+## 3. Bug 修复流程
+
+### 3.1 标准修复步骤
+
+```
+用户反馈/测试发现问题
+    ↓
+复现问题（记录复现条件）
+    ↓
+排查根因（日志/断点/CDP 检查）
+    ↓
+提出修复方案（含假设验证）
+    ↓
+实施修复 → 运行单测 → 运行集成测试
+    ↓
+确认修复通过 → 清理调试代码
+    ↓
+报告修复结果
+```
+
+### 3.2 调试工具选择
+- **后端问题**：日志分析、Java 断点调试
+- **前端问题**：Vue DevTools、CDP Runtime.evaluate、浏览器截图对比
+- **容器问题**：docker logs、容器内 exec 检查
+- **跨服务问题**：对比请求/响应 JSON，检查序列化差异
+
+### 3.3 修复优先级
+1. 阻塞构建/启动的问题
+2. 集成测试失败
+3. 前端功能异常
+4. UI/UX 优化
+
+### 3.4 常见陷阱（参考 bug-fix-history）
+- RestClient 未挂载 Spring ObjectMapper → LocalDate 序列化为数组 → SQL 占位符展开
+- StateGraph 线程安全问题 → 注入 `StateGraph` 而非 `CompiledGraph`
+- AI JSON 被 Markdown 包裹 → 预处理去除 \`\`\`json 标记
+- Sidecar 端口/环境变量不一致 → 检查 docker-compose.yml 与 Dockerfile
+
+## 4. 交付件流程
+
+### 4.1 提交前检查清单
+- [ ] 编译通过（`mvn compile -q`）
+- [ ] Java 单测全部通过（`mvn test`）
+- [ ] Python 单测全部通过（如修改了 sidecar）
+- [ ] 集成测试全部通过（`bash scripts/integration-test.sh`）
+- [ ] 调试代码（System.out、日志、临时 HTML 标记）已清理
+- [ ] `__pycache__/`、`node_modules/` 等构建产物未纳入版本控制
+- [ ] 与设计文档无冲突，DDD 分层正确
+
+### 4.2 提交规范
+
+```
+<type>: <简短描述>
+
+可选详细说明...
+
+- 新增：xxx 功能
+- 修复：xxx 问题
+- 测试：xxx 用例覆盖
+- 文档：xxx 报告
+```
+
+类型前缀：`feat`（功能）、`fix`（修复）、`test`（测试）、`docs`（文档）、`chore`（杂项）
+
+### 4.3 测试报告交付
+- 单测报告 → `docs/阶段N-企业级能力/单元测试报告.md`
+- 集成测试报告 → `docs/阶段N-企业级能力/集成测试报告.md`
+- 综合报告 → `docs/阶段N-企业级能力/综合测试报告.md`
+- 报告格式：Markdown 表格、通过/失败统计、关键发现
+
+### 4.4 规则文档更新
+- 新增 Bug 修复 → 追加到 `.cursor/rules/bug-fix-history.mdc`
+- 新增工作流变更 → 更新 `.cursor/rules/development-workflow.mdc`
+
+### 4.5 提交代码（不要主动推送）
+```bash
+git add <files>
+git commit -m "提交信息"
+```

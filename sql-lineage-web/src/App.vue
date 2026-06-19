@@ -49,6 +49,14 @@
           <el-icon><TrendCharts /></el-icon>
           流程跟踪
         </el-menu-item>
+        <el-menu-item index="/realtime-lineage">
+          <el-icon><Connection /></el-icon>
+          实时血缘
+        </el-menu-item>
+        <el-menu-item index="/review">
+          <el-icon><Edit /></el-icon>
+          血缘审核
+        </el-menu-item>
         <el-menu-item index="/settings">
           <el-icon><Setting /></el-icon>
           设置
@@ -70,7 +78,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DataAnalysis, List, WarningFilled, Monitor, TrendCharts, Setting, Connection, Sort, Top, UploadFilled } from '@element-plus/icons-vue'
+import { DataAnalysis, List, WarningFilled, Monitor, TrendCharts, Setting, Connection, Sort, Top, UploadFilled, Edit } from '@element-plus/icons-vue'
 import AIChatWidget from './components/AIChatWidget.vue'
 
 const route = useRoute()

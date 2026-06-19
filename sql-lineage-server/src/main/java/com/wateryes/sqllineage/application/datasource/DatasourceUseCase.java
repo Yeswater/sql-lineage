@@ -43,9 +43,9 @@ public class DatasourceUseCase {
                         .type("PostgreSQL")
                         .host("localhost")
                         .port(5432)
-                        .databaseName("bids")
-                        .username("bids")
-                        .password("bids")
+                        .databaseName("sql_lineage")
+                        .username("lineage")
+                        .password("lineage@2024")
                         .status("ONLINE")
                         .build();
                 datasourceMapper.insert(demo);

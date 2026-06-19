@@ -4,6 +4,9 @@
       <el-button @click="$router.push('/analyses')">
         <el-icon><ArrowLeft /></el-icon> 返回列表
       </el-button>
+      <el-button type="primary" @click="showSchemaDialog = true" v-if="analysisId">
+        <el-icon><DataAnalysis /></el-icon> 智能建模
+      </el-button>
     </div>
 
     <el-row :gutter="16" v-loading="loading">
@@ -106,15 +109,18 @@
         </el-card>
       </el-col>
     </el-row>
+    <!-- AI 智能建模对话框 -->
+    <SchemaSuggestionDialog v-model="showSchemaDialog" :analysis-id="analysisId" />
   </el-main>
 </template>
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Right, Picture, Download, Document } from '@element-plus/icons-vue'
+import { ArrowLeft, Right, Picture, Download, Document, DataAnalysis } from '@element-plus/icons-vue'
 import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
 import LineageGraph from '../components/LineageGraph.vue'
+import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
 import { saveAs } from 'file-saver'
@@ -124,8 +130,10 @@ const loading = ref(true)
 const loadingTimeout = ref(null)
 const exportingExcel = ref(false)
 const exportingAudit = ref(false)
+const analysisId = ref(null)
 const detail = ref({})
 const graphRef = ref(null)
+const showSchemaDialog = ref(false)
 
 function formatTime(t) {
   return t ? new Date(t).toLocaleString('zh-CN') : '-'
@@ -403,6 +411,7 @@ async function handleExportAuditReport() {
 }
 
 onMounted(async () => {
+  analysisId.value = Number(route.params.id)
   // 超时保护
   loadingTimeout.value = setTimeout(() => {
     loading.value = false

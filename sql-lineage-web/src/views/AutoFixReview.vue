@@ -1,0 +1,182 @@
+<template>
+  <el-main>
+    <!-- 统计 -->
+    <div style="display: flex; gap: 16px; margin-bottom: 16px">
+      <el-card shadow="never" style="flex: 1">
+        <div>
+          <span style="color: #909399">待审核</span>
+          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #e6a23c">{{ pendingCount }}</span>
+        </div>
+      </el-card>
+      <el-card shadow="never" style="flex: 1">
+        <div>
+          <span style="color: #909399">已审核</span>
+          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #67c23a">{{ appliedCount }}</span>
+        </div>
+      </el-card>
+      <el-card shadow="never" style="flex: 1">
+        <div>
+          <span style="color: #909399">已忽略</span>
+          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #909399">{{ rejectedCount }}</span>
+        </div>
+      </el-card>
+    </div>
+
+    <el-card shadow="never">
+      <template #header><strong>CONFLICT 审核列表</strong></template>
+
+      <el-table :data="conflicts" border size="small" v-loading="loading">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div v-if="row._expanded" style="padding: 12px">
+              <div style="margin-bottom: 8px">
+                <strong>原始 SQL：</strong>
+                <pre style="background: #f5f7fa; padding: 8px; border-radius: 4px; margin-top: 4px; font-size: 12px; white-space: pre-wrap">{{ row.originalSql }}</pre>
+              </div>
+              <div>
+                <el-button size="small" type="primary" :loading="row._analyzing" @click="handleAnalyze(row)">
+                  AI 诊断
+                </el-button>
+                <div v-if="row._proposal" style="margin-top: 12px; border: 1px solid #e4e7ed; border-radius: 6px; padding: 12px">
+                  <p><strong>AI 根因：</strong>{{ row._proposal.rootCause }}</p>
+                  <p><strong>置信度：</strong>{{ row._proposal.confidence }}%</p>
+                  <div v-if="row._proposal.proposedRelations && row._proposal.proposedRelations.length > 0" style="margin-top: 8px">
+                    <strong>建议新增的关系：</strong>
+                    <el-table :data="row._proposal.proposedRelations" size="mini" border style="margin-top: 4px">
+                      <el-table-column prop="sourceTable" label="源表" />
+                      <el-table-column prop="sourceColumn" label="源列" />
+                      <el-table-column prop="targetTable" label="目标表" />
+                      <el-table-column prop="targetColumn" label="目标列" />
+                      <el-table-column prop="relationType" label="类型" width="80" />
+                    </el-table>
+                  </div>
+                  <div style="margin-top: 12px; display: flex; gap: 8px">
+                    <el-button size="small" type="success" @click="handleApply(row)">采纳</el-button>
+                    <el-button size="small" @click="handleReject(row)">拒绝</el-button>
+                    <el-button size="small" @click="handleCollapse(row)">收起</el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="originalSql" label="SQL 摘要" min-width="400">
+          <template #default="{ row }">
+            <div style="font-family: monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">
+              {{ truncateSql(row.originalSql) }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="summary" label="摘要" min-width="200" />
+        <el-table-column label="操作" width="100" align="center">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" link @click="toggleExpand(row)">诊断</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div style="margin-top: 12px; text-align: center">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="size"
+          :total="total"
+          layout="prev, pager, next"
+          small
+          @current-change="loadConflicts"
+        />
+      </div>
+    </el-card>
+  </el-main>
+</template>
+
+<script setup>
+import { ref, onMounted, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import { listConflicts, analyzeConflict, applyConflictFix, rejectConflictFix } from '../api/ai'
+
+const conflicts = ref([])
+const loading = ref(false)
+const page = ref(1)
+const size = ref(15)
+const total = ref(0)
+
+const pendingCount = computed(() => conflicts.value.filter(c => !c._proposal && c._expanded).length)
+const appliedCount = computed(() => conflicts.value.filter(c => c._fixAction === 'APPLIED').length)
+const rejectedCount = computed(() => conflicts.value.filter(c => c._fixAction === 'REJECTED').length)
+
+onMounted(() => loadConflicts())
+
+async function loadConflicts() {
+  loading.value = true
+  try {
+    const { data } = await listConflicts({ page: page.value, size: size.value })
+    if (data && data.records) {
+      conflicts.value = data.records.map(r => ({
+        ...r,
+        _expanded: false,
+        _analyzing: false,
+        _proposal: null,
+        _fixAction: null
+      }))
+      total.value = data.total || 0
+    }
+  } catch {
+    ElMessage.error('加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function toggleExpand(row) {
+  row._expanded = !row._expanded
+}
+
+async function handleAnalyze(row) {
+  row._analyzing = true
+  try {
+    const { data } = await analyzeConflict(row.id)
+    row._proposal = data
+    ElMessage.success('AI 诊断完成')
+  } catch (e) {
+    ElMessage.error(e.message || '诊断失败')
+  } finally {
+    row._analyzing = false
+  }
+}
+
+async function handleApply(row) {
+  try {
+    await applyConflictFix(row.id)
+    ElMessage.success('修复已应用')
+    row._fixAction = 'APPLIED'
+    row._proposal = null
+    row._expanded = false
+    await loadConflicts()
+  } catch (e) {
+    ElMessage.error(e.message || '应用失败')
+  }
+}
+
+async function handleReject(row) {
+  try {
+    await rejectConflictFix(row.id)
+    ElMessage.info('已拒绝')
+    row._fixAction = 'REJECTED'
+    row._proposal = null
+    row._expanded = false
+    await loadConflicts()
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
+  }
+}
+
+function handleCollapse(row) {
+  row._proposal = null
+  row._expanded = false
+}
+
+function truncateSql(sql) {
+  if (!sql) return ''
+  return sql.length > 80 ? sql.substring(0, 80) + '...' : sql
+}
+</script>

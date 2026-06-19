@@ -1,0 +1,40 @@
+# 集成测试配置：使用 H2 内存数据库替代 PostgreSQL
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  ai:
+    openai:
+      api-key: test-key
+      base-url: https://api.deepseek.com
+      chat:
+        options:
+          model: deepseek-v4-pro
+          temperature: 0.1
+
+# RocketMQ 禁用
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: sql-lineage-producer-group
+    send-message-timeout: 3000
+
+# SQLGlot Sidecar 禁用
+sqlglot:
+  sidecar:
+    enabled: false
+    url: http://localhost:8081
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      insert-strategy: not_null
+      update-strategy: not_null

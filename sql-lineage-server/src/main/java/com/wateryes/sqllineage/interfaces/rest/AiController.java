@@ -1,0 +1,188 @@
+package com.wateryes.sqllineage.interfaces.rest;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.wateryes.sqllineage.ai.application.autofix.AutoFixUseCase;
+import com.wateryes.sqllineage.ai.application.mcp.McpStatusService;
+import com.wateryes.sqllineage.ai.application.realtime.RealtimeLineageService;
+import com.wateryes.sqllineage.ai.application.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.ai.domain.model.AutoFixProposal;
+import com.wateryes.sqllineage.ai.domain.model.RealtimeLineageEvent;
+import com.wateryes.sqllineage.ai.domain.model.UnknownTableResult;
+import com.wateryes.sqllineage.domain.shared.Result;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * AI 智能化功能控制器
+ * <p>
+ * 提供智能表识别、MCP 管理、实时血缘追踪、AI 自动修复等 API。
+ * 路径统一前缀 /api/v1/ai。
+ *
+ * @author wateryes
+ */
+@RestController
+@RequestMapping("/api/v1/ai")
+public class AiController {
+
+    @Autowired
+    private SchemaSuggestionUseCase schemaSuggestionUseCase;
+
+    @Autowired
+    private AutoFixUseCase autoFixUseCase;
+
+    @Autowired
+    private RealtimeLineageService realtimeLineageService;
+
+    @Autowired
+    private McpStatusService mcpStatusService;
+
+    // ========== 智能表识别 ==========
+
+    /**
+     * 对指定分析记录执行智能表识别——发现未知表并生成 AI schema 建议
+     *
+     * @param analysisId 分析记录 ID
+     * @return 包含已知表、未知表及 AI schema 建议的结果
+     */
+    @GetMapping("/analyses/{analysisId}/suggest-schema")
+    public Result<UnknownTableResult> suggestSchema(@PathVariable Long analysisId) {
+        UnknownTableResult result = schemaSuggestionUseCase.suggestSchema(analysisId);
+        return Result.success(result);
+    }
+
+    /**
+     * 确认某个未知表的 schema 建议——创建 ingested_table 记录
+     *
+     * @param request 包含 analysisId、tableName、schemaJson
+     * @return 操作结果
+     */
+    @PostMapping("/metadata/confirm-schema")
+    public Result<String> confirmSchema(@RequestBody Map<String, Object> request) {
+        Long analysisId = Long.valueOf(request.get("analysisId").toString());
+        String tableName = request.get("tableName").toString();
+        String schemaJson = request.get("schemaJson") != null ? request.get("schemaJson").toString() : "{}";
+        schemaSuggestionUseCase.confirmSchema(analysisId, tableName, schemaJson);
+        return Result.success("Schema 已确认并创建基线元数据");
+    }
+
+    /**
+     * 忽略某个未知表的 schema 建议
+     *
+     * @param request 包含 analysisId、tableName
+     * @return 操作结果
+     */
+    @PostMapping("/metadata/ignore-schema")
+    public Result<String> ignoreSchema(@RequestBody Map<String, Object> request) {
+        Long analysisId = Long.valueOf(request.get("analysisId").toString());
+        String tableName = request.get("tableName").toString();
+        schemaSuggestionUseCase.ignoreSchema(analysisId, tableName);
+        return Result.success("已忽略");
+    }
+
+    // ========== MCP 管理 ==========
+
+    /**
+     * 获取 MCP Server 运行状态及 Tool 列表
+     *
+     * @return MCP 状态信息
+     */
+    @GetMapping("/mcp/status")
+    public Result<Map<String, Object>> getMcpStatus() {
+        return Result.success(mcpStatusService.getStatus());
+    }
+
+    /**
+     * 更新 MCP Tool 的启用/禁用配置
+     *
+     * @param request 包含 toolName、enabled
+     * @return 操作结果
+     */
+    @PutMapping("/mcp/config")
+    public Result<String> updateMcpConfig(@RequestBody Map<String, Object> request) {
+        String toolName = request.get("toolName").toString();
+        boolean enabled = Boolean.parseBoolean(request.get("enabled").toString());
+        mcpStatusService.updateToolConfig(toolName, enabled);
+        return Result.success("MCP 配置已更新");
+    }
+
+    // ========== 实时血缘追踪 ==========
+
+    /**
+     * 获取实时血缘追踪统计（连接状态、今日处理数）
+     *
+     * @return 实时追踪统计
+     */
+    @GetMapping("/realtime/stats")
+    public Result<Map<String, Object>> getRealtimeStats() {
+        return Result.success(realtimeLineageService.getStats());
+    }
+
+    /**
+     * 分页查询实时 SQL 流记录
+     *
+     * @param page 页码
+     * @param size 每页条数
+     * @return SQL 流记录列表
+     */
+    @GetMapping("/realtime/sql-stream")
+    public Result<List<RealtimeLineageEvent>> getRealtimeSqlStream(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return Result.success(realtimeLineageService.getSqlStream(page, size));
+    }
+
+    // ========== AI 自动修复 ==========
+
+    /**
+     * 分页查询 CONFLICT 状态的分析记录
+     *
+     * @param page 页码
+     * @param size 每页条数
+     * @return 分页结果
+     */
+    @GetMapping("/conflicts")
+    public Result<IPage<LineageAnalysisEntity>> listConflicts(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return Result.success(autoFixUseCase.listConflicts(page, size));
+    }
+
+    /**
+     * AI 分析指定 CONFLICT 记录并生成修复建议
+     *
+     * @param id CONFLICT 分析记录 ID
+     * @return AI 生成的修复建议
+     */
+    @PostMapping("/conflicts/{id}/analyze")
+    public Result<AutoFixProposal> analyzeConflict(@PathVariable Long id) {
+        return Result.success(autoFixUseCase.analyze(id));
+    }
+
+    /**
+     * 采纳修复建议
+     *
+     * @param id CONFLICT 分析记录 ID
+     * @return 操作结果
+     */
+    @PostMapping("/conflicts/{id}/apply")
+    public Result<String> applyFix(@PathVariable Long id) {
+        autoFixUseCase.applyFix(id);
+        return Result.success("修复已应用");
+    }
+
+    /**
+     * 拒绝修复建议
+     *
+     * @param id CONFLICT 分析记录 ID
+     * @return 操作结果
+     */
+    @PostMapping("/conflicts/{id}/reject")
+    public Result<String> rejectFix(@PathVariable Long id) {
+        autoFixUseCase.rejectFix(id);
+        return Result.success("已拒绝");
+    }
+}

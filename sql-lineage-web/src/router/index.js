@@ -20,6 +20,8 @@ const routes = [
   { path: '/errors', name: 'ErrorLog', component: ErrorLogView, meta: { title: '错误任务' } },
   { path: '/thread-pools', name: 'ThreadPoolMonitor', component: ThreadPoolMonitor, meta: { title: '线程池状态' } },
   { path: '/flow-tracking', name: 'FlowTrack', component: FlowTrackView, meta: { title: '流程跟踪' } },
+  { path: '/realtime-lineage', name: 'RealtimeLineage', component: () => import('../views/RealtimeLineage.vue'), meta: { title: '实时血缘' } },
+  { path: '/review', name: 'AutoFixReview', component: () => import('../views/AutoFixReview.vue'), meta: { title: '血缘审核' } },
 ]
 
 const router = createRouter({

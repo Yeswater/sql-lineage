@@ -135,6 +135,10 @@
         </el-tag>
       </div>
     </el-card>
+
+    <div style="margin-top: 16px">
+      <McpSettings />
+    </div>
   </el-main>
 </template>
 
@@ -143,6 +147,7 @@ import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAnalysisStore } from '../stores/analysisStore'
 import { getSidecarStatus } from '../api/system'
+import McpSettings from '../components/McpSettings.vue'
 
 const analysisStore = useAnalysisStore()
 
