@@ -1,0 +1,15 @@
+# ============================================================
+# Grafana Dashboard 提供者配置
+# SQL 血缘分析平台
+# ============================================================
+apiVersion: 1
+
+providers:
+  - name: "SQL Lineage"
+    orgId: 1
+    folder: "SQL Lineage"
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

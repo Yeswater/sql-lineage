@@ -1,0 +1,56 @@
+# ============================================================
+# Prometheus 配置文件
+# SQL 血缘分析平台
+# ============================================================
+# 业务服务运行在 macOS 宿主机上，Prometheus 通过
+# host.docker.internal 访问宿主机端口进行指标采集。
+# ============================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+# Alertmanager 配置（目前无告警，留空）
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# 规则文件（目前无自定义规则）
+rule_files: []
+
+scrape_configs:
+  # ============================================================
+  # Spring Boot 后端服务（宿主机）
+  # ============================================================
+  - job_name: "sql-lineage-server"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets:
+          - "host.docker.internal:8080"
+        labels:
+          application: "sql-lineage-server"
+          env: "development"
+
+  # ============================================================
+  # Docker 主机自身指标
+  # ============================================================
+  - job_name: "docker"
+    static_configs:
+      - targets:
+          - "host.docker.internal:9323"  # Docker Prometheus 指标端点
+        labels:
+          application: "docker"
+          env: "development"
+
+  # ============================================================
+  # Prometheus 自身指标
+  # ============================================================
+  - job_name: "prometheus"
+    static_configs:
+      - targets:
+          - "localhost:9090"
+        labels:
+          application: "prometheus"
+          env: "development"

@@ -42,6 +42,22 @@ sqlglot:
     url: ${SQLGLOT_SIDECAR_URL:http://localhost:8081}
     timeout: 30000
 
+# Actuator 端点：健康检查与 Prometheus 指标
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity,com.wateryes.sqllineage.infrastructure.ai.persistence.entity

@@ -17,8 +17,6 @@
 #   Prometheus         :9090
 # ============================================================
 
-version: '3.8'
-
 x-common-app: &common-app
   networks:
     - sql-lineage-net
@@ -235,9 +233,12 @@ services:
   # ============================================================
   # Prometheus + Grafana 监控（可选，生产环境建议启用）
   # ============================================================
+  # 注意：业务服务运行在 macOS 宿主机上，Prometheus 通过
+  # host.docker.internal:8080 采集指标，无需依赖 Docker 内的业务容器。
+  # ============================================================
   prometheus:
     <<: *common-app
-    image: prom/prometheus:v2.53.0
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/prometheus/prometheus:v2.53.0
     profiles:
       - monitoring
     ports:
@@ -250,13 +251,12 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
-    depends_on:
-      sql-lineage-server:
-        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   grafana:
     <<: *common-app
-    image: grafana/grafana:11.1.0
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/grafana/grafana:11.1.0
     profiles:
       - monitoring
     ports:
@@ -265,10 +265,14 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_INSTALL_PLUGINS: grafana-piechart-panel
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: ""
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     depends_on:
-      - prometheus
+      prometheus:
+        condition: service_started
 
 volumes:
   postgres_data:
