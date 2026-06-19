@@ -1,7 +1,7 @@
-package com.wateryes.sqllineage.ai.application.realtime;
+package com.wateryes.sqllineage.application.ai.realtime;
 
-import com.wateryes.sqllineage.ai.domain.model.RealtimeLineageEvent;
-import com.wateryes.sqllineage.ai.domain.port.RealtimeLineagePort;
+import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
+import com.wateryes.sqllineage.domain.ai.port.RealtimeLineagePort;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,11 +17,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/**
- * RealtimeLineageService 单元测试
- * <p>
- * 覆盖：CDC 模拟事件、事件处理、统计查询、SQL 流查询、空数据场景
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RealtimeLineageService 实时血缘追踪服务测试")
 class RealtimeLineageServiceTest {
@@ -37,7 +32,6 @@ class RealtimeLineageServiceTest {
 
     @BeforeEach
     void setUp() {
-        // 确保测试隔离
     }
 
     @Test
@@ -68,11 +62,9 @@ class RealtimeLineageServiceTest {
     @DisplayName("空队列时 processPendingEvents 应无操作")
     void processPendingEventsEmptyQueue() {
         service.simulateCdcEvent();
-        // 消费一次
         when(lineageAnalysisPort.analyzeLineage(anyString())).thenReturn(null);
         service.processPendingEvents();
 
-        // 第二次调用队列为空
         service.processPendingEvents();
 
         verify(realtimeLineagePort, times(1)).saveEvent(any(RealtimeLineageEvent.class));
@@ -106,7 +98,6 @@ class RealtimeLineageServiceTest {
     @Test
     @DisplayName("RealtimeLineagePort 为 null 时 getSqlStream 应返回空列表")
     void getSqlStreamWithNullPort() {
-        // 使用无 port 注入的 service —— 需要手动构造 null 场景
         RealtimeLineageService nullPortService = new RealtimeLineageService();
 
         List<RealtimeLineageEvent> stream = nullPortService.getSqlStream(1, 20);

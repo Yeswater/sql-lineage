@@ -1,12 +1,12 @@
-package com.wateryes.sqllineage.ai.application.autofix;
+package com.wateryes.sqllineage.application.ai.autofix;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.wateryes.sqllineage.ai.domain.model.AutoFixProposal;
-import com.wateryes.sqllineage.ai.domain.port.AutoFixPort;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.entity.AutoFixLogEntity;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.mapper.AutoFixLogMapper;
+import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
+import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AutoFixLogEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AutoFixLogMapper;
 import com.wateryes.sqllineage.domain.lineage.model.ConfidenceLevel;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
@@ -28,11 +28,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/**
- * AutoFixUseCase 单元测试
- * <p>
- * 覆盖：CONFLICT 列表查询、AI 分析、采纳修复、拒绝修复、分析记录不存在
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AutoFixUseCase AI 自动修复用例测试")
 class AutoFixUseCaseTest {

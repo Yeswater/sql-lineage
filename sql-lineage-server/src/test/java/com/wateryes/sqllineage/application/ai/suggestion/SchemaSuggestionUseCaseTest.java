@@ -1,10 +1,10 @@
-package com.wateryes.sqllineage.ai.application.suggestion;
+package com.wateryes.sqllineage.application.ai.suggestion;
 
-import com.wateryes.sqllineage.ai.domain.model.SchemaSuggestion;
-import com.wateryes.sqllineage.ai.domain.model.UnknownTableResult;
-import com.wateryes.sqllineage.ai.domain.port.AiSuggestionPort;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.entity.AiSuggestionLogEntity;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.mapper.AiSuggestionLogMapper;
+import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
+import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
+import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiSuggestionLogEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AiSuggestionLogMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.IngestedTableEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.IngestedTableMapper;
@@ -26,11 +26,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-/**
- * SchemaSuggestionUseCase 单元测试
- * <p>
- * 覆盖：未知表发现、全已知表、确认 schema、忽略 schema、分析记录不存在
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SchemaSuggestionUseCase 智能表识别用例测试")
 class SchemaSuggestionUseCaseTest {

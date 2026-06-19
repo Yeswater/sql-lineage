@@ -1,8 +1,8 @@
-package com.wateryes.sqllineage.ai.infrastructure.adapter;
+package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
-import com.wateryes.sqllineage.ai.domain.model.McpToolDefinition;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.entity.McpToolConfigEntity;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.mapper.McpToolConfigMapper;
+import com.wateryes.sqllineage.domain.ai.model.McpToolDefinition;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.McpToolConfigEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.McpToolConfigMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,11 +18,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * McpToolAdapter 单元测试
- * <p>
- * 覆盖：查询所有 Tool、更新启用状态、记录调用、运行状态检查
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("McpToolAdapter MCP Tool 适配器测试")
 class McpToolAdapterTest {

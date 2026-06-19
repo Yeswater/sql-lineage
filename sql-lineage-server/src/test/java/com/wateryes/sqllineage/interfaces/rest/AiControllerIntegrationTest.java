@@ -3,15 +3,15 @@ package com.wateryes.sqllineage.interfaces.rest;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.wateryes.sqllineage.ai.application.autofix.AutoFixUseCase;
-import com.wateryes.sqllineage.ai.application.mcp.McpStatusService;
-import com.wateryes.sqllineage.ai.application.realtime.RealtimeLineageService;
-import com.wateryes.sqllineage.ai.application.suggestion.SchemaSuggestionUseCase;
-import com.wateryes.sqllineage.ai.domain.model.AutoFixProposal;
-import com.wateryes.sqllineage.ai.domain.model.McpToolDefinition;
-import com.wateryes.sqllineage.ai.domain.model.RealtimeLineageEvent;
-import com.wateryes.sqllineage.ai.domain.model.SchemaSuggestion;
-import com.wateryes.sqllineage.ai.domain.model.UnknownTableResult;
+import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
+import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
+import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
+import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
+import com.wateryes.sqllineage.domain.ai.model.McpToolDefinition;
+import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
+import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
+import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,13 +32,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * AiController 集成测试
- * <p>
- * 使用 @SpringBootTest + @AutoConfigureMockMvc 切片测试，
- * Mock 掉所有 Service 依赖，验证 REST 接口的请求映射、参数绑定、
- * 响应格式和错误处理。使用 H2 内存数据库替代 PostgreSQL。
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -59,8 +52,6 @@ class AiControllerIntegrationTest {
 
     @MockBean
     private McpStatusService mcpStatusService;
-
-    // ========== 智能表识别 ==========
 
     @Test
     @DisplayName("GET /api/v1/ai/analyses/{id}/suggest-schema 应返回 UnknownTableResult")
@@ -109,8 +100,6 @@ class AiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data").value("已忽略"));
     }
 
-    // ========== MCP 管理 ==========
-
     @Test
     @DisplayName("GET /api/v1/ai/mcp/status 应返回 MCP 状态")
     void getMcpStatus() throws Exception {
@@ -139,8 +128,6 @@ class AiControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data").value("MCP 配置已更新"));
     }
-
-    // ========== 实时血缘追踪 ==========
 
     @Test
     @DisplayName("GET /api/v1/ai/realtime/stats 应返回统计信息")
@@ -174,8 +161,6 @@ class AiControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data[0].source").value("test-pg"));
     }
-
-    // ========== AI 自动修复 ==========
 
     @Test
     @DisplayName("GET /api/v1/ai/conflicts 应返回分页 CONFLICT 列表")

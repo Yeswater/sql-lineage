@@ -1,6 +1,6 @@
-package com.wateryes.sqllineage.ai.infrastructure.adapter;
+package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
-import com.wateryes.sqllineage.ai.domain.model.AutoFixProposal;
+import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,11 +9,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * AutoFixAdapter 单元测试
- * <p>
- * 覆盖：ChatClient 未注入时的回退行为
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AutoFixAdapter AI 自动修复适配器测试")
 class AutoFixAdapterTest {

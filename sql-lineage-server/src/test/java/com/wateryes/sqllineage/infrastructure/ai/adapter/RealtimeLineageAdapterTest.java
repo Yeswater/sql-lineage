@@ -1,10 +1,10 @@
-package com.wateryes.sqllineage.ai.infrastructure.adapter;
+package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.wateryes.sqllineage.ai.domain.model.RealtimeLineageEvent;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.entity.RealtimeSqlLogEntity;
-import com.wateryes.sqllineage.ai.infrastructure.persistence.mapper.RealtimeSqlLogMapper;
+import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.RealtimeSqlLogEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.RealtimeSqlLogMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,14 +19,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
-/**
- * RealtimeLineageAdapter 单元测试
- * <p>
- * 覆盖：保存事件、统计今日处理数、查询实时 SQL 流
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RealtimeLineageAdapter 实时血缘适配器测试")
 class RealtimeLineageAdapterTest {

@@ -1,7 +1,7 @@
-package com.wateryes.sqllineage.ai.application.mcp;
+package com.wateryes.sqllineage.application.ai.mcp;
 
-import com.wateryes.sqllineage.ai.domain.model.McpToolDefinition;
-import com.wateryes.sqllineage.ai.domain.port.McpToolPort;
+import com.wateryes.sqllineage.domain.ai.model.McpToolDefinition;
+import com.wateryes.sqllineage.domain.ai.port.McpToolPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,11 +15,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/**
- * McpStatusService 单元测试
- * <p>
- * 覆盖：获取状态、更新 Tool 配置、记录调用
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("McpStatusService MCP 状态管理服务测试")
 class McpStatusServiceTest {
