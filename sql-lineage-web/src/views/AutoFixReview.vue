@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <!-- 统计 -->
     <div style="display: flex; gap: 16px; margin-bottom: 16px">
       <el-card shadow="never" style="flex: 1">
@@ -86,7 +86,7 @@
         />
       </div>
     </el-card>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

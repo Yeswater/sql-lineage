@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <!-- 状态栏 -->
     <div style="display: flex; gap: 24px; margin-bottom: 16px">
       <el-card shadow="never" style="flex: 1">
@@ -74,15 +74,15 @@
     <!-- 实时数据流图（静态示意） -->
     <el-card shadow="never" style="margin-top: 16px">
       <template #header><strong>实时数据流图</strong></template>
-      <div style="width: 100%; height: 400px; background: #fafafa; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #909399">
+      <div class="stream-chart-placeholder">
         <div style="text-align: center">
           <el-icon :size="48"><Connection /></el-icon>
           <p style="margin-top: 8px">实时数据流图将在有数据时动态渲染</p>
-          <p style="font-size: 12px; color: #c0c4cc">基于最近 50 条 SQL 的血缘关系自动生成</p>
+          <p class="chart-hint">基于最近 50 条 SQL 的血缘关系自动生成</p>
         </div>
       </div>
     </el-card>
-  </el-main>
+  </div>
 </template>
 
 <script setup>
@@ -150,3 +150,21 @@ function truncateSql(sql) {
   return sql.length > 80 ? sql.substring(0, 80) + '...' : sql
 }
 </script>
+
+<style scoped>
+.stream-chart-placeholder {
+  width: 100%;
+  height: 400px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary, #909399);
+}
+
+.chart-hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder, #c0c4cc);
+}
+</style>

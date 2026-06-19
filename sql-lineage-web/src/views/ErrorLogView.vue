@@ -4,7 +4,7 @@
     请使用 /ops?tab=error-logs 路由替代 /errors
     该文件仅为向后兼容保留，后续版本将移除
   -->
-  <el-main>
+  <div class="page-container">
     <!-- 页面标题 -->
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header>
@@ -87,7 +87,7 @@
         />
       </div>
     </el-card>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

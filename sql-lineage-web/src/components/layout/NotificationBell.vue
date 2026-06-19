@@ -109,8 +109,13 @@ function handleMarkAllRead() {
 }
 
 .notification-btn {
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--color-shell-icon) !important;
   font-size: 18px;
+}
+
+.notification-btn:hover {
+  color: var(--color-shell-icon-hover) !important;
+  background: var(--color-bg-hover) !important;
 }
 
 .notification-panel {

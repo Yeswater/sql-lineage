@@ -247,6 +247,8 @@ EXEC sys.sp_addextendedproperty
 
 为新项目或自解释 DDL 优先使用方言 `COMMENT` 语法，让 ORM / 元数据服务可自动提取列描述。
 
+**强制（本项目）**：每张表的**每一个字段**都必须有注释，禁止只写部分列。PostgreSQL 使用 `COMMENT ON COLUMN` 逐列覆盖；MySQL 使用列级内联 `COMMENT`。提交前自检：`COMMENT ON COLUMN` 条数 = 表字段数。
+
 #### 方式一：建表时使用方言 COMMENT 语法（推荐，DDL 自解释）
 
 **MySQL / MariaDB（列级内联语法，定义字段后直接写 COMMENT）：**

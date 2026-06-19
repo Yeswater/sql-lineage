@@ -1,9 +1,23 @@
 :root {
+  /* 壳层色系 — 亮色 Slate */
+  --color-shell-surface: #ffffff;
+  --color-shell-muted: #e2e8f0;
+  --color-shell-deep: #1e293b;
+  --color-shell-border: #e2e8f0;
+  --color-shell-icon: #475569;
+  --color-shell-icon-hover: #1e293b;
+  --color-shell-text: #334155;
+  --color-shell-text-muted: #64748b;
+  --color-shell-text-on-deep: rgba(255, 255, 255, 0.85);
+  --color-shell-text-muted-on-deep: rgba(255, 255, 255, 0.55);
+
   /* 背景色 */
   --color-bg-primary: #ffffff;
-  --color-bg-sidebar: #1a1a2e;
-  --color-bg-secondary: #f5f7fa;
-  --color-bg-hover: #ecf5ff;
+  --color-bg-topbar: var(--color-shell-surface);
+  --color-bg-sidebar: var(--color-shell-deep);
+  --color-bg-statusbar: var(--color-shell-muted);
+  --color-bg-secondary: #f1f5f9;
+  --color-bg-hover: #e2e8f0;
   --color-bg-mask: rgba(0, 0, 0, 0.5);
 
   /* 文本色 */
@@ -12,7 +26,7 @@
   --color-text-muted: #909399;
 
   /* 边框 */
-  --color-border: #e4e7ed;
+  --color-border: #e2e8f0;
   --color-border-light: #ebeef5;
 
   /* 主题色 */

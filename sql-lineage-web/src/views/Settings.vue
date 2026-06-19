@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <!-- 外观设置（新增） -->
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header><strong>外观设置</strong></template>
@@ -9,7 +9,7 @@
             v-model="isDark"
             active-text="暗色"
             inactive-text="亮色"
-            @change="toggleTheme"
+            @change="(val) => setTheme(val)"
           />
         </el-form-item>
       </el-form>
@@ -154,7 +154,7 @@
     <div style="margin-top: 16px">
       <McpSettings />
     </div>
-  </el-main>
+  </div>
 </template>
 
 <script setup>
@@ -166,7 +166,7 @@ import { useTheme } from '../composables/useTheme'
 import McpSettings from '../components/McpSettings.vue'
 
 const analysisStore = useAnalysisStore()
-const { isDark, toggleTheme } = useTheme()
+const { isDark, setTheme } = useTheme()
 
 const analyzeMode = computed({
   get: () => analysisStore.analyzeMode,

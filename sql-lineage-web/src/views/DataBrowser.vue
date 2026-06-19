@@ -1,5 +1,5 @@
 <template>
-  <div class="data-browser">
+  <div class="page-container data-browser">
     <!-- 查询条件 -->
     <el-card shadow="never" class="query-card">
       <div class="query-row">
@@ -181,8 +181,11 @@ async function searchTableNames(query, cb) {
   }
   try {
     const { default: api } = await import('../api/request')
-    const data = await api.get('/metadata/tables/search', { params: { keyword: query } })
-    const suggestions = (data || []).map(t => ({ value: t.tableName || t.name || t, label: t.tableName || t.name || t }))
+    const data = await api.get('/sqllineage/metadata')
+    const keyword = query.toLowerCase()
+    const suggestions = (data || [])
+      .filter(t => (t.tableName || '').toLowerCase().includes(keyword))
+      .map(t => ({ value: t.tableName, label: t.tableName }))
     cb(suggestions)
   } catch {
     cb([])

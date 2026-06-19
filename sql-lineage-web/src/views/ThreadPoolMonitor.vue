@@ -4,7 +4,7 @@
     请使用 /ops?tab=thread-pool 路由替代 /thread-pools
     该文件仅为向后兼容保留，后续版本将移除
   -->
-  <el-main>
+  <div class="page-container">
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
@@ -114,7 +114,7 @@
         <el-empty v-if="!pools.length && !loading" description="暂无线程池数据" />
       </div>
     </el-card>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

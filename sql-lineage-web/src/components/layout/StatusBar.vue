@@ -98,10 +98,10 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   height: 32px;
   padding: 0 16px;
-  background: var(--color-bg-sidebar, #1a1a2e);
-  color: rgba(255, 255, 255, 0.65);
+  background: var(--color-bg-statusbar);
+  color: var(--color-shell-text-muted);
   font-size: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-shell-border);
   flex-shrink: 0;
 }
 
@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
 }
 
 .status-item:hover {
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--color-shell-text);
 }
 
 .status-dot {

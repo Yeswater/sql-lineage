@@ -3,7 +3,7 @@
     <!-- 左区：折叠按钮 + Logo + 平台名称 -->
     <div class="topbar-left">
       <el-button
-        class="collapse-btn"
+        class="collapse-btn shell-icon-btn"
         :icon="Fold"
         text
         @click="handleToggleSidebar"
@@ -15,7 +15,7 @@
     <!-- 中区：全局搜索 -->
     <div class="topbar-center">
       <div class="search-placeholder" @click="searchVisible = true">
-        <el-icon><Search /></el-icon>
+        <el-icon class="shell-icon"><Search /></el-icon>
         <span class="search-text">搜索表名、SQL...</span>
         <el-tag size="small" effect="plain" class="search-shortcut">Ctrl+K</el-tag>
       </div>
@@ -27,7 +27,7 @@
         <el-button
           :icon="isDark ? Sunny : Moon"
           text
-          class="theme-btn"
+          class="theme-btn shell-icon-btn"
           @click="toggleTheme"
         />
       </el-tooltip>
@@ -55,7 +55,6 @@ function handleToggleSidebar() {
   emit('toggle-sidebar')
 }
 
-// Ctrl+K 快捷键
 function handleKeydown(e) {
   if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
@@ -81,9 +80,9 @@ onBeforeUnmount(() => {
   align-items: center;
   height: 48px;
   padding: 0 12px;
-  background: var(--color-bg-sidebar, #1a1a2e);
-  color: #fff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-bg-topbar);
+  color: var(--color-shell-text);
+  border-bottom: 1px solid var(--color-shell-border);
   flex-shrink: 0;
 }
 
@@ -94,14 +93,18 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.collapse-btn {
-  color: rgba(255, 255, 255, 0.75);
+.shell-icon-btn {
+  color: var(--color-shell-icon) !important;
   font-size: 18px;
 }
 
-.collapse-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+.shell-icon-btn:hover {
+  color: var(--color-shell-icon-hover) !important;
+  background: var(--color-bg-hover) !important;
+}
+
+.shell-icon {
+  color: var(--color-shell-icon);
 }
 
 .logo-icon {
@@ -112,6 +115,7 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
+  color: var(--color-shell-text);
 }
 
 .topbar-center {
@@ -126,15 +130,15 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-bg-secondary);
   border-radius: 6px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--color-shell-text-muted);
   cursor: pointer;
   min-width: 200px;
 }
 
 .search-placeholder:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-bg-hover);
 }
 
 .search-text {
@@ -147,8 +151,8 @@ onBeforeUnmount(() => {
   padding: 0 4px;
   height: 18px;
   line-height: 18px;
-  border-color: rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.4);
+  border-color: var(--color-shell-border);
+  color: var(--color-shell-text-muted);
   background: transparent;
 }
 
@@ -157,15 +161,5 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-}
-
-.theme-btn {
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 18px;
-}
-
-.theme-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
 }
 </style>

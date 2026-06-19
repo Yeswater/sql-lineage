@@ -28,7 +28,7 @@ alwaysApply: true
 | 高 | `docs/dev-plan/阶段2-增强混合分析/阶段2-增强混合分析.md` | 下阶段的开发任务拆解 |
 | 高 | `docs/dev-plan/阶段3-企业级能力/阶段3-企业级能力.md` | 后续阶段的开发任务拆解 |
 | 高 | `docs/dev-plan/阶段4-智能化演进/阶段4-智能化演进.md` | 后续阶段的开发任务拆解 |
-| 高 | `docs/dev-plan/总体原则与附录.md` | 总体开发原则、测试策略 |
+| 高 | `docs/dev-plan/分阶段开发总体原则与附录.md` | 总体开发原则、测试策略 |
 | 中 | `docs/sql/schema.sql` | PostgreSQL 数据模型 |
 | 参考 | `docs/test/淘宝电商数仓测试场景/` | 淘宝电商测试场景 |
 
@@ -47,3 +47,5 @@ alwaysApply: true
 - ❌ 不要复制粘贴不符合 DDD 分层的代码
 - ❌ 不要新增绕过 Application 层的 Controller → Repository 直接调用
 - ❌ 不要参考现有前端页面中已废弃/不匹配的写法
+- ❌ 不要默认用 `Map`、内存 Mock、空数据占位等临时方案代替正式实现（改动面大时先与用户确认）
+- ❌ 不要未经用户确认引入新技术栈或替换现有框架

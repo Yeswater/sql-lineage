@@ -1,5 +1,5 @@
 <template>
-  <div class="ops-center">
+  <div class="page-container ops-center">
     <el-tabs v-model="activeTab" @tab-click="handleTabClick">
       <el-tab-pane
         v-for="tab in tabs"
@@ -45,7 +45,6 @@ function handleTabClick() {
 
 <style scoped>
 .ops-center {
-  max-width: 1200px;
-  margin: 0 auto;
+  /* 宽度由 .page-container 统一控制 */
 }
 </style>

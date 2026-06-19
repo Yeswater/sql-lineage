@@ -7,14 +7,14 @@ alwaysApply: true
 
 ## 0. 开发依据与参考规范
 
-> **所有开发须严格遵守 `docs/dev-plan/总体原则与附录.md` 中定义的开发原则、测试分层、US 交付规范和代码规范。**
+> **所有开发须严格遵守 `docs/dev-plan/分阶段开发总体原则与附录.md` 中定义的开发原则、测试分层、US 交付规范和代码规范。**
 
 ### 核心参考文档清单
 
 | 优先级 | 文档 | 用途 |
 |--------|------|------|
 | 最高 | `docs/SQL血缘分析平台系统设计文档.md` | 系统整体设计、功能定义、API 定义 |
-| 最高 | `docs/dev-plan/总体原则与附录.md` | 开发规范、测试标准、US 交付规范、阶段文件结构 |
+| 最高 | `docs/dev-plan/分阶段开发总体原则与附录.md` | 开发规范、测试标准、US 交付规范、阶段文件结构 |
 | 高 | `docs/dev-plan/阶段N-名称/阶段N-名称.md` | 当前阶段的原始需求文档 |
 | 高 | `docs/dev-plan/阶段N-名称/us/us_阶段编号_该阶段us编号_us简介/开发详细设计文档.md` | 当前 US 的开发详细设计 |
 | 高 | `docs/dev-plan/阶段N-名称/us/us_阶段编号_该阶段us编号_us简介/测试详细设计文档.md` | 当前 US 的测试详细设计 |
@@ -46,7 +46,7 @@ docs/dev-plan/
 
 ### 1.2 阶段启动
 1. 阅读 `docs/dev-plan/阶段N-名称/阶段N-名称.md` 确认当前阶段总体需求
-2. 阅读 `docs/dev-plan/总体原则与附录.md` 确认开发规范和交付标准
+2. 阅读 `docs/dev-plan/分阶段开发总体原则与附录.md` 确认开发规范和交付标准
 3. 阅读对应 US 的 `docs/dev-plan/阶段N-名称/us/us_阶段编号_该阶段us编号_us简介/开发详细设计文档.md` 确认任务清单和技术方案
 4. 参考 `docs/SQL血缘分析平台系统设计文档.md` 确认 API 和数据模型设计
 5. 若涉及创造性工作，使用 brainstorming 技能探索设计方案
@@ -69,6 +69,76 @@ US 验收通过 → 进入下一个 US
 - **表名列名小写下划线**，必须有 `id`、`gmt_create`、`gmt_modified`
 - **新功能开发优先使用 subagent 并行**：可同时派发多个子代理处理独立模块
 - **非 PostgreSQL 方言优先使用 SQLGlot Sidecar**，通过 `SqlGlotSidecarClient` 调用
+
+### 1.6 编码与技术选型约束（强制）
+
+#### 1.6.1 实体类与 Lombok
+
+- **POJO / 实体类 / DTO / VO 优先使用 Lombok**（`@Data`、`@Builder`、`@NoArgsConstructor`、`@AllArgsConstructor` 等），与仓库现有风格一致
+- 禁止手写大量 getter/setter，除非 Lombok 无法表达的语义（如自定义 `equals`/`hashCode` 业务规则）
+- MyBatis 实体、接口响应对象、Application 层传输对象均适用
+
+#### 1.6.2 接口响应类型化
+
+- **REST 接口响应优先定义专用实体类**（VO/DTO），放在 `interfaces/rest/dto/` 或领域模型包，返回 `Result<XxxVO>` 而非 `Result<Map<String, Object>>`
+- `Map` 仅允许用于：真正动态的扩展字段、与第三方回调结构一致且无法稳定建模的极少数场景；须在 Javadoc 说明原因
+- 新增 API 先在设计文档或 US 开发设计中定义响应结构，再实现 Controller
+
+#### 1.6.3 修复方案：长期最优，禁止默认可临时方案
+
+- Bug 修复、DTS §4 修复方案、功能补齐均须采用**可维护的长期最优方案**，禁止为赶进度默认采用：
+  - 内存 Mock / 空列表占位
+  - 硬编码绕过
+  - 仅改前端路径掩盖后端缺失
+  - 「后续再重构」的半成品
+- **改动面评估**：若最优方案涉及新表、大范围重构、跨模块改造、工期明显超出当前 US/DTS 范围 → **必须先与用户沟通**，在 DTS 或对话中确认方案后再实施
+- DTS §4 须标明：方案类型（长期最优 / 分阶段，若分阶段须写清第二阶段交付物）、是否已与用户确认
+
+#### 1.6.4 技术栈：沿用现有，新增须确认
+
+开发前对照仓库**现有技术栈**，默认沿用，不擅自引入替代方案：
+
+| 层级 | 现有栈（示例） |
+|------|----------------|
+| 后端 | Java 21、Spring Boot 3.3、MyBatis Plus、PostgreSQL、RocketMQ、LangGraph4j |
+| 前端 | Vue 3、Vite、Pinia、Element Plus、axios |
+| 解析 | JSqlParser、SQLGlot Sidecar（Python） |
+| 测试 | JUnit 5、Mockito、pytest、vitest |
+
+- **禁止**未经用户确认擅自新增：ORM 框架替换、状态管理库替换、新消息中间件、新构建工具等
+- 若认为有更优技术选型，须**先说明**：现状问题、推荐方案、迁移成本、风险 → **用户确认后**再写入 US/设计文档并实施
+
+### 1.7 SQL / DDL 注释规范（强制）
+
+本项目 DDL 以 PostgreSQL 为主（[`docs/sql/schema.sql`](docs/sql/schema.sql)），**表注释与列注释必须全覆盖，禁止只注释部分字段**。
+
+| 要求 | 说明 |
+|------|------|
+| **表注释** | 每张表必须有 `COMMENT ON TABLE ... IS '...'` |
+| **列注释（全字段）** | 表中**每一个**业务列、时间列、状态列均须有 `COMMENT ON COLUMN ... IS '...'`，不得遗漏 |
+| **禁止** | 仅注释 `id` / `type` 等「重要字段」而跳过其余列；禁止无注释的新增表/列 |
+| **自检** | 提交前核对：`COMMENT ON COLUMN` 条数 = 表字段数（不含仅索引、不含 CONSTRAINT 名） |
+
+**PostgreSQL 标准写法示例**：
+
+```sql
+CREATE TABLE lineage.example_table (
+    id         BIGSERIAL   PRIMARY KEY,
+    name       VARCHAR(128) NOT NULL,
+    status     VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE  lineage.example_table            IS '示例表';
+COMMENT ON COLUMN lineage.example_table.id         IS '主键 ID';
+COMMENT ON COLUMN lineage.example_table.name       IS '名称';
+COMMENT ON COLUMN lineage.example_table.status     IS '状态：ACTIVE / INACTIVE';
+COMMENT ON COLUMN lineage.example_table.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.example_table.updated_at IS '最后更新时间';
+```
+
+MySQL 方言使用列级内联 `COMMENT '...'` 时，同样要求**每个字段**均带注释，不得省略。
 
 ### 1.4 设计文档优先
 - 现有代码与 `docs/SQL血缘分析平台系统设计文档.md` 冲突时，**以设计文档为准**重构
@@ -101,7 +171,7 @@ docs/dev-plan/
 | 阶段编号 | 阿拉伯数字（不补零） | `5` |
 | US 编号 | 2 位数字（补零至 2 位） | `01`, `11` |
 | Bug 编号 | 3 位数字（补零至 3 位） | `001` |
-| Bug 记录文件 | `dts_阶段编号_bug编号_bug简介.md` | `dts_5_001_bug简介.md` |
+| Bug 记录文件 | `dts_阶段编号_bug编号_bug简介.md` | `dts_005_001_后端API未实现导致404.md`（阶段编号 3 位补零） |
 
 ## 2. 测试流程
 
@@ -166,20 +236,75 @@ npx vitest
 
 ## 3. Bug 修复流程
 
+### 3.0 Bug 识别 → DTS 登记（修复前必做，Agent 强制）
+
+**触发条件**（满足任一即须先登记 DTS，再谈改代码）：
+
+| 来源 | 示例 |
+|------|------|
+| 用户反馈 | 「接口全 404」「主题切换背景怪异」 |
+| 测试失败 | 单测/集成测试/前端 vitest 红灯 |
+| 联调异常 | 后端日志持续报错、网络面板 404/500 |
+| Agent 排查 | 已定位根因、尚未写入 DTS |
+
+**Agent 执行顺序**（禁止跳过 DTS 直接改业务代码，除非用户明确要求「跳过登记直接修」）：
+
+```
+识别/确认 Bug
+    ↓
+① 确定最新阶段目录 docs/dev-plan/阶段N-名称/（取 N 最大且含 us/ 或 dts/ 的阶段）
+    ↓
+② 在 阶段N-名称/dts/ 新建 dts_阶段编号_bug编号_bug简介.md
+   · 阶段编号：3 位补零（阶段 5 → 005），见 分阶段开发总体原则与附录.md §1.2.3
+   · bug 编号：该 dts/ 目录已有文件最大编号 +1，从 001 起
+    ↓
+③ 按 §3.0.1 模板填写：现象、复现、根因、修复方案、涉及文件、验证标准
+    ↓
+④ 向用户交付 DTS 路径；默认等待确认后再进入 §3.1 实施
+    ↓
+⑤ 实施修复 → 测试 → 更新 DTS 状态为「已修复」→ 必要时更新 bug-fix-history.mdc
+```
+
+**DTS 文件命名示例**：`docs/dev-plan/阶段5-前端重构与体验优化/dts/dts_005_001_后端API未实现导致404.md`
+
+#### 3.0.1 DTS 文档模板（必填章节）
+
+```markdown
+# DTS{阶段编号}-{bug编号}：{Bug 简介}
+
+> **阶段**：阶段 N — {阶段名称}
+> **状态**：待修复 | 修复中 | 已修复
+> **优先级**：P0 阻塞 | P1 功能异常 | P2 体验优化
+> **发现日期**：YYYY-MM-DD
+> **关联 US**：us_N_xx_xxx（若无则填「跨 US / 联调」）
+
+## 1. 现象描述
+## 2. 复现步骤
+## 3. 根因分析
+## 4. 修复方案（实施前评审，不在此阶段改代码）
+- **须为长期最优方案**（见工作流 §1.6.3）；禁止默认写「内存 stub / 空列表占位」等临时方案
+- 改动面大（新表、大范围重构）须标注「待用户确认」及确认状态
+## 5. 涉及文件
+## 6. 验证标准
+## 7. 修复记录（实施后回填：提交、测试结果）
+```
+
 ### 3.1 标准修复步骤
 
 ```
 用户反馈/测试发现问题
     ↓
-复现问题（记录复现条件）
+【§3.0】登记 DTS → 用户确认修复方案（默认）
     ↓
-排查根因（日志/断点/CDP 检查）
+复现问题（记录复现条件，写入 DTS §2）
     ↓
-提出修复方案（含假设验证）
+排查根因（日志/断点/CDP 检查，写入 DTS §3）
+    ↓
+提出修复方案（写入 DTS §4，含假设验证）
     ↓
 实施修复 → 运行单测 → 运行集成测试
     ↓
-确认修复通过 → 清理调试代码
+确认修复通过 → 清理调试代码 → 更新 DTS §7
     ↓
 报告修复结果
 ```

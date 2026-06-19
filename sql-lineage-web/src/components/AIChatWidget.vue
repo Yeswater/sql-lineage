@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
 .chat-window {
   width: 380px;
   height: 560px;
-  background: #fff;
+  background: var(--el-bg-color, #fff);
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   display: flex;
@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
   flex: 1;
   overflow-y: auto;
   padding: 12px;
-  background: #f5f7fa;
+  background: var(--el-fill-color-light, #f5f7fa);
 }
 
 .chat-welcome {
@@ -343,12 +343,12 @@ onBeforeUnmount(() => {
 
 .chat-welcome h4 {
   margin: 12px 0 8px;
-  color: #303133;
+  color: var(--el-text-color-primary, #303133);
 }
 
 .welcome-tips {
   font-size: 12px;
-  color: #909399;
+  color: var(--el-text-color-secondary, #909399);
   margin-bottom: 12px;
 }
 
@@ -360,8 +360,8 @@ onBeforeUnmount(() => {
 }
 
 .suggestion-item {
-  background: #fff;
-  border: 1px solid #e4e7ed;
+  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--el-border-color, #e4e7ed);
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 12px;
@@ -420,9 +420,9 @@ onBeforeUnmount(() => {
 }
 
 .message.assistant .message-bubble {
-  background: #fff;
-  border: 1px solid #e4e7ed;
-  color: #303133;
+  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--el-border-color, #e4e7ed);
+  color: var(--el-text-color-primary, #303133);
 }
 
 .message.user .message-bubble {
@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
 }
 
 .message-bubble :deep(pre) {
-  background: #f5f5f5;
+  background: var(--el-fill-color, #f5f5f5);
   padding: 8px;
   border-radius: 4px;
   font-size: 11px;
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 }
 
 .message-bubble :deep(code) {
-  background: #f5f5f5;
+  background: var(--el-fill-color, #f5f5f5);
   padding: 1px 4px;
   border-radius: 3px;
   font-size: 11px;
@@ -470,9 +470,9 @@ onBeforeUnmount(() => {
 
 /* ---------- 输入区 ---------- */
 .chat-input-area {
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--el-border-color, #e4e7ed);
   padding: 8px 12px;
-  background: #fff;
+  background: var(--el-bg-color, #fff);
   flex-shrink: 0;
 }
 

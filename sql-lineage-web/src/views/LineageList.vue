@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
@@ -243,7 +243,7 @@
 
     <!-- JSON Import Dialog -->
     <JsonImportDialog v-model:visible="showJsonImportDialog" @imported="fetchData" />
-  </el-main>
+  </div>
 </template>
 
 <script setup>

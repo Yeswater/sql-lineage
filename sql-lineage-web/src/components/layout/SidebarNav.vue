@@ -89,8 +89,8 @@ const currentRoute = computed(() => route.path)
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--color-bg-sidebar, #1a1a2e);
-  border-right: 1px solid var(--color-border, #e4e7ed);
+  background: var(--color-bg-sidebar);
+  border-right: 1px solid var(--color-shell-border, rgba(255, 255, 255, 0.08));
   transition: width 0.3s ease;
   overflow: hidden;
   width: var(--sidebar-width, 220px);
@@ -114,11 +114,11 @@ const currentRoute = computed(() => route.path)
 
 /* 侧栏菜单文字颜色 */
 .sidebar-menu .el-menu-item {
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--color-shell-text-muted-on-deep);
 }
 
 .sidebar-menu .el-menu-item:hover {
-  color: #fff;
+  color: var(--color-shell-text-on-deep);
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -135,7 +135,7 @@ const currentRoute = computed(() => route.path)
   padding: 8px 16px 4px;
   font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--color-shell-text-muted-on-deep);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -152,7 +152,7 @@ const currentRoute = computed(() => route.path)
 
 /* 折叠状态下 el-menu-item 文字显示为图标 */
 .sidebar-menu.el-menu--collapse .el-menu-item .el-icon {
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--color-shell-text-muted-on-deep);
 }
 
 .sidebar-footer {

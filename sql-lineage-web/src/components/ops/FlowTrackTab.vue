@@ -54,6 +54,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
+import { getRecentTasks } from '../../api/system'
 
 const router = useRouter()
 const loading = ref(false)
@@ -76,17 +77,33 @@ function statusType(status) {
   return map[status] || 'info'
 }
 
+/** 将任务实体映射为表格行 */
+function mapTaskRow(task) {
+  return {
+    taskId: task.taskId,
+    sqlPreview: task.taskName || task.taskId,
+    tables: task.totalCount || 0,
+    status: task.taskStatus,
+    createdAt: task.createdAt
+  }
+}
+
 async function fetchData() {
   loading.value = true
   try {
-    const { default: api } = await import('../../api/request')
-    const data = await api.get('/ops/flow-tasks', {
-      params: { page: currentPage.value - 1, size: pageSize.value }
+    const data = await getRecentTasks({
+      page: currentPage.value,
+      size: pageSize.value
     })
-    tasks.value = data?.content || data || []
-    total.value = data?.totalElements || tasks.value.length
-  } catch { tasks.value = []; total.value = 0 }
-  finally { loading.value = false }
+    const records = data?.records || data?.content || []
+    tasks.value = records.map(mapTaskRow)
+    total.value = data?.total || data?.totalElements || tasks.value.length
+  } catch {
+    tasks.value = []
+    total.value = 0
+  } finally {
+    loading.value = false
+  }
 }
 
 function searchByTaskId() { fetchData() }

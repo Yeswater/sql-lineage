@@ -527,6 +527,32 @@ CREATE INDEX IF NOT EXISTS idx_review_analysis ON lineage.lineage_review(analysi
 CREATE INDEX IF NOT EXISTS idx_review_status ON lineage.lineage_review(review_status);
 
 -- ============================================================
+-- 第五章补充：系统通知
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS lineage.system_notification (
+    id          BIGSERIAL     PRIMARY KEY,
+    type        VARCHAR(32)   NOT NULL,
+    title       VARCHAR(256)  NOT NULL,
+    content     TEXT,
+    is_read     BOOLEAN       NOT NULL DEFAULT FALSE,
+    created_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE lineage.system_notification IS '系统通知：状态栏铃铛与告警中心';
+COMMENT ON COLUMN lineage.system_notification.id IS '主键 ID';
+COMMENT ON COLUMN lineage.system_notification.type IS '通知类型：CONFLICT_PENDING / IMPORT_COMPLETED / IMPORT_FAILED / SIDECAR_OFFLINE / KAFKA_OFFLINE / QUEUE_BACKLOG';
+COMMENT ON COLUMN lineage.system_notification.title IS '通知标题';
+COMMENT ON COLUMN lineage.system_notification.content IS '通知正文内容';
+COMMENT ON COLUMN lineage.system_notification.is_read IS '是否已读';
+COMMENT ON COLUMN lineage.system_notification.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.system_notification.updated_at IS '最后更新时间';
+
+CREATE INDEX IF NOT EXISTS idx_system_notification_read ON lineage.system_notification(is_read);
+CREATE INDEX IF NOT EXISTS idx_system_notification_created ON lineage.system_notification(created_at DESC);
+
+-- ============================================================
 -- 第六章：初始化数据
 -- ============================================================
 

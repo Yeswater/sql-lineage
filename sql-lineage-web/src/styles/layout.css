@@ -18,6 +18,17 @@ html, body, #app {
   overflow: hidden;
 }
 
+/* 主题切换过渡（仅壳层与内容区，避免全页闪烁） */
+html,
+.topbar,
+.sidebar-container,
+.layout-main,
+.statusbar {
+  transition: background-color var(--transition-normal, 0.3s ease),
+              color var(--transition-normal, 0.3s ease),
+              border-color var(--transition-normal, 0.3s ease);
+}
+
 /* 内容区样式 */
 .layout-content {
   display: flex;
@@ -30,5 +41,10 @@ html, body, #app {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
-  background: var(--el-bg-color-page, #f5f7fa);
+  background: var(--color-bg-secondary, #f1f5f9);
+}
+
+/* 页面内容统一容器（全宽，与工作台原 el-main 一致） */
+.page-container {
+  width: 100%;
 }

@@ -1,5 +1,5 @@
 <template>
-  <div class="sql-file-import">
+  <div class="page-container sql-file-import">
     <!-- 页面标题 -->
     <div class="page-header">
       <h2>批量导入</h2>

@@ -7,11 +7,13 @@ import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
 import com.wateryes.sqllineage.application.lineage.SqlLineageOrchestratorService;
 import com.wateryes.sqllineage.application.lineage.ThreadPoolMonitorService;
+import com.wateryes.sqllineage.application.system.SystemHealthService;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.SystemHealthSummaryVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.ThreadPoolStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +57,9 @@ public class SystemController {
     @Autowired(required = false)
     private ContextMemoryService contextMemoryService;
 
+    @Autowired
+    private SystemHealthService systemHealthService;
+
     @Value("${sqlglot.sidecar.url:http://localhost:8081}")
     private String sidecarUrl;
 
@@ -62,6 +67,18 @@ public class SystemController {
     private boolean sidecarEnabled;
 
     private final RestClient restClient = RestClient.builder().build();
+
+    // ========== 系统健康摘要 ==========
+
+    /**
+     * 获取系统健康摘要（状态栏轮询降级接口）
+     *
+     * @return Sidecar、MCP、DB、MQ 及业务统计
+     */
+    @GetMapping("/health/summary")
+    public Result<SystemHealthSummaryVO> getHealthSummary() {
+        return Result.success(systemHealthService.buildHealthSummary());
+    }
 
     // ========== 线程池监控 ==========
 

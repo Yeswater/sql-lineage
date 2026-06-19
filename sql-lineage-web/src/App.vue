@@ -53,12 +53,6 @@ const currentAnalysisId = computed(() => {
 @import './styles/layout.css';
 @import './styles/variables.css';
 
-* {
-  transition: background-color var(--transition-normal, 0.3s ease),
-              color var(--transition-normal, 0.3s ease),
-              border-color var(--transition-normal, 0.3s ease);
-}
-
 body {
   margin: 0;
   font-family: 'Helvetica Neue', Arial, sans-serif;
@@ -75,11 +69,5 @@ body {
 .app-body {
   flex: 1;
   overflow: hidden;
-}
-
-.layout-main {
-  padding: 16px;
-  background: var(--color-bg-secondary, #f5f7fa);
-  overflow-y: auto;
 }
 </style>

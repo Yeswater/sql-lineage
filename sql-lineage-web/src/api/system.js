@@ -1,4 +1,5 @@
 import api from './request'
+import axios from 'axios'
 
 /** 获取所有线程池状态 */
 export function getThreadPoolStatus() {
@@ -47,9 +48,9 @@ export function getSidecarStatus() {
   return api.get('/system/parser/sidecar-status')
 }
 
-/** 获取系统健康状态 */
+/** 获取 Actuator 健康状态（不走 /api/v1 前缀） */
 export function getSystemHealth() {
-  return api.get('/actuator/health')
+  return axios.get('/actuator/health').then(res => res.data)
 }
 
 export default api

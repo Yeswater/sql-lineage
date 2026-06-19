@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
@@ -75,7 +75,7 @@
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

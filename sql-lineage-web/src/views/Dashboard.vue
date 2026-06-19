@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <!-- 统计卡片 -->
     <el-row :gutter="16" style="margin-bottom: 16px">
       <el-col :span="6" v-for="card in statCards" :key="card.label">
@@ -79,7 +79,7 @@
         </el-card>
       </el-col>
     </el-row>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

@@ -1,5 +1,5 @@
 <template>
-  <el-main>
+  <div class="page-container">
     <div style="margin-bottom: 16px; display: flex; gap: 12px">
       <el-button @click="$router.push('/analyses')">
         <el-icon><ArrowLeft /></el-icon> 返回列表
@@ -111,7 +111,7 @@
     </el-row>
     <!-- AI 智能建模对话框 -->
     <SchemaSuggestionDialog v-model="showSchemaDialog" :analysis-id="analysisId" />
-  </el-main>
+  </div>
 </template>
 
 <script setup>
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 .sql-code {
   font-family: 'SF Mono', Monaco, 'Courier New', monospace;
   font-size: 12px;
-  background: #f5f5f5;
+  background: var(--el-fill-color, #f5f5f5);
   padding: 12px;
   border-radius: 6px;
   white-space: pre-wrap;

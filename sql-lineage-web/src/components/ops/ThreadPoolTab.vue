@@ -33,6 +33,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { getThreadPoolStatus } from '../../api/system'
 
 const loading = ref(false)
 const pools = ref([])
@@ -48,15 +49,31 @@ function utilColor(percent) {
   return '#67c23a'
 }
 
+/** 将后端线程池状态映射为前端展示字段 */
+function mapPoolStatus(pool) {
+  const capacity = pool.queueSize + (pool.queueRemainingCapacity || 0)
+  const max = Math.max(1, pool.maximumPoolSize || 1)
+  return {
+    name: pool.poolName,
+    active: pool.activeCount,
+    max: pool.maximumPoolSize,
+    queueSize: pool.queueSize,
+    queueCapacity: capacity,
+    completed: pool.completedTaskCount,
+    utilization: Math.min(100, Math.round((pool.activeCount || 0) * 100 / max))
+  }
+}
+
 async function fetchData() {
   loading.value = true
   try {
-    const { default: api } = await import('../../api/request')
-    // 复用健康检查接口
-    const health = await api.get('/system/health/summary')
-    pools.value = health.threadPools || []
-  } catch { pools.value = [] }
-  finally { loading.value = false }
+    const data = await getThreadPoolStatus()
+    pools.value = (data || []).map(mapPoolStatus)
+  } catch {
+    pools.value = []
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(fetchData)

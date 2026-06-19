@@ -4,7 +4,7 @@
     请使用 /ops 路由替代 /flow-tracking
     该文件仅为向后兼容保留，后续版本将移除
   -->
-  <el-main>
+  <div class="page-container">
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
@@ -230,7 +230,7 @@
         </el-card>
       </div>
     </el-dialog>
-  </el-main>
+  </div>
 </template>
 
 <script setup>

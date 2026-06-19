@@ -60,6 +60,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import { listErrorLogs, retryErrorLog } from '../../api/system'
 
 const loading = ref(false)
 const batchRetrying = ref(false)
@@ -83,14 +84,23 @@ function statusTag(status) {
 async function fetchData() {
   loading.value = true
   try {
-    const { default: api } = await import('../../api/request')
-    const params = { page: currentPage.value - 1, size: pageSize.value }
-    if (filterStatus.value) params.status = filterStatus.value
-    const data = await api.get('/ops/error-logs', { params })
-    errorLogs.value = data?.content || data || []
-    total.value = data?.totalElements || errorLogs.value.length
-  } catch { errorLogs.value = []; total.value = 0 }
-  finally { loading.value = false }
+    const data = await listErrorLogs(
+      currentPage.value,
+      pageSize.value,
+      filterStatus.value || ''
+    )
+    const records = data?.records || data?.content || []
+    errorLogs.value = records.map(row => ({
+      ...row,
+      status: row.status || row.retryStatus
+    }))
+    total.value = data?.total || data?.totalElements || errorLogs.value.length
+  } catch {
+    errorLogs.value = []
+    total.value = 0
+  } finally {
+    loading.value = false
+  }
 }
 
 async function handleBatchRetry() {
@@ -100,19 +110,24 @@ async function handleBatchRetry() {
     await api.put('/ops/error-logs/batch-retry')
     ElMessage.success('批量重试请求已提交')
     fetchData()
-  } catch { ElMessage.error('批量重试失败') }
-  finally { batchRetrying.value = false }
+  } catch {
+    ElMessage.error('批量重试失败')
+  } finally {
+    batchRetrying.value = false
+  }
 }
 
 async function retry(id) {
   retryingId.value = id
   try {
-    const { default: api } = await import('../../api/request')
-    await api.put(`/ops/error-logs/${id}/retry`)
+    await retryErrorLog(id)
     ElMessage.success('重试请求已提交')
     fetchData()
-  } catch { ElMessage.error('重试失败') }
-  finally { retryingId.value = null }
+  } catch {
+    ElMessage.error('重试失败')
+  } finally {
+    retryingId.value = null
+  }
 }
 
 function viewDetail(row) {
