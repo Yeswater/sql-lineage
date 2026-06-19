@@ -14,8 +14,8 @@
       </el-main>
     </el-container>
 
-    <!-- 底部状态栏占位（待 US004 实现） -->
-    <div class="statusbar-placeholder" />
+    <!-- 底部状态栏 -->
+    <StatusBar />
 
     <!-- 全局 AI 聊天悬浮框 -->
     <AIChatWidget :analysis-id="currentAnalysisId" />
@@ -27,6 +27,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TopBar from './components/layout/TopBar.vue'
 import SidebarNav from './components/layout/SidebarNav.vue'
+import StatusBar from './components/layout/StatusBar.vue'
 import AIChatWidget from './components/AIChatWidget.vue'
 
 const route = useRoute()
@@ -50,10 +51,19 @@ const currentAnalysisId = computed(() => {
 
 <style>
 @import './styles/layout.css';
+@import './styles/variables.css';
+
+* {
+  transition: background-color var(--transition-normal, 0.3s ease),
+              color var(--transition-normal, 0.3s ease),
+              border-color var(--transition-normal, 0.3s ease);
+}
 
 body {
   margin: 0;
   font-family: 'Helvetica Neue', Arial, sans-serif;
+  background: var(--color-bg-primary, #ffffff);
+  color: var(--color-text-primary, #303133);
 }
 
 .app-container {
@@ -69,13 +79,7 @@ body {
 
 .layout-main {
   padding: 16px;
-  background: var(--el-bg-color-page, #f5f7fa);
+  background: var(--color-bg-secondary, #f5f7fa);
   overflow-y: auto;
-}
-
-/* 底部状态栏占位 */
-.statusbar-placeholder {
-  height: 0;
-  flex-shrink: 0;
 }
 </style>

@@ -2,9 +2,12 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
+import './styles/variables.css'
+import './styles/dark.css'
 
 const app = createApp(App)
 
@@ -17,4 +20,11 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 
 app.use(ElementPlus)
 app.use(router)
+
+// 恢复上次主题
+const savedTheme = localStorage.getItem('theme')
+if (savedTheme === 'true') {
+  document.documentElement.classList.add('dark')
+}
+
 app.mount('#app')

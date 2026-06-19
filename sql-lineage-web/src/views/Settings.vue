@@ -1,5 +1,20 @@
 <template>
   <el-main>
+    <!-- 外观设置（新增） -->
+    <el-card shadow="never" style="margin-bottom: 16px">
+      <template #header><strong>外观设置</strong></template>
+      <el-form label-width="140px">
+        <el-form-item label="主题模式">
+          <el-switch
+            v-model="isDark"
+            active-text="暗色"
+            inactive-text="亮色"
+            @change="toggleTheme"
+          />
+        </el-form-item>
+      </el-form>
+    </el-card>
+
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header><strong>解析引擎配置</strong></template>
       <el-form label-width="140px">
@@ -57,10 +72,10 @@
                 {{ sidecarConnected ? '已连接' : '未连接' }}
               </span>
             </el-tag>
-            <span v-if="sidecarConnected" style="margin-left: 8px; font-size: 12px; color: #999">
+            <span v-if="sidecarConnected" style="margin-left: 8px; font-size: 12px; color: var(--color-text-muted, #909399)">
               响应 {{ sidecarLatency }}　版本 {{ sidecarVersion || 'unknown' }}
             </span>
-            <span v-else style="margin-left: 8px; font-size: 12px; color: #999">
+            <span v-else style="margin-left: 8px; font-size: 12px; color: var(--color-text-muted, #909399)">
               Sidecar 连接后 SQLGlot 引擎自动可用
             </span>
           </el-form-item>
@@ -100,7 +115,7 @@
                 {{ sidecarConnected ? '已连接' : '未连接' }}
               </span>
             </el-tag>
-            <span style="margin-left: 8px; font-size: 12px; color: #999">
+            <span style="margin-left: 8px; font-size: 12px; color: var(--color-text-muted, #909399)">
               SQLGlot 可用时优先处理非 PostgreSQL 方言
             </span>
           </el-form-item>
@@ -119,7 +134,7 @@
     <el-card shadow="never">
       <template #header><strong>AI 模型配置</strong></template>
       <el-descriptions :column="2" border size="small">
-        <el-descriptions-item label="模型名称">deepseek-v4-flush</el-descriptions-item>
+        <el-descriptions-item label="模型名称">deepseek-v4-flash</el-descriptions-item>
         <el-descriptions-item label="温度参数">0.1</el-descriptions-item>
         <el-descriptions-item label="API 地址">https://api.deepseek.com</el-descriptions-item>
         <el-descriptions-item label="状态"><el-tag type="success">已连接</el-tag></el-descriptions-item>
@@ -147,9 +162,11 @@ import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAnalysisStore } from '../stores/analysisStore'
 import { getSidecarStatus } from '../api/system'
+import { useTheme } from '../composables/useTheme'
 import McpSettings from '../components/McpSettings.vue'
 
 const analysisStore = useAnalysisStore()
+const { isDark, toggleTheme } = useTheme()
 
 const analyzeMode = computed({
   get: () => analysisStore.analyzeMode,
@@ -203,7 +220,7 @@ onMounted(() => {
 async function checkSidecarStatus() {
   checking.value = true
   try {
-    const { data } = await getSidecarStatus()
+    const data = await getSidecarStatus()
     sidecarConnected.value = data.connected
     sidecarVersion.value = data.version || ''
     sidecarDialectCount.value = data.dialectCount || 0
@@ -219,7 +236,7 @@ async function checkSidecarStatus() {
 async function handleTestConnection() {
   checking.value = true
   try {
-    const { data } = await getSidecarStatus()
+    const data = await getSidecarStatus()
     if (data.connected) {
       sidecarConnected.value = true
       sidecarVersion.value = data.version || ''

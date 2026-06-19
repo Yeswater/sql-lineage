@@ -1,20 +1,35 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import TopBar from '../TopBar.vue'
+
+// Mock useTheme composable
+vi.mock('../../../composables/useTheme', () => ({
+  useTheme: () => ({
+    isDark: { value: false },
+    toggleTheme: vi.fn(),
+    setTheme: vi.fn()
+  })
+}))
 
 /**
  * 挂载 TopBar 的辅助函数
  */
 function mountTopBar() {
+  const pinia = createPinia()
   return mount(TopBar, {
     global: {
-      plugins: [ElementPlus]
+      plugins: [pinia, ElementPlus]
     }
   })
 }
 
 describe('TopBar 组件', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('TC-TOPBAR-01: 渲染折叠按钮、Logo、平台名称、搜索占位、通知占位', () => {
     const wrapper = mountTopBar()
 
@@ -37,9 +52,9 @@ describe('TopBar 组件', () => {
     expect(searchPlaceholder.text()).toContain('搜索表名')
     expect(searchPlaceholder.text()).toContain('Ctrl+K')
 
-    // 验证通知按钮
-    const notificationBtn = wrapper.find('.notification-btn')
-    expect(notificationBtn.exists()).toBe(true)
+    // 验证主题切换按钮存在
+    const themeBtn = wrapper.find('.theme-btn')
+    expect(themeBtn.exists()).toBe(true)
   })
 
   it('TC-TOPBAR-02: 点击折叠按钮应触发 toggle-sidebar emit', async () => {
