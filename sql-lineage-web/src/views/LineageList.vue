@@ -5,12 +5,13 @@
         <div style="display: flex; align-items: center; justify-content: space-between">
           <div style="display: flex; align-items: center; gap: 12px">
             <span><strong>分析历史</strong></span>
-            <el-select v-model="analyzeMode" size="small" style="width: 120px">
+            <ModeSelector v-model="entryMode" @change="onEntryModeChange" />
+            <el-select v-if="entryMode === 'SQL'" v-model="analyzeMode" size="small" style="width: 120px">
               <el-option label="混合模式" value="HYBRID" />
               <el-option label="仅解析器" value="PARSER_ONLY" />
               <el-option label="仅 AI" value="AI_ONLY" />
             </el-select>
-            <el-switch v-model="enableAiEnhance" active-text="AI增强" inactive-text="" size="small" />
+            <el-switch v-if="entryMode === 'SQL'" v-model="enableAiEnhance" active-text="AI增强" inactive-text="" size="small" />
           </div>
           <div style="display: flex; gap: 8px">
             <el-button @click="showImportDialog = true">
@@ -103,6 +104,27 @@
         <el-button @click="showDialog = false">取消</el-button>
         <el-button type="primary" :loading="analyzing" @click="handleAnalyze">
           {{ analyzing ? '分析中...' : '开始分析' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Stored Procedure Analysis Dialog -->
+    <el-dialog v-model="showProcDialog" title="存储过程血缘分析" width="800px" @closed="resetProc">
+      <el-input
+        v-model="newProcedureText"
+        type="textarea"
+        :rows="12"
+        placeholder="请输入存储过程 SQL 语句（如 CREATE OR REPLACE FUNCTION ...）"
+        style="margin-bottom: 16px"
+      />
+      <div v-if="procError" style="margin-bottom: 12px">
+        <el-alert :title="procError" type="error" show-icon :closable="false" />
+      </div>
+      <ProcResultPanel v-if="procResult" :data="procResult" />
+      <template #footer>
+        <el-button @click="showProcDialog = false">取消</el-button>
+        <el-button type="primary" :loading="procAnalyzing" @click="handleProcedureAnalyze">
+          {{ procAnalyzing ? '分析中...' : '开始分析' }}
         </el-button>
       </template>
     </el-dialog>
@@ -228,10 +250,12 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, View, Delete, Upload, FolderOpened } from '@element-plus/icons-vue'
-import { listAnalyses, deleteAnalysis, analyzeSql, importExcelLineage } from '../api/lineage'
+import { listAnalyses, deleteAnalysis, analyzeSql, analyzeProcedure, importExcelLineage } from '../api/lineage'
 import { useAnalysisStore } from '../stores/analysisStore'
 import { ElMessage } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
+import ModeSelector from '../components/ModeSelector.vue'
+import ProcResultPanel from '../components/ProcResultPanel.vue'
 
 const router = useRouter()
 const analysisStore = useAnalysisStore()
@@ -244,6 +268,17 @@ const enableAiEnhance = computed({
   get: () => analysisStore.enableAiEnhance,
   set: (v) => analysisStore.enableAiEnhance = v
 })
+
+// 分析入口模式：SQL / 存储过程
+const entryMode = ref('SQL')
+
+function onEntryModeChange(val) {
+  if (val === 'PROCEDURE') {
+    showProcDialog.value = true
+  } else {
+    showDialog.value = true
+  }
+}
 
 // 加载状态带超时保护：若请求卡死，超时后自动关闭加载
 const loading = ref(true)
@@ -259,6 +294,13 @@ const showDialog = ref(false)
 const newSql = ref('')
 const analyzing = ref(false)
 const analysisResult = ref(null)
+
+// 存储过程分析
+const showProcDialog = ref(false)
+const newProcedureText = ref('')
+const procAnalyzing = ref(false)
+const procResult = ref(null)
+const procError = ref('')
 
 // Excel 导入
 const showImportDialog = ref(false)
@@ -356,6 +398,35 @@ async function handleAnalyze() {
   } finally {
     analyzing.value = false
   }
+}
+
+// ---------- 存储过程分析 ----------
+
+async function handleProcedureAnalyze() {
+  if (!newProcedureText.value.trim()) {
+    ElMessage.warning('请输入存储过程文本')
+    return
+  }
+  procAnalyzing.value = true
+  procResult.value = null
+  procError.value = ''
+  try {
+    const res = await analyzeProcedure(newProcedureText.value)
+    procResult.value = res.data
+    ElMessage.success('存储过程分析完成')
+    fetchData()
+  } catch (e) {
+    procError.value = e.message || '存储过程分析请求失败'
+  } finally {
+    procAnalyzing.value = false
+  }
+}
+
+function resetProc() {
+  newProcedureText.value = ''
+  procResult.value = null
+  procError.value = ''
+  entryMode.value = 'SQL'
 }
 
 // ---------- Excel 导入 ----------

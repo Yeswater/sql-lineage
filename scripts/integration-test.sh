@@ -25,7 +25,7 @@ NC='\033[0m'
 print_banner() {
   echo ""
   echo "============================================================"
-  echo " 前后端集成测试（阶段 1 + 阶段 2）"
+  echo " 前后端集成测试（阶段 1 + 阶段 2 + 阶段 3）"
   echo " 测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
   echo "============================================================"
   echo " 后端地址: ${BASE_URL}"
@@ -82,6 +82,22 @@ assert_http_code() {
     echo "        期望 HTTP $expected_code, 实际 HTTP $actual_code"
     FAIL=$((FAIL + 1))
     RESULTS+=("FAIL|${test_name}|期望 HTTP $expected_code, 实际 HTTP $actual_code")
+  fi
+}
+
+assert_true() {
+  local test_name="$1"
+  local condition="$2"
+
+  if eval "$condition"; then
+    echo -e "  ${GREEN}[PASS]${NC} $test_name"
+    PASS=$((PASS + 1))
+    RESULTS+=("PASS|${test_name}")
+  else
+    echo -e "  ${RED}[FAIL]${NC} $test_name"
+    echo "        条件不成立: $condition"
+    FAIL=$((FAIL + 1))
+    RESULTS+=("FAIL|${test_name}|条件不成立: $condition")
   fi
 }
 
@@ -619,6 +635,218 @@ SQLEOF
 }
 
 # ============================================================================
+# 第三阶段（V2.0）企业级能力集成测试
+# ============================================================================
+
+test_phase3() {
+  echo ""
+  echo "============================================================"
+  echo " 第三阶段（V2.0）集成测试"
+  echo "============================================================"
+  echo ""
+
+  # -------------------------------------------------------
+  # 5.1 审计报告导出 API
+  # -------------------------------------------------------
+  echo "【5.1】审计报告导出 API"
+
+  local audit_resp_headers
+  audit_resp_headers=$(curl -s -o /tmp/audit-report.xlsx -w "%{http_code}" \
+    "${BASE_URL}/api/v1/sqllineage/analyses/1001/audit-report")
+  assert_eq "审计报告下载 HTTP 200" "200" "$audit_resp_headers"
+
+  local xlsx_size
+  xlsx_size=$(stat -f%z /tmp/audit-report.xlsx 2>/dev/null || echo 0)
+  assert_true "审计报告文件大小 > 0" "[ $xlsx_size -gt 0 ]"
+
+  local audit_404
+  audit_404=$(curl -s -o /dev/null -w "%{http_code}" \
+    "${BASE_URL}/api/v1/sqllineage/analyses/99999/audit-report")
+  assert_eq "不存在的分析审计报告返回 404" "404" "$audit_404"
+
+  # -------------------------------------------------------
+  # 5.2 存储过程解析 API
+  # -------------------------------------------------------
+  echo "【5.2】存储过程解析 API"
+
+  local proc_resp
+  proc_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/procedure" \
+    -H "Content-Type: text/plain" \
+    -d 'CREATE OR REPLACE FUNCTION sp_etl_orders()
+LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO dwd.fact_order (order_id, user_id, order_amt)
+  SELECT order_id, user_id, order_amt FROM ods.orders WHERE is_deleted = 0;
+
+  UPDATE dwd.fact_order SET user_name = u.user_name
+  FROM ods.users u WHERE dwd.fact_order.user_id = u.user_id;
+
+  DELETE FROM ods.temp_orders WHERE processed = 1;
+END;
+$$;')
+  assert_contains "存储过程解析返回 code 200" '"code":200' "$proc_resp"
+  assert_contains "存储过程解析返回 innerSqls" '"innerSqls"' "$proc_resp"
+  assert_contains "存储过程解析含 mergedSourceTables" '"mergedSourceTables"' "$proc_resp"
+  assert_contains "存储过程解析含 mergedTargetTables" '"mergedTargetTables"' "$proc_resp"
+
+  local proc_sql_count
+  proc_sql_count=$(echo "$proc_resp" | python3 -c "
+import sys, json
+d = json.load(sys.stdin).get('data', {})
+sqls = d.get('innerSqls', [])
+print(len(sqls))
+" 2>/dev/null || echo 0)
+  assert_true "存储过程提取到 3 条内部 SQL" "[ $proc_sql_count -eq 3 ]"
+
+  # 空白文本应返回正常空结果
+  local empty_proc
+  empty_proc=$(curl -s -w "\n%{http_code}" \
+    -X POST "${BASE_URL}/api/v1/sqllineage/analyze/procedure" \
+    -H "Content-Type: text/plain" -d '""')
+  local empty_code=$(echo "$empty_proc" | tail -1)
+  assert_http_code "空白存储过程返回 200 空结果" 200 "$empty_code"
+
+  # -------------------------------------------------------
+  # 5.3 设置页面解析引擎配置（前端）
+  # -------------------------------------------------------
+  echo "【5.3】前端设置页面"
+
+  local settings_page
+  settings_page=$(curl -s "${FRONTEND_URL}/settings")
+  local settings_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/settings")
+  assert_http_code "设置页面可访问 HTTP 200" 200 "$settings_code"
+  assert_contains "设置页面含 Vue 入口" '<div id="app"' "$settings_page"
+
+  # -------------------------------------------------------
+  # 5.4 审计报告前端按钮（LineageDetail 页面）
+  # -------------------------------------------------------
+  echo "【5.4】分析详情页面（审计报告按钮）"
+
+  local detail_page
+  detail_page=$(curl -s "${FRONTEND_URL}/analyses/1001")
+  local detail_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/analyses/1001")
+  assert_http_code "分析详情页可访问 HTTP 200" 200 "$detail_code"
+  assert_contains "分析详情页含 Vue 入口" '<div id="app"' "$detail_page"
+
+  # -------------------------------------------------------
+  # 5.5 存储过程解析前端入口（LineageList 页面）
+  # -------------------------------------------------------
+  echo "【5.5】存储过程解析前端入口"
+
+  local list_page
+  list_page=$(curl -s "${FRONTEND_URL}/analyses")
+  local list_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/analyses")
+  assert_http_code "分析列表页面可访问 HTTP 200" 200 "$list_code"
+  assert_contains "分析列表页含 Vue 入口" '<div id="app"' "$list_page"
+
+  # -------------------------------------------------------
+  # 5.6 dbt 模板展开 API
+  # -------------------------------------------------------
+  echo "【5.6】dbt 模板展开 API"
+
+  # 展开 {{ ref() }}
+  local dbt_expand
+  dbt_expand=$(curl -s -X POST "${BASE_URL}/api/v1/dbt/expand" \
+    -H "Content-Type: application/json" \
+    -d '{"templateSql":"SELECT * FROM {{ ref(\"orders\") }} WHERE status = 1","modelMapping":{"orders":"ods.orders"}}')
+  assert_contains "dbt 展开返回 code 200" '"code":200' "$dbt_expand"
+  assert_contains "dbt 展开含 expandedSql" '"expandedSql"' "$dbt_expand"
+  assert_contains "dbt 展开正确替换 ref" 'ods.orders' "$dbt_expand"
+
+  # 展开 {{ source() }}
+  local dbt_source
+  dbt_source=$(curl -s -X POST "${BASE_URL}/api/v1/dbt/expand" \
+    -H "Content-Type: application/json" \
+    -d '{"templateSql":"SELECT * FROM {{ source(\"raw\",\"users\") }}"}')
+  assert_contains "dbt source 展开含 raw.users" 'raw.users' "$dbt_source"
+
+  # 分析 dbt 模型（依赖 AI 服务可用性）
+  local dbt_analyze_code
+  dbt_analyze_code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/dbt/analyze" \
+    -H "Content-Type: application/json" \
+    -d '{"modelName":"orders_daily","templateSql":"{{ config(materialized=\"table\") }} SELECT o.id, o.amount FROM {{ ref(\"orders\") }} o","modelMapping":{"orders":"ods.orders"}}')
+  assert_http_code "dbt 分析接口 HTTP 200" 200 "$dbt_analyze_code"
+
+  # -------------------------------------------------------
+  # 5.7 SDK 服务端兼容性验证
+  # -------------------------------------------------------
+  echo "【5.7】SDK 服务端兼容性"
+
+  # Python SDK 验证：前端页面可访问
+  local sdk_page
+  sdk_page=$(curl -s "${FRONTEND_URL}/")
+  local sdk_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/")
+  assert_http_code "SDK 兼容：前端首页可访问" 200 "$sdk_code"
+
+  # -------------------------------------------------------
+  # 5.8 SQLGlot Sidecar 集成测试
+  # -------------------------------------------------------
+  echo "【5.8】SQLGlot Sidecar 集成测试"
+
+  local SIDECAR_URL="http://localhost:8081"
+
+  # 5.8.1 Sidecar 健康检查
+  local sidecar_health
+  sidecar_health=$(curl -s "${SIDECAR_URL}/health")
+  assert_contains "Sidecar 健康检查含 status" '"status":"ok"' "$sidecar_health"
+  assert_contains "Sidecar 健康检查含 version" '"version"' "$sidecar_health"
+  assert_contains "Sidecar 健康检查含 dialect_count" '"dialect_count"' "$sidecar_health"
+
+  local sqlglot_version
+  sqlglot_version=$(echo "$sidecar_health" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+print(d.get('sqlglot_version', ''))
+" 2>/dev/null || echo "")
+  assert_true "SQLGlot 版本非空" "[ -n '${sqlglot_version}' ]"
+
+  # 5.8.2 Sidecar 解析简单 SELECT
+  local parse_resp
+  parse_resp=$(curl -s -X POST "${SIDECAR_URL}/parse" \
+    -H "Content-Type: application/json" \
+    -d '{"sql":"SELECT a, b FROM public.t1","dialect":"postgres","metadata":{}}')
+  assert_contains "Sidecar 解析返回 sourceTables" '"sourceTables"' "$parse_resp"
+
+  local source_count
+  source_count=$(echo "$parse_resp" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+tables = d.get('tables', {})
+print(len(tables.get('sourceTables', [])))
+" 2>/dev/null || echo 0)
+  assert_true "Sidecar 解析简单 SELECT 得到 1 个源表" "[ $source_count -eq 1 ]"
+
+  # 5.8.3 后端 Sidecar 状态端点
+  local status_resp
+  status_resp=$(curl -s "${BASE_URL}/api/v1/system/parser/sidecar-status")
+  assert_contains "后端 Sidecar 状态返回 code 200" '"code":200' "$status_resp"
+  assert_contains "后端 Sidecar 状态显示已连接" '"connected":true' "$status_resp"
+  assert_contains "后端 Sidecar 状态含 dialectCount" '"dialectCount"' "$status_resp"
+  assert_contains "后端 Sidecar 状态含 version" '"version"' "$status_resp"
+
+  # 5.8.4 Sidecar 方言列表
+  local dialects_resp
+  dialects_resp=$(curl -s "${SIDECAR_URL}/dialects")
+  local dialect_count
+  dialect_count=$(echo "$dialects_resp" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print(d.get('count', 0))
+except:
+    print(0)
+" 2>/dev/null || echo 0)
+  assert_true "Sidecar 方言数 >= 30" "[ $dialect_count -ge 30 ]"
+
+  # 5.8.5 Sidecar 方言探测
+  local detect_resp
+  detect_resp=$(curl -s -X POST "${SIDECAR_URL}/detect-dialect" \
+    -H "Content-Type: application/json" \
+    -d '{"sql":"SELECT DATE_FORMAT(now(), \"%Y-%m-%d\")"}')
+  assert_contains "Sidecar 方言探测返回 dialect" '"dialect"' "$detect_resp"
+}
+
+# ============================================================================
 # 输出测试摘要
 # ============================================================================
 
@@ -689,5 +917,5 @@ test_backend
 test_frontend
 test_e2e_scenarios
 test_phase2
-
+test_phase3
 print_summary

@@ -1,6 +1,15 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
+/**
+ * 导出专用 axios 实例（不经过 JSON 解包拦截器，直接返回原始响应）
+ * 用于文件下载（blob）等场景，避免拦截器破坏二进制数据
+ */
+const exportApi = axios.create({
+  baseURL: '/api/v1/sqllineage',
+  timeout: 60000
+})
+
 const api = axios.create({
   baseURL: '/api/v1/sqllineage',
   timeout: 120000
@@ -292,5 +301,32 @@ export function importSqlFile(file, enableAi = true) {
   formData.append('enableAi', enableAi)
   return integrationApi.post('/sql-file', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+// ========== 审计报告导出 API ==========
+
+/**
+ * 导出审计报告（XLSX）
+ * 使用独立的 exportApi 实例，不经过 JSON 解包拦截器，直接返回原始 blob 响应
+ * @param {string|number} analysisId - 分析 ID
+ * @returns {Promise<AxiosResponse>} 原始响应对象，含二进制数据
+ */
+export function exportAuditReport(analysisId) {
+  return exportApi.get(`/analyses/${analysisId}/audit-report`, {
+    responseType: 'blob'
+  })
+}
+
+// ========== 存储过程分析 API ==========
+
+/**
+ * 分析存储过程血缘——提取存储过程中的内部 SQL 并逐一进行血缘分析
+ * @param {string} procedureText - 存储过程文本
+ * @returns {Promise} 存储过程血缘分析结果
+ */
+export function analyzeProcedure(procedureText) {
+  return api.post('/analyze/procedure', procedureText, {
+    headers: { 'Content-Type': 'text/plain' }
   })
 }

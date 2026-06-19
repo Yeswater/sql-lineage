@@ -13,7 +13,7 @@
 #   RocketMQ Namesrv   :9876
 #   RocketMQ Broker    :10909/10911/10912
 #   RocketMQ Dashboard :8086
-#   SQLGlot Sidecar    :8000
+#   SQLGlot Sidecar    :8081
 #   Prometheus         :9090
 # ============================================================
 
@@ -92,8 +92,8 @@ services:
       AI_TEMPERATURE: 0.1
 
       # SQLGlot Sidecar 解析引擎
-      PARSER_SIDECAR_URL: http://sqlglot-parser:8000
-      PARSER_SIDECAR_ENABLED: ${PARSER_SIDECAR_ENABLED:-true}
+      SQLGLOT_SIDECAR_URL: http://sqlglot-parser:8081
+      SQLGLOT_SIDECAR_ENABLED: "true"
 
       # JVM 参数
       JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx1024m}
@@ -120,21 +120,17 @@ services:
     <<: *common-app
     image: sqlglot-parser:${TAG:-latest}
     build:
-      context: ../sqlglot-parser
+      context: ../sqlglot-sidecar
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "8081:8081"
     environment:
-      PARSER_HOST: 0.0.0.0
-      PARSER_PORT: 8000
-      PARSER_WORKERS: ${PARSER_WORKERS:-4}
-      CACHE_ENABLED: ${PARSER_CACHE_ENABLED:-true}
-      CACHE_MAXSIZE: ${PARSER_CACHE_MAXSIZE:-10000}
-      LOG_LEVEL: ${PARSER_LOG_LEVEL:-INFO}
+      LOG_LEVEL: INFO
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
+      interval: 10s
       timeout: 5s
+      start_period: 10s
       retries: 3
 
   # ============================================================

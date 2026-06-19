@@ -4,7 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.wateryes.sqllineage.application.lineage.AuditReportService;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
+import com.wateryes.sqllineage.application.lineage.procedure.ProcedureAnalysisUseCase;
+import com.wateryes.sqllineage.domain.lineage.model.ProcedureAnalysisResult;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageRequest;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.domain.shared.BizCode;
@@ -19,15 +22,21 @@ import com.wateryes.sqllineage.infrastructure.persistence.mapper.IngestedTableMa
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -45,6 +54,9 @@ public class LineageController {
     private LineageAnalysisPort sqlLineageService;
 
     @Autowired
+    private ProcedureAnalysisUseCase procedureAnalysisUseCase;
+
+    @Autowired
     private LineageAnalysisMapper analysisMapper;
 
     @Autowired
@@ -58,6 +70,9 @@ public class LineageController {
 
     @Autowired(required = false)
     private AnalysisErrorLogMapper errorLogMapper;
+
+    @Autowired
+    private AuditReportService auditReportService;
 
     // ---------- 分析 API ----------
 
@@ -82,6 +97,18 @@ public class LineageController {
             throw new BusinessException(BizCode.SQL_EMPTY);
         }
         SqlLineageResult result = sqlLineageService.analyzeLineage(sqlText);
+        return Result.success(result);
+    }
+
+    /**
+     * 分析存储过程血缘——提取存储过程中的内部 SQL 并逐一进行血缘分析
+     */
+    @PostMapping("/analyze/procedure")
+    public Result<ProcedureAnalysisResult> analyzeProcedure(@RequestBody String procedureText) {
+        if (procedureText == null || procedureText.isBlank()) {
+            throw new IllegalArgumentException("存储过程文本不能为空");
+        }
+        ProcedureAnalysisResult result = procedureAnalysisUseCase.analyze(procedureText);
         return Result.success(result);
     }
 
@@ -173,5 +200,45 @@ public class LineageController {
         tableNodeMapper.deleteByAnalysisId(id);
         analysisMapper.deleteById(id);
         return Result.success();
+    }
+
+    /**
+     * 导出审计报告（Excel），包含血缘摘要、表级血缘、字段级血缘三个 Sheet
+     *
+     * @param id       分析记录 ID
+     * @param response HTTP 响应
+     */
+    @GetMapping("/analyses/{id}/audit-report")
+    public void exportAuditReport(@PathVariable Long id, HttpServletResponse response) throws IOException {
+        log.info("导出审计报告: analysisId={}", id);
+
+        // 检查分析记录是否存在，不存在则返回 HTTP 404
+        LineageAnalysisEntity analysis = analysisMapper.selectById(id);
+        if (analysis == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.setContentType("application/json;charset=UTF-8");
+            try (ServletOutputStream outputStream = response.getOutputStream()) {
+                String json = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .writeValueAsString(Result.notFound("分析记录不存在，id=" + id));
+                outputStream.write(json.getBytes(StandardCharsets.UTF_8));
+                outputStream.flush();
+            }
+            return;
+        }
+
+        byte[] reportBytes = auditReportService.generateAuditReport(id);
+
+        String filename = "lineage-audit-" + id + "-"
+                + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + ".xlsx";
+
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition",
+                "attachment; filename=" + URLEncoder.encode(filename, StandardCharsets.UTF_8));
+        response.setContentLength(reportBytes.length);
+
+        try (ServletOutputStream outputStream = response.getOutputStream()) {
+            outputStream.write(reportBytes);
+            outputStream.flush();
+        }
     }
 }

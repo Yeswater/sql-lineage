@@ -87,8 +87,11 @@
                 <el-button size="small" @click="handleExportSvg">
                   <el-icon><Picture /></el-icon> SVG
                 </el-button>
-                <el-button size="small" type="primary" :loading="exporting" @click="handleExportExcel">
+                <el-button size="small" type="primary" :loading="exportingExcel" @click="handleExportExcel">
                   <el-icon><Download /></el-icon> Excel
+                </el-button>
+                <el-button size="small" type="warning" :loading="exportingAudit" @click="handleExportAuditReport">
+                  <el-icon><Document /></el-icon> 导出审计报告
                 </el-button>
               </div>
             </div>
@@ -109,8 +112,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Right, Picture, Download } from '@element-plus/icons-vue'
-import { getAnalysisDetail } from '../api/lineage'
+import { ArrowLeft, Right, Picture, Download, Document } from '@element-plus/icons-vue'
+import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
 import LineageGraph from '../components/LineageGraph.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
@@ -119,7 +122,8 @@ import { saveAs } from 'file-saver'
 const route = useRoute()
 const loading = ref(true)
 const loadingTimeout = ref(null)
-const exporting = ref(false)
+const exportingExcel = ref(false)
+const exportingAudit = ref(false)
 const detail = ref({})
 const graphRef = ref(null)
 
@@ -143,7 +147,9 @@ function confidenceColor(confidence) {
     AI_HIGH: '#2e7d32',
     AI_MEDIUM: '#66bb6a',
     AI_LOW: '#ff9800',
-    CONFLICT: '#e53935'
+    CONFLICT: '#e53935',
+    SQLGLOT_HIGH: '#0d47a1',
+    SQLGLOT_MEDIUM: '#5c6bc0'
   }
   return colors[confidence] || '#78909c'
 }
@@ -166,7 +172,7 @@ async function handleExportExcel() {
     return
   }
 
-  exporting.value = true
+  exportingExcel.value = true
   try {
     const workbook = new ExcelJS.Workbook()
     workbook.creator = 'SQL Lineage Analyzer'
@@ -373,7 +379,26 @@ async function handleExportExcel() {
     console.error('导出 Excel 失败', e)
     ElMessage.error('导出失败: ' + (e.message || '未知错误'))
   } finally {
-    exporting.value = false
+    exportingExcel.value = false
+  }
+}
+
+/**
+ * 导出审计报告 XLSX（由后端生成，前端直接下载 blob）
+ */
+async function handleExportAuditReport() {
+  exportingAudit.value = true
+  try {
+    const response = await exportAuditReport(route.params.id)
+    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const filename = `lineage-audit-${route.params.id}-${dateStr}.xlsx`
+    saveAs(new Blob([response.data]), filename)
+    ElMessage.success('审计报告已导出')
+  } catch (e) {
+    console.error('导出审计报告失败', e)
+    ElMessage.error('导出审计报告失败: ' + (e.message || '未知错误'))
+  } finally {
+    exportingAudit.value = false
   }
 }
 

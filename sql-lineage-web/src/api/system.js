@@ -88,3 +88,11 @@ export function sendChatMessage(analysisId, message, history = '[]') {
 }
 
 export default api
+
+/**
+ * 获取 SQLGlot Sidecar 连接状态
+ * 返回：{ enabled, connected, version, dialectCount, latencyMs }
+ */
+export function getSidecarStatus() {
+  return api.get('/parser/sidecar-status')
+}

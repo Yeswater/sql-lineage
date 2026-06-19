@@ -1,9 +1,13 @@
 package com.wateryes.sqllineage.application.datasource;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.DatasourceEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.DatasourceMapper;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -16,10 +20,42 @@ import java.util.List;
 @Service
 public class DatasourceUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(DatasourceUseCase.class);
+
     private final DatasourceMapper datasourceMapper;
 
     public DatasourceUseCase(DatasourceMapper datasourceMapper) {
         this.datasourceMapper = datasourceMapper;
+    }
+
+    /**
+     * 应用启动时自动初始化演示数据源（如不存在）
+     */
+    @PostConstruct
+    public void initDemoDataSource() {
+        try {
+            LambdaQueryWrapper<DatasourceEntity> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(DatasourceEntity::getName, "内置-演示数据源");
+            boolean exists = datasourceMapper.selectCount(wrapper) > 0;
+            if (!exists) {
+                DatasourceEntity demo = DatasourceEntity.builder()
+                        .name("内置-演示数据源")
+                        .type("PostgreSQL")
+                        .host("localhost")
+                        .port(5432)
+                        .databaseName("bids")
+                        .username("bids")
+                        .password("bids")
+                        .status("ONLINE")
+                        .build();
+                datasourceMapper.insert(demo);
+                log.info("内置演示数据源已初始化: id={}", demo.getId());
+            } else {
+                log.debug("内置演示数据源已存在，跳过初始化");
+            }
+        } catch (Exception e) {
+            log.warn("内置演示数据源初始化失败（非关键错误，可手动创建）: {}", e.getMessage());
+        }
     }
 
     /**

@@ -14,8 +14,11 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNod
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.ThreadPoolStatus;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClient;
 
+import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,14 @@ public class SystemController {
 
     @Autowired(required = false)
     private ContextMemoryService contextMemoryService;
+
+    @Value("${sqlglot.sidecar.url:http://localhost:8081}")
+    private String sidecarUrl;
+
+    @Value("${sqlglot.sidecar.enabled:false}")
+    private boolean sidecarEnabled;
+
+    private final RestClient restClient = RestClient.builder().build();
 
     // ========== 线程池监控 ==========
 
@@ -158,6 +169,49 @@ public class SystemController {
             return Result.success(flowNodeService.findByAnalysisId(analysisId));
         }
         return Result.badRequest("请提供 taskId 或 analysisId");
+    }
+
+    // ========== SQLGlot Sidecar 状态检查 ==========
+
+    /**
+     * 检查 SQLGlot Sidecar 连接状态
+     * <p>
+     * 代理调用 Sidecar 的 /health 接口，返回连接状态、版本、方言数、响应延迟。
+     * 若 Sidecar 未启用，直接返回 disconnected 状态。
+     * </p>
+     */
+    @GetMapping("/parser/sidecar-status")
+    public Result<Map<String, Object>> getSidecarStatus() {
+        Map<String, Object> status = new HashMap<>();
+        status.put("enabled", sidecarEnabled);
+        status.put("connected", false);
+        status.put("version", "");
+        status.put("dialectCount", 0);
+        status.put("latencyMs", 0);
+
+        if (!sidecarEnabled) {
+            status.put("connected", false);
+            return Result.success(status);
+        }
+
+        long start = System.currentTimeMillis();
+        try {
+            Map<String, Object> health = restClient.get()
+                    .uri(URI.create(sidecarUrl + "/health"))
+                    .retrieve()
+                    .body(new org.springframework.core.ParameterizedTypeReference<>() {});
+            long elapsed = System.currentTimeMillis() - start;
+
+            status.put("connected", true);
+            status.put("version", health != null ? health.getOrDefault("sqlglot_version", "") : "");
+            status.put("dialectCount", health != null ? health.getOrDefault("dialect_count", 0) : 0);
+            status.put("latencyMs", (int) elapsed);
+        } catch (Exception e) {
+            status.put("connected", false);
+            status.put("error", e.getMessage());
+        }
+
+        return Result.success(status);
     }
 
     // ========== AI 智能对话 ==========

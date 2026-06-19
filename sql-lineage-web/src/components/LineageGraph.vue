@@ -210,7 +210,9 @@ const CONFIDENCE_COLORS = {
   AI_HIGH: '#2e7d32',
   AI_MEDIUM: '#66bb6a',
   AI_LOW: '#ff9800',
-  CONFLICT: '#e53935'
+  CONFLICT: '#e53935',
+  SQLGLOT_HIGH: '#0d47a1',
+  SQLGLOT_MEDIUM: '#5c6bc0'
 }
 
 const confidenceColors = [
@@ -221,6 +223,8 @@ const confidenceColors = [
   { color: '#66bb6a', label: 'AI_MEDIUM' },
   { color: '#ff9800', label: 'AI_LOW' },
   { color: '#e53935', label: 'CONFLICT' },
+  { color: '#0d47a1', label: 'SQLGLOT_HIGH' },
+  { color: '#5c6bc0', label: 'SQLGLOT_MEDIUM' },
 ]
 
 /**

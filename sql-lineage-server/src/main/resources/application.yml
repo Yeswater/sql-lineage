@@ -35,6 +35,13 @@ rocketmq:
     retry-times-when-send-failed: 0   # 发送失败不自动重试，由页面手动处理
 
 # MyBatis Plus 配置
+# SQLGlot Sidecar 配置（解析引擎切换）
+sqlglot:
+  sidecar:
+    enabled: ${SQLGLOT_SIDECAR_ENABLED:true}
+    url: ${SQLGLOT_SIDECAR_URL:http://localhost:8081}
+    timeout: 30000
+
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity

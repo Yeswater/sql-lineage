@@ -2,7 +2,7 @@
   <el-main>
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header><strong>解析引擎配置</strong></template>
-      <el-form label-width="120px">
+      <el-form label-width="140px">
         <el-form-item label="分析模式">
           <el-select v-model="analyzeMode">
             <el-option label="AI 仅模式" value="AI_ONLY" />
@@ -13,9 +13,106 @@
         <el-form-item label="AI 增强">
           <el-switch v-model="enableAiEnhance" />
         </el-form-item>
-        <el-form-item label="当前解析器">
-          <el-tag>JSqlParser 5.0</el-tag>
+        <el-form-item label="解析引擎">
+          <el-radio-group v-model="parseEngine" @change="onEngineChange">
+            <el-radio-button value="jSqlParser">JSqlParser</el-radio-button>
+            <el-radio-button value="sqlGlot">SQLGlot（推荐）</el-radio-button>
+            <el-radio-button value="auto">自动选择</el-radio-button>
+          </el-radio-group>
         </el-form-item>
+
+        <!-- JSqlParser 信息 -->
+        <template v-if="parseEngine === 'jSqlParser'">
+          <el-form-item label="引擎类型">
+            <el-tag type="info" effect="plain">内置解析器（无需连接）</el-tag>
+          </el-form-item>
+          <el-form-item label="支持方言数">
+            <el-tag type="primary" effect="plain">{{ jSqlParserDialects.length }} 种</el-tag>
+          </el-form-item>
+          <el-form-item label="方言列表">
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <el-tag
+                v-for="dialect in jSqlParserDialects"
+                :key="dialect"
+                size="small"
+                effect="plain"
+              >{{ dialect }}</el-tag>
+            </div>
+          </el-form-item>
+        </template>
+
+        <!-- SQLGlot Sidecar 信息 -->
+        <template v-if="parseEngine === 'sqlGlot'">
+          <el-form-item label="引擎类型">
+            <el-tag type="warning" effect="plain">Sidecar 远程服务</el-tag>
+          </el-form-item>
+          <el-form-item label="Sidecar 状态">
+            <el-tag :type="sidecarConnected ? 'success' : 'info'" effect="dark">
+              <span style="display: inline-flex; align-items: center; gap: 4px">
+                <span :style="{
+                  width: '8px', height: '8px', borderRadius: '50%',
+                  background: sidecarConnected ? '#67c23a' : '#bbb',
+                  display: 'inline-block'
+                }" />
+                {{ sidecarConnected ? '已连接' : '未连接' }}
+              </span>
+            </el-tag>
+            <span v-if="sidecarConnected" style="margin-left: 8px; font-size: 12px; color: #999">
+              响应 {{ sidecarLatency }}　版本 {{ sidecarVersion || 'unknown' }}
+            </span>
+            <span v-else style="margin-left: 8px; font-size: 12px; color: #999">
+              Sidecar 连接后 SQLGlot 引擎自动可用
+            </span>
+          </el-form-item>
+          <el-form-item label="支持方言数">
+            <el-tag type="primary" effect="plain">{{ sidecarDialectCount || '?' }} 种</el-tag>
+          </el-form-item>
+          <el-form-item label="方言列表">
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <el-tag
+                v-for="dialect in sqlGlotDialects"
+                :key="dialect"
+                size="small"
+                effect="plain"
+              >{{ dialect }}</el-tag>
+            </div>
+          </el-form-item>
+          <el-form-item label="">
+            <el-button type="primary" :loading="checking" @click="handleTestConnection">
+              {{ checking ? '检查中...' : '测试连接' }}
+            </el-button>
+          </el-form-item>
+        </template>
+
+        <!-- 自动选择：展示汇总 -->
+        <template v-if="parseEngine === 'auto'">
+          <el-form-item label="引擎类型">
+            <el-tag type="success" effect="plain">智能切换（JSqlParser + SQLGlot）</el-tag>
+          </el-form-item>
+          <el-form-item label="Sidecar 状态">
+            <el-tag :type="sidecarConnected ? 'success' : 'info'" effect="dark">
+              <span style="display: inline-flex; align-items: center; gap: 4px">
+                <span :style="{
+                  width: '8px', height: '8px', borderRadius: '50%',
+                  background: sidecarConnected ? '#67c23a' : '#bbb',
+                  display: 'inline-block'
+                }" />
+                {{ sidecarConnected ? '已连接' : '未连接' }}
+              </span>
+            </el-tag>
+            <span style="margin-left: 8px; font-size: 12px; color: #999">
+              SQLGlot 可用时优先处理非 PostgreSQL 方言
+            </span>
+          </el-form-item>
+          <el-form-item label="支持方言数">
+            <el-tag type="primary" effect="plain">{{ (sidecarDialectCount || 6) + jSqlParserDialects.length }} 种（联合）</el-tag>
+          </el-form-item>
+          <el-form-item label="">
+            <el-button type="primary" :loading="checking" @click="handleTestConnection">
+              {{ checking ? '检查中...' : '测试 Sidecar 连接' }}
+            </el-button>
+          </el-form-item>
+        </template>
       </el-form>
     </el-card>
 
@@ -42,8 +139,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAnalysisStore } from '../stores/analysisStore'
+import { getSidecarStatus } from '../api/system'
 
 const analysisStore = useAnalysisStore()
 
@@ -56,6 +155,84 @@ const enableAiEnhance = computed({
   set: (v) => analysisStore.toggleAiEnhance()
 })
 
+/** 当前选择的解析引擎 */
+const parseEngine = ref('jSqlParser')
+
+/** Sidecar 状态 */
+const sidecarConnected = ref(false)
+const sidecarVersion = ref('')
+const sidecarDialectCount = ref(0)
+const sidecarLatency = ref('-')
+const checking = ref(false)
+
+/** JSqlParser 支持的方言（内置解析器，固定列表） */
+const jSqlParserDialects = [
+  'PostgreSQL', 'MySQL', 'Oracle', 'SQL Server', 'H2', 'HSQLDB',
+]
+
+/** SQLGlot 支持的方言（通过 Sidecar /dialects 接口动态获取，此处为兜底列表） */
+const sqlGlotDialects = ref([
+  'PostgreSQL', 'MySQL', 'SparkSQL', 'BigQuery', 'Hive',
+  'Trino', 'Presto', 'ClickHouse', 'DuckDB', 'Snowflake',
+  'SQLite', 'MSSQL', 'Oracle', 'Redshift', 'StarRocks',
+  'Doris', 'Greenplum', 'Pinot', 'N1QL', 'Tableau',
+  'Exasol', 'Vertica', 'SingleStore', 'Teradata', 'Materialize',
+  'Athena', 'Databricks', 'RisingWave', 'CrateDB', 'ClickHouse',
+])
+
+/** 引擎切换时触发 */
+function onEngineChange() {
+  if (parseEngine.value === 'sqlGlot' || parseEngine.value === 'auto') {
+    checkSidecarStatus()
+  }
+}
+
+/** 页面加载时自动检查 Sidecar 状态 */
+onMounted(() => {
+  if (parseEngine.value === 'sqlGlot' || parseEngine.value === 'auto') {
+    checkSidecarStatus()
+  }
+})
+
+/** 检查 Sidecar 连接状态 */
+async function checkSidecarStatus() {
+  checking.value = true
+  try {
+    const { data } = await getSidecarStatus()
+    sidecarConnected.value = data.connected
+    sidecarVersion.value = data.version || ''
+    sidecarDialectCount.value = data.dialectCount || 0
+    sidecarLatency.value = data.latencyMs > 0 ? `${data.latencyMs}ms` : '-'
+  } catch {
+    sidecarConnected.value = false
+  } finally {
+    checking.value = false
+  }
+}
+
+/** 测试连接（仅 SQLGlot / 自动模式） */
+async function handleTestConnection() {
+  checking.value = true
+  try {
+    const { data } = await getSidecarStatus()
+    if (data.connected) {
+      sidecarConnected.value = true
+      sidecarVersion.value = data.version || ''
+      sidecarDialectCount.value = data.dialectCount || 0
+      sidecarLatency.value = data.latencyMs > 0 ? `${data.latencyMs}ms` : '-'
+      ElMessage.success(`SQLGlot Sidecar 已连接（版本 ${data.version || 'unknown'}，${data.dialectCount || 0} 种方言，延迟 ${data.latencyMs || '?'}ms）`)
+    } else {
+      sidecarConnected.value = false
+      ElMessage.warning('Sidecar 未连接，请确保 SQLGlot Sidecar 服务已启动（默认端口 8081）')
+    }
+  } catch {
+    sidecarConnected.value = false
+    ElMessage.error('检查 Sidecar 连接失败，请确认网络和后端服务正常')
+  } finally {
+    checking.value = false
+  }
+}
+
 const confidenceColors = [
   { color: '#673ab7', label: '交叉验证 HYBRID' },
   { color: '#1565c0', label: '引擎-高 PARSER_HIGH' },
@@ -64,5 +241,7 @@ const confidenceColors = [
   { color: '#66bb6a', label: 'AI-中 AI_MEDIUM' },
   { color: '#ff9800', label: 'AI-低 AI_LOW' },
   { color: '#e53935', label: '冲突 CONFLICT' },
+  { color: '#0d47a1', label: 'SQLGlot-高 SQLGLOT_HIGH' },
+  { color: '#5c6bc0', label: 'SQLGlot-中 SQLGLOT_MEDIUM' },
 ]
 </script>
