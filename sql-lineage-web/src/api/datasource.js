@@ -21,9 +21,9 @@ api.interceptors.response.use(
   (error) => Promise.reject(error)
 )
 
-export function listDatasources() { return api.get('/') }
+export function listDatasources() { return api.get('') }
 export function getDatasource(id) { return api.get(`/${id}`) }
-export function createDatasource(dto) { return api.post('/', dto) }
+export function createDatasource(dto) { return api.post('', dto) }
 export function updateDatasource(id, dto) { return api.put(`/${id}`, dto) }
 export function deleteDatasource(id) { return api.delete(`/${id}`) }
 

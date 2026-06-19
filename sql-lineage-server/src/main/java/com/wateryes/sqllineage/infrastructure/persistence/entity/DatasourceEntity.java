@@ -52,9 +52,9 @@ public class DatasourceEntity {
     @TableField("last_sync_at")
     private LocalDateTime lastSyncAt;
 
-    /** 扩展配置 JSON */
-    @TableField("config_json")
-    private String configJson;
+    /** 扩展连接属性 JSON（如 ssl=true, charset=utf8） */
+    @TableField("properties_json")
+    private String propertiesJson;
 
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
