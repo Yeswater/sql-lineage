@@ -5,14 +5,41 @@ alwaysApply: true
 
 # SQL Lineage 项目开发工作流
 
+## 0. 开发依据与参考规范
+
+> **所有开发须严格遵守 `docs/dev-plan/总体原则与附录.md` 中定义的开发原则、测试分层、US 交付规范和代码规范。**
+
+### 核心参考文档清单
+
+| 优先级 | 文档 | 用途 |
+|--------|------|------|
+| 最高 | `docs/SQL血缘分析平台系统设计文档.md` | 系统整体设计、功能定义、API 定义 |
+| 最高 | `docs/dev-plan/总体原则与附录.md` | 开发规范、测试标准、US 交付规范、阶段文件结构 |
+| 高 | `docs/dev-plan/阶段N-名称.md` | 当前阶段的原始需求文档 |
+| 高 | `docs/dev-plan/阶段N-名称/usxxx-名称/开发详细设计文档.md` | 当前 US 的开发详细设计 |
+| 高 | `docs/dev-plan/阶段N-名称/usxxx-名称/测试详细设计文档.md` | 当前 US 的测试详细设计 |
+
 ## 1. 开发流程
 
 ### 1.1 阶段启动
-1. 阅读 `docs/dev-plan/阶段N-*.md` 确认当前阶段任务清单
-2. 参考 `docs/SQL血缘分析平台系统设计文档.md` 确认 API 和数据模型设计
-3. 若涉及创造性工作，使用 brainstorming 技能探索设计方案
+1. 阅读 `docs/dev-plan/阶段N-名称.md` 确认当前阶段总体需求
+2. 阅读 `docs/dev-plan/总体原则与附录.md` 确认开发规范和交付标准
+3. 阅读对应 US 的 `开发详细设计文档.md` 确认任务清单和技术方案
+4. 参考 `docs/SQL血缘分析平台系统设计文档.md` 确认 API 和数据模型设计
+5. 若涉及创造性工作，使用 brainstorming 技能探索设计方案
 
-### 1.2 代码实现规范
+### 1.2 US 开发流程
+```
+阶段需求文档 → US 拆分（开发设计 + 测试设计）
+    ↓
+US 开发实施（功功能实现）
+    ↓
+US 测试验证（运行对应测试）
+    ↓
+US 验收通过 → 进入下一个 US
+```
+
+### 1.3 代码实现规范
 - **DDD 分层严格**：Interface → Application → Domain → Infrastructure，禁止 Controller 直调 Repository
 - **接口 Javadoc 必须写**，实现类不重复注释
 - **枚举常量必须带中文注释**
@@ -20,7 +47,7 @@ alwaysApply: true
 - **新功能开发优先使用 subagent 并行**：可同时派发多个子代理处理独立模块
 - **非 PostgreSQL 方言优先使用 SQLGlot Sidecar**，通过 `SqlGlotSidecarClient` 调用
 
-### 1.3 设计文档优先
+### 1.4 设计文档优先
 - 现有代码与 `docs/SQL血缘分析平台系统设计文档.md` 冲突时，**以设计文档为准**重构
 - 基于 `docs/test/淘宝电商数仓测试场景/` 中的 SQL 构造测试数据
 - 新功能按阶段计划顺序实现，不跳跃阶段
@@ -34,6 +61,7 @@ alwaysApply: true
 | Java 单测 | `sql-lineage-server/src/test/java/` | JUnit 5 + Mockito |
 | Python 单测 | `sqlglot-sidecar/test_*.py` | pytest |
 | 集成测试 | `scripts/integration-test.sh` | Bash + curl |
+| 前端单测 | `sql-lineage-web/src/__tests__/` | vitest + @vue/test-utils |
 
 ### 2.2 开发完成后必做检查
 
@@ -48,7 +76,10 @@ mvn test
 # 3. Python 单测（如果修改了 sidecar）
 cd sqlglot-sidecar && python3 -m pytest test_analyzer.py -v
 
-# 4. 集成测试（需前后端 + sidecar 全部运行）
+# 4. 前端单测（如果涉及前端修改）
+cd sql-lineage-web && npx vitest run
+
+# 5. 集成测试（需前后端 + sidecar 全部运行）
 bash scripts/integration-test.sh
 ```
 
@@ -57,12 +88,30 @@ bash scripts/integration-test.sh
 - **Controller 层**：不必单测，通过集成测试验证
 - **新增 API 端点**：必须在集成测试脚本中增加对应断言
 - **Python Sidecar**：analyze_lineage、detect_dialect、normalize_dialect 必须单测覆盖
+- **前端 API 层 + Store 层**：必须单测覆盖，覆盖率 ≥ 80%
 
 ### 2.4 测试验证标准
 - Java 单测：当前总计 111+ 用例，新增代码 ≥ 85% 覆盖率
 - Python 单测：44 个，必须全部通过
 - 集成测试：109 个，0 失败
+- 前端单测：对应 US 测试设计文档中定义的用例全部通过
 - 历史失败数必须为零，不允许跳过
+
+### 2.5 前端测试运行命令
+
+```bash
+# 运行全部前端测试
+cd sql-lineage-web && npx vitest run
+
+# 运行特定测试文件
+npx vitest run src/api/__tests__/lineage.test.ts
+
+# 带覆盖率报告
+npx vitest run --coverage
+
+# watch 模式（开发时持续运行）
+npx vitest
+```
 
 ## 3. Bug 修复流程
 
@@ -108,15 +157,17 @@ bash scripts/integration-test.sh
 - [ ] 编译通过（`mvn compile -q`）
 - [ ] Java 单测全部通过（`mvn test`）
 - [ ] Python 单测全部通过（如修改了 sidecar）
+- [ ] 前端单测全部通过（如涉及前端修改）
 - [ ] 集成测试全部通过（`bash scripts/integration-test.sh`）
 - [ ] 调试代码（System.out、日志、临时 HTML 标记）已清理
 - [ ] `__pycache__/`、`node_modules/` 等构建产物未纳入版本控制
 - [ ] 与设计文档无冲突，DDD 分层正确
+- [ ] 该 US 的测试设计文档中定义的测试用例全部通过
 
 ### 4.2 提交规范
 
 ```
-<type>: <简短描述>
+<type>: <USxxx> <简短描述>
 
 可选详细说明...
 
@@ -127,11 +178,12 @@ bash scripts/integration-test.sh
 ```
 
 类型前缀：`feat`（功能）、`fix`（修复）、`test`（测试）、`docs`（文档）、`chore`（杂项）
+提交信息中的 `USxxx` 必须与 US 目录编号对应。
 
 ### 4.3 测试报告交付
-- 单测报告 → `docs/阶段N-企业级能力/单元测试报告.md`
-- 集成测试报告 → `docs/阶段N-企业级能力/集成测试报告.md`
-- 综合报告 → `docs/阶段N-企业级能力/综合测试报告.md`
+- 单测报告 → `docs/阶段N-名称/单元测试报告.md`
+- 集成测试报告 → `docs/阶段N-名称/集成测试报告.md`
+- 综合报告 → `docs/阶段N-名称/综合测试报告.md`
 - 报告格式：Markdown 表格、通过/失败统计、关键发现
 
 ### 4.4 规则文档更新
