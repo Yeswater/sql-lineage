@@ -146,6 +146,19 @@ def _resolve_table(expression: Expression, default_table: str = "") -> str:
     return default_table
 
 
+def _resolve_physical_source(source_ref: str, result: LineageResult) -> str:
+    """将子查询别名等解析为物理源表名"""
+    if not source_ref:
+        return ""
+    for table in result.source_tables:
+        qualified = table.qualified_name()
+        if source_ref in (qualified, table.name, table.alias):
+            return qualified
+    if len(result.source_tables) == 1:
+        return result.source_tables[0].qualified_name()
+    return source_ref
+
+
 def analyze_lineage(sql: str, dialect: str = "postgres", metadata: dict | None = None) -> LineageResult:
     """
     对单条 SQL 执行血缘分分析
@@ -191,16 +204,19 @@ def analyze_lineage(sql: str, dialect: str = "postgres", metadata: dict | None =
         # UPDATE 中的 SET 子句字段映射
         for eq in ast.find_all(exp.EQ):
             if isinstance(eq.left, exp.Column) and isinstance(eq.right, exp.Column):
+                raw_source = _resolve_table(eq.right, "")
                 result.column_mappings.append(ColumnMapping(
-                    source_table=_resolve_table(eq.right, ""),
+                    source_table=_resolve_physical_source(raw_source, result),
                     source_column=eq.right.name,
                     target_table=result.target_tables[0].qualified_name() if result.target_tables else "",
                     target_column=eq.left.name,
                 ))
-        # 提取 FROM 子句中的源表
+        # 提取 FROM 子句中的物理源表（含子查询内部表，不含子查询别名）
         for table in ast.find_all(exp.Table):
             if table is not target:
-                result.source_tables.append(_extract_table_ref(table))
+                ref = _extract_table_ref(table)
+                if not any(t.qualified_name() == ref.qualified_name() for t in result.source_tables):
+                    result.source_tables.append(ref)
 
     # ---- DELETE ----
     elif isinstance(ast, exp.Delete):

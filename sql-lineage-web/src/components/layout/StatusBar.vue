@@ -13,10 +13,10 @@
         MCP {{ health.mcp?.online ? `${health.mcp.toolCount || 0} Tools` : '断连' }}
       </span>
 
-      <!-- Kafka 状态 -->
-      <span class="status-item" title="Kafka 状态">
-        <span class="status-dot" :class="health.kafka?.online ? 'online' : 'offline'" />
-        Kafka {{ health.kafka?.online ? '已连接' : '断连' }}
+      <!-- RocketMQ 状态 -->
+      <span class="status-item" title="RocketMQ 状态">
+        <span class="status-dot" :class="health.mq?.online ? 'online' : 'offline'" />
+        RocketMQ {{ health.mq?.online ? '已连接' : '断连' }}
       </span>
 
       <!-- 数据库状态 -->
@@ -54,7 +54,7 @@ const store = useNotificationStore()
 const health = reactive({
   sidecar: { online: false, latency: 0 },
   mcp: { online: false, toolCount: 0 },
-  kafka: { online: false, lastConnected: null },
+  mq: { online: false, lastConnected: null },
   db: { online: false, poolActive: 0, poolMax: 0 },
   pendingReview: 0,
   pendingRetry: 0,
@@ -71,7 +71,7 @@ function syncHealth() {
   const s = store.healthStatus
   health.sidecar = s.sidecar || health.sidecar
   health.mcp = s.mcp || health.mcp
-  health.kafka = s.kafka || health.kafka
+  health.mq = s.mq || health.mq
   health.db = s.db || health.db
   health.pendingReview = s.pendingReview ?? 0
   health.pendingRetry = s.pendingRetry ?? 0

@@ -13,6 +13,6 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface RealtimeSqlLogMapper extends BaseMapper<RealtimeSqlLogEntity> {
 
-    @Select("SELECT COUNT(*) FROM lineage.realtime_sql_log WHERE gmt_create >= CURRENT_DATE")
+    @Select("SELECT COUNT(*) FROM lineage.realtime_sql_log WHERE capture_time >= CURRENT_DATE")
     int countTodayProcessed();
 }

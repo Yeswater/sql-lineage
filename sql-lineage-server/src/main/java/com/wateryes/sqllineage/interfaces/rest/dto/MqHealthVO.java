@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 消息队列健康状态 VO（前端展示为 Kafka）
+ * 消息队列（RocketMQ）健康状态 VO
  */
 @Data
 @Builder

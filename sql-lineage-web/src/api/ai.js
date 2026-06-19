@@ -48,6 +48,11 @@ export function getRealtimeSqlStream(params) {
   return api.get('/ai/realtime/sql-stream', { params })
 }
 
+/** 获取实时数据流图（聚合最近事件的 nodes/relations） */
+export function getRealtimeFlowGraph(params = {}) {
+  return api.get('/ai/realtime/flow-graph', { params })
+}
+
 // ========== AI 自动修复 ==========
 
 /** 分页查询 CONFLICT 记录 */

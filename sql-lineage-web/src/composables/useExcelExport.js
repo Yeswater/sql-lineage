@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { confidenceLabel } from '../shared/utils'
 
 /**
  * Excel/导出相关 composable
@@ -73,7 +74,7 @@ export function useExcelExport() {
     const rows = (relations || []).map(r => [
       r.sourceTable, r.sourceColumn,
       r.targetTable, r.targetColumn,
-      r.relationType, r.confidence
+      r.relationType, confidenceLabel(r.confidence)
     ])
     return XLSX.utils.aoa_to_sheet([...header, ...rows])
   }

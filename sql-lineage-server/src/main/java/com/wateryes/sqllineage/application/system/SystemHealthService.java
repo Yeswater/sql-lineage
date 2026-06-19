@@ -73,7 +73,7 @@ public class SystemHealthService {
         return SystemHealthSummaryVO.builder()
                 .sidecar(buildSidecarHealth())
                 .mcp(buildMcpHealth())
-                .kafka(buildMqHealth())
+                .mq(buildMqHealth())
                 .db(buildDbHealth())
                 .pendingReview(countPendingReview())
                 .pendingRetry(countPendingRetry())
@@ -214,8 +214,8 @@ public class SystemHealthService {
     private List<MiddlewareHealthVO> buildMiddlewareList(SystemHealthSummaryVO summary) {
         return List.of(
                 MiddlewareHealthVO.builder()
-                        .name("Kafka")
-                        .status(summary.getKafka().isOnline() ? "UP" : "DOWN")
+                        .name("RocketMQ")
+                        .status(summary.getMq().isOnline() ? "UP" : "DOWN")
                         .lag(0)
                         .build(),
                 MiddlewareHealthVO.builder()

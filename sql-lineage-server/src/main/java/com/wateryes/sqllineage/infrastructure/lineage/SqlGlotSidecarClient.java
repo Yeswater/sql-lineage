@@ -1,9 +1,13 @@
 package com.wateryes.sqllineage.infrastructure.lineage;
 
+import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.ParserPort;
+import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
+import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
 import com.wateryes.sqllineage.domain.lineage.model.ParsedASTNode;
 import com.wateryes.sqllineage.domain.lineage.model.ParsedASTNode.SourceTable;
 import com.wateryes.sqllineage.domain.lineage.model.ParsedASTNode.TargetTable;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,16 +57,30 @@ public class SqlGlotSidecarClient implements ParserPort {
 
     @Override
     public ParsedASTNode parse(String sql, String dialect) {
+        Map<String, Object> response = callSidecarParse(sql, dialect);
+        return convertToParsedASTNode(response, sql);
+    }
+
+    /**
+     * 调用 Sidecar 获取完整血缘结果（表 + 字段关系），供实时分析等低延迟场景使用
+     *
+     * @param sql     SQL 文本
+     * @param dialect 方言
+     * @return 血缘分析结果（未持久化）
+     */
+    public SqlLineageResult analyzeLineage(String sql, String dialect) {
+        Map<String, Object> response = callSidecarParse(sql, dialect);
+        return convertToSqlLineageResult(response, sql);
+    }
+
+    private Map<String, Object> callSidecarParse(String sql, String dialect) {
         long start = System.currentTimeMillis();
         try {
-            // 构建请求体
             Map<String, Object> requestBody = Map.of(
                     "sql", sql,
                     "dialect", dialect != null ? normalizeDialect(dialect) : "postgres",
                     "metadata", Collections.emptyMap()
             );
-
-            // 调用 Sidecar /parse 接口
             Map<String, Object> response = restClient.post()
                     .uri(sidecarUrl + "/parse")
                     .body(requestBody)
@@ -71,10 +89,7 @@ public class SqlGlotSidecarClient implements ParserPort {
 
             long elapsed = System.currentTimeMillis() - start;
             log.info("SQLGlot Sidecar 解析完成: dialect={}, sqlLen={}, elapsed={}ms", dialect, sql.length(), elapsed);
-
-            // 解析响应，转换为 ParsedASTNode
-            return convertToParsedASTNode(response, sql);
-
+            return response;
         } catch (Exception e) {
             long elapsed = System.currentTimeMillis() - start;
             log.warn("SQLGlot Sidecar 调用失败: dialect={}, elapsed={}ms, error={}", dialect, elapsed, e.getMessage());
@@ -109,6 +124,74 @@ public class SqlGlotSidecarClient implements ParserPort {
             case "prestodb", "trino" -> "presto";
             case "mssql", "sqlserver" -> "tsql";
             default -> dialect.toLowerCase();
+        };
+    }
+
+    /**
+     * 将 Sidecar JSON 响应转换为 SqlLineageResult
+     */
+    @SuppressWarnings("unchecked")
+    private SqlLineageResult convertToSqlLineageResult(Map<String, Object> response, String originalSql) {
+        String stmtType = detectStatementType(originalSql);
+        List<LineageTableNode> sourceTables = new ArrayList<>();
+        List<LineageTableNode> targetTables = new ArrayList<>();
+        List<LineageRelation> relations = new ArrayList<>();
+
+        if (response != null) {
+            Map<String, Object> tables = (Map<String, Object>) response.get("tables");
+            if (tables != null) {
+                sourceTables.addAll(mapTableNodes((List<Map<String, Object>>) tables.get("sourceTables"), "SOURCE"));
+                targetTables.addAll(mapTableNodes((List<Map<String, Object>>) tables.get("targetTables"), "TARGET"));
+            }
+            List<Map<String, Object>> columns = (List<Map<String, Object>>) response.get("columns");
+            if (columns != null) {
+                for (Map<String, Object> col : columns) {
+                    relations.add(LineageRelation.builder()
+                            .sourceTable((String) col.getOrDefault("sourceTable", ""))
+                            .sourceColumn((String) col.getOrDefault("sourceColumn", ""))
+                            .targetTable((String) col.getOrDefault("targetTable", ""))
+                            .targetColumn((String) col.getOrDefault("targetColumn", ""))
+                            .relationType((String) col.getOrDefault("relationType", "DIRECT"))
+                            .build());
+                }
+            }
+        }
+
+        String sidecarConfidence = response != null ? (String) response.get("confidence") : null;
+        String mappedConfidence = LineageConfidenceSupport.mapSidecarConfidence(sidecarConfidence);
+
+        return SqlLineageResult.builder()
+                .originalSql(originalSql)
+                .summary("SQLGlot 引擎分析: " + stmtType)
+                .sqlType(mapSqlType(stmtType))
+                .sourceTables(sourceTables.isEmpty() ? null : sourceTables)
+                .targetTables(targetTables.isEmpty() ? null : targetTables)
+                .relations(relations.isEmpty() ? null : relations)
+                .confidence(mappedConfidence)
+                .parseSource("parser")
+                .build();
+    }
+
+    private List<LineageTableNode> mapTableNodes(List<Map<String, Object>> tableList, String type) {
+        if (tableList == null || tableList.isEmpty()) {
+            return List.of();
+        }
+        List<LineageTableNode> nodes = new ArrayList<>();
+        for (Map<String, Object> t : tableList) {
+            nodes.add(LineageTableNode.builder()
+                    .tableName((String) t.getOrDefault("tableName", ""))
+                    .alias((String) t.getOrDefault("alias", ""))
+                    .type(type)
+                    .build());
+        }
+        return nodes;
+    }
+
+    private String mapSqlType(String statementType) {
+        return switch (statementType) {
+            case "INSERT", "UPDATE", "DELETE" -> "DML";
+            case "CREATE", "ALTER", "DROP", "TRUNCATE" -> "DDL";
+            default -> "DQL";
         };
     }
 

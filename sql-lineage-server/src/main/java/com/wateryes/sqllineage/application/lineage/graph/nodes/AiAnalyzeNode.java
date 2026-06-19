@@ -73,7 +73,7 @@ public class AiAnalyzeNode extends AbstractGraphNode {
                          ChatModel chatModel,
                          ChatClient chatClient,
                          @Qualifier("aiConcurrencySemaphore") Semaphore aiConcurrencySemaphore) {
-        super("ai_analyze", "AI 血缘分析", flowNodeService, 5);
+        super("ai_analyze", "AI 血缘分析", flowNodeService, 6);
         this.chatModel = chatModel;
         this.chatClient = chatClient;
         this.aiConcurrencySemaphore = aiConcurrencySemaphore;

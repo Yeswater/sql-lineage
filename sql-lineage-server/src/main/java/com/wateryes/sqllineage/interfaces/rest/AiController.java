@@ -7,9 +7,11 @@ import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
 import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
 import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
-import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
 import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
+import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeFlowGraphVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.domain.shared.Result;
+import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +40,9 @@ public class AiController {
 
     @Autowired
     private RealtimeLineageService realtimeLineageService;
+
+    @Autowired
+    private RealtimeProperties realtimeProperties;
 
     @Autowired
     private McpStatusService mcpStatusService;
@@ -134,10 +139,23 @@ public class AiController {
      * @return SQL 流记录列表
      */
     @GetMapping("/realtime/sql-stream")
-    public Result<List<RealtimeLineageEvent>> getRealtimeSqlStream(
+    public Result<RealtimeSqlStreamPageVO> getRealtimeSqlStream(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return Result.success(realtimeLineageService.getSqlStream(page, size));
+            @RequestParam(required = false) Integer size) {
+        int pageSize = size != null ? size : realtimeProperties.getSqlStreamDefaultPageSize();
+        return Result.success(realtimeLineageService.getSqlStreamPage(page, pageSize));
+    }
+
+    /**
+     * 获取实时数据流图（聚合最近事件的表节点与字段关系）
+     *
+     * @param limit 参与聚合的最近事件条数上限
+     * @return 流图数据
+     */
+    @GetMapping("/realtime/flow-graph")
+    public Result<RealtimeFlowGraphVO> getRealtimeFlowGraph(
+            @RequestParam(defaultValue = "50") int limit) {
+        return Result.success(realtimeLineageService.buildFlowGraph(limit));
     }
 
     // ========== AI 自动修复 ==========

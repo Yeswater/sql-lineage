@@ -452,19 +452,9 @@ public class JSqlParserAdapter implements ParserPort {
                 sources.add(source);
             }
         } else if (fromItem instanceof ParenthesedSelect parenthesedSelect) {
-            // 子查询：递归处理内部表引用
+            // 子查询：仅提取内部真实表引用，不把别名（如 s）当作物理表
             if (parenthesedSelect.getSelect() != null) {
                 processSelect(parenthesedSelect.getSelect(), sources, new ArrayList<>());
-            }
-            // 子查询别名也作为源表（逻辑中间表）
-            if (parenthesedSelect.getAlias() != null) {
-                ParsedASTNode.SourceTable source = ParsedASTNode.SourceTable.builder()
-                        .tableName(parenthesedSelect.getAlias().getName())
-                        .alias(null)
-                        .build();
-                if (sources.stream().noneMatch(s -> s.getTableName().equals(source.getTableName()))) {
-                    sources.add(source);
-                }
             }
         } else if (fromItem instanceof net.sf.jsqlparser.statement.select.Values values) {
             // VALUES (...) AS t 结构

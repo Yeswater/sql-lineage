@@ -12,6 +12,7 @@ import com.wateryes.sqllineage.domain.ai.model.McpToolDefinition;
 import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
 import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
+import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -146,20 +147,26 @@ class AiControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/ai/realtime/sql-stream 应返回 SQL 流列表")
+    @DisplayName("GET /api/v1/ai/realtime/sql-stream 应返回 SQL 流分页")
     void getRealtimeSqlStream() throws Exception {
         RealtimeLineageEvent event = new RealtimeLineageEvent();
         event.setEventId("1");
         event.setSource("test-pg");
         event.setDialect("postgres");
-        when(realtimeLineageService.getSqlStream(1, 20)).thenReturn(List.of(event));
+        RealtimeSqlStreamPageVO page = RealtimeSqlStreamPageVO.builder()
+                .records(List.of(event))
+                .total(1)
+                .page(1)
+                .size(20)
+                .build();
+        when(realtimeLineageService.getSqlStreamPage(1, 20)).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/ai/realtime/sql-stream")
                         .param("page", "1")
                         .param("size", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data[0].source").value("test-pg"));
+                .andExpect(jsonPath("$.data.records[0].source").value("test-pg"));
     }
 
     @Test

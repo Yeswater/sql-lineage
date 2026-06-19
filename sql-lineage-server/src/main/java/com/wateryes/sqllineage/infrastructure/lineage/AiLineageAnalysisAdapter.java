@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.lineage;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
@@ -146,7 +147,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             parseAndPopulate(builder, cached.responseContent);
             SqlLineageResult result = builder.build();
             result.setSqlMd5(sqlMd5);
-            persistResult(result);
+            LineageConfidenceSupport.applyToResult(result, ConfidenceLevel.AI_MEDIUM, "ai");
+            attachAnalysisId(result, sqlMd5);
             return result;
         }
 
@@ -200,8 +202,21 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             log.debug("解析 sqlType 失败，忽略: {}", e.getMessage());
         }
 
-        persistResult(result);
+        result.setSqlMd5(sqlMd5);
+        LineageConfidenceSupport.applyToResult(result, ConfidenceLevel.AI_MEDIUM, "ai");
+        attachAnalysisId(result, sqlMd5);
         return result;
+    }
+
+    /**
+     * 持久化并关联分析记录 ID（重复 SQL 则复用已有记录）
+     */
+    private void attachAnalysisId(SqlLineageResult result, String sqlMd5) {
+        Long analysisId = persistResult(result);
+        if (analysisId == null) {
+            analysisId = findAnalysisIdByMd5(sqlMd5);
+        }
+        result.setAnalysisId(analysisId);
     }
 
     /**
@@ -304,6 +319,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                     .rawResponse(result.getRawResponse())
                     .sqlType(result.getSqlType())
                     .sqlMd5(sqlMd5)
+                    .confidence(result.getConfidence())
+                    .parseSource(result.getParseSource())
                     .build();
             analysisMapper.insert(analysis);
             Long analysisId = analysis.getId();
@@ -346,6 +363,8 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                             .targetTable(relation.getTargetTable())
                             .targetColumn(relation.getTargetColumn())
                             .relationType(relation.getRelationType())
+                            .confidence(relation.getConfidence())
+                            .parseSource(relation.getParseSource())
                             .build();
                     relationMapper.insert(entity);
                 }
@@ -383,6 +402,24 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                 new LambdaQueryWrapper<LineageAnalysisEntity>()
                         .eq(LineageAnalysisEntity::getSqlMd5, sqlMd5)
         ) > 0;
+    }
+
+    /**
+     * 根据 SQL MD5 查询已存在的分析记录 ID
+     *
+     * @param sqlMd5 规范化 SQL MD5
+     * @return 分析记录 ID，不存在返回 null
+     */
+    private Long findAnalysisIdByMd5(String sqlMd5) {
+        if (sqlMd5 == null || sqlMd5.isBlank()) {
+            return null;
+        }
+        LineageAnalysisEntity entity = analysisMapper.selectOne(
+                new LambdaQueryWrapper<LineageAnalysisEntity>()
+                        .eq(LineageAnalysisEntity::getSqlMd5, sqlMd5)
+                        .orderByDesc(LineageAnalysisEntity::getId)
+                        .last("LIMIT 1"));
+        return entity != null ? entity.getId() : null;
     }
 
     /**

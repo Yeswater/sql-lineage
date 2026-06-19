@@ -164,6 +164,7 @@ import { useAnalysisStore } from '../stores/analysisStore'
 import { getSidecarStatus } from '../api/system'
 import { useTheme } from '../composables/useTheme'
 import McpSettings from '../components/McpSettings.vue'
+import { confidenceLegendItems } from '../shared/utils'
 
 const analysisStore = useAnalysisStore()
 const { isDark, setTheme } = useTheme()
@@ -255,15 +256,5 @@ async function handleTestConnection() {
   }
 }
 
-const confidenceColors = [
-  { color: '#673ab7', label: '交叉验证 HYBRID' },
-  { color: '#1565c0', label: '引擎-高 PARSER_HIGH' },
-  { color: '#42a5f5', label: '引擎-中 PARSER_MEDIUM' },
-  { color: '#2e7d32', label: 'AI-高 AI_HIGH' },
-  { color: '#66bb6a', label: 'AI-中 AI_MEDIUM' },
-  { color: '#ff9800', label: 'AI-低 AI_LOW' },
-  { color: '#e53935', label: '冲突 CONFLICT' },
-  { color: '#0d47a1', label: 'SQLGlot-高 SQLGLOT_HIGH' },
-  { color: '#5c6bc0', label: 'SQLGlot-中 SQLGLOT_MEDIUM' },
-]
+const confidenceColors = confidenceLegendItems()
 </script>

@@ -83,7 +83,7 @@ public class UpdateRule implements LineageRule {
 
     /**
      * 构建 SET 子句中的字段级血缘关系
-     * SET target_col = expression 中 expression 引用的列 → target_col
+     * SET target_col = expr 中，将表达式引用的物理源列映射到目标列
      */
     private List<LineageRelation> buildUpdateRelations(ParsedASTNode ast) {
         if (ast.getSelectColumns() == null || ast.getSelectColumns().isEmpty()
@@ -91,27 +91,87 @@ public class UpdateRule implements LineageRule {
             return Collections.emptyList();
         }
 
-        List<LineageRelation> relations = new ArrayList<>();
         String targetTableName = ast.getTargetTables().get(0).getTableName();
+        List<ParsedASTNode.SourceTable> sourceTables = ast.getSourceTables() != null
+                ? ast.getSourceTables() : Collections.emptyList();
 
+        List<ParsedASTNode.SelectColumn> targetCols = new ArrayList<>();
+        List<ParsedASTNode.SelectColumn> exprCols = new ArrayList<>();
         for (ParsedASTNode.SelectColumn col : ast.getSelectColumns()) {
-            String sourceTable = col.getSourceTableName();
-            String columnName = col.getColumnName();
+            String srcTable = col.getSourceTableName();
+            if (srcTable == null || isTargetTableRef(srcTable, targetTableName)) {
+                targetCols.add(col);
+            } else {
+                exprCols.add(col);
+            }
+        }
 
-            // 如果列有源表且源表与目标表不同，或 SET 表达式中引用了其他表的列
-            if (sourceTable != null && !sourceTable.equals(targetTableName)
-                    && ast.getSourceTables() != null
-                    && ast.getSourceTables().stream().anyMatch(st -> st.getTableName().equals(sourceTable))) {
+        List<LineageRelation> relations = new ArrayList<>();
+        int pairCount = Math.min(targetCols.size(), exprCols.size());
+        for (int i = 0; i < pairCount; i++) {
+            ParsedASTNode.SelectColumn tgtCol = targetCols.get(i);
+            ParsedASTNode.SelectColumn srcCol = exprCols.get(i);
+            String physicalSource = resolvePhysicalSourceTable(srcCol.getSourceTableName(), sourceTables);
+            if (physicalSource == null) {
+                continue;
+            }
+            relations.add(LineageRelation.builder()
+                    .sourceTable(physicalSource)
+                    .sourceColumn(srcCol.getColumnName())
+                    .targetTable(targetTableName)
+                    .targetColumn(tgtCol.getColumnName())
+                    .relationType("UPDATE")
+                    .build());
+        }
+
+        // 兼容仅含表达式列的简化 AST（单测等场景）
+        if (relations.isEmpty() && !exprCols.isEmpty()) {
+            for (ParsedASTNode.SelectColumn srcCol : exprCols) {
+                String physicalSource = resolvePhysicalSourceTable(srcCol.getSourceTableName(), sourceTables);
+                if (physicalSource == null) {
+                    continue;
+                }
                 relations.add(LineageRelation.builder()
-                        .sourceTable(sourceTable)
-                        .sourceColumn(columnName)
+                        .sourceTable(physicalSource)
+                        .sourceColumn(srcCol.getColumnName())
                         .targetTable(targetTableName)
-                        .targetColumn(columnName)
+                        .targetColumn(srcCol.getColumnName())
                         .relationType("UPDATE")
                         .build());
             }
         }
-
         return relations;
+    }
+
+    /**
+     * 判断列引用是否指向 UPDATE 目标表本身
+     */
+    private boolean isTargetTableRef(String tableRef, String targetTableName) {
+        if (tableRef == null || targetTableName == null) {
+            return false;
+        }
+        return targetTableName.equals(tableRef)
+                || targetTableName.endsWith("." + tableRef);
+    }
+
+    /**
+     * 将列上的表引用解析为物理源表名（子查询别名归并到唯一物理源表）
+     */
+    private String resolvePhysicalSourceTable(String tableRef, List<ParsedASTNode.SourceTable> sourceTables) {
+        if (tableRef == null || sourceTables.isEmpty()) {
+            return null;
+        }
+        for (ParsedASTNode.SourceTable st : sourceTables) {
+            if (tableRef.equals(st.getTableName())) {
+                return st.getTableName();
+            }
+            if (st.getAlias() != null && tableRef.equals(st.getAlias())) {
+                return st.getTableName();
+            }
+        }
+        if (sourceTables.size() == 1) {
+            return sourceTables.get(0).getTableName();
+        }
+        return null;
     }
 }

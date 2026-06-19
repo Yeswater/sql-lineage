@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
+import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
 import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -35,7 +36,7 @@ public class ParseResponseNode extends AbstractGraphNode {
 
     @Autowired
     public ParseResponseNode(AnalysisFlowNodeService flowNodeService) {
-        super("parse_response", "解析 AI 响应", flowNodeService, 6);
+        super("parse_response", "解析 AI 响应", flowNodeService, 7);
         this.objectMapper = new ObjectMapper();
     }
 
@@ -90,10 +91,10 @@ public class ParseResponseNode extends AbstractGraphNode {
                         new TypeReference<List<LineageRelation>>() {}));
             }
 
-            SqlLineageResult result = builder.build();
-            result.setSqlMd5(state.getSqlMd5());
+            SqlLineageResult aiResult = builder.build();
+            aiResult.setSqlMd5(state.getSqlMd5());
 
-            updates.put("result", result);
+            updates.put(LineageStateGraph.KEY_AI_RESULT, aiResult);
 
         } catch (Exception e) {
             log.error("AI 响应 JSON 解析失败", e);
@@ -106,7 +107,7 @@ public class ParseResponseNode extends AbstractGraphNode {
 
     @Override
     protected String buildOutputSummary(Map<String, Object> result) {
-        Object resultObj = result.get("result");
+        Object resultObj = result.get(LineageStateGraph.KEY_AI_RESULT);
         if (resultObj instanceof SqlLineageResult r) {
             return "摘要: " + truncate(r.getSummary(), 100);
         }

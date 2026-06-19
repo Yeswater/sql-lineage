@@ -2,8 +2,12 @@ package com.wateryes.sqllineage.application.ai.realtime;
 
 import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
 import com.wateryes.sqllineage.domain.ai.port.RealtimeLineagePort;
-import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
-import org.junit.jupiter.api.BeforeEach;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
+import com.wateryes.sqllineage.application.lineage.ParserLineageAnalysisUseCase;
+import com.wateryes.sqllineage.infrastructure.mq.RealtimeSqlMessage;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,10 +15,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,85 +31,60 @@ class RealtimeLineageServiceTest {
     private RealtimeLineagePort realtimeLineagePort;
 
     @Mock
-    private LineageAnalysisPort lineageAnalysisPort;
+    private ParserLineageAnalysisUseCase parserLineageAnalysisUseCase;
+
+    @Mock
+    private LineageTableNodeMapper tableNodeMapper;
+
+    @Mock
+    private LineageRelationMapper relationMapper;
 
     @InjectMocks
     private RealtimeLineageService service;
 
-    @BeforeEach
-    void setUp() {
-    }
-
     @Test
-    @DisplayName("simulateCdcEvent 应产生模拟事件并入队")
-    void simulateCdcEvent() {
-        service.simulateCdcEvent();
+    @DisplayName("handleRealtimeMessage 应分析 SQL 并持久化事件")
+    void handleRealtimeMessage() {
+        RealtimeSqlMessage message = RealtimeSqlMessage.builder()
+                .eventId("evt-1")
+                .source("test-pg")
+                .sqlText("SELECT 1")
+                .dialect("postgres")
+                .captureTime(LocalDateTime.now())
+                .build();
 
+        SqlLineageResult result = SqlLineageResult.builder().analysisId(99L).build();
+        when(parserLineageAnalysisUseCase.analyze("SELECT 1", "postgres")).thenReturn(result);
+
+        service.handleRealtimeMessage(message);
+
+        verify(realtimeLineagePort).saveEvent(argThat(e -> e.getAnalysisId() != null && e.getAnalysisId() == 99L));
         Map<String, Object> stats = service.getStats();
-        assertEquals(1, stats.get("pendingQueueSize"));
-        assertFalse((Boolean) stats.get("connected"));
+        assertEquals(0, stats.get("todayProcessed"));
     }
 
     @Test
-    @DisplayName("processPendingEvents 应消费队列事件并保存")
-    void processPendingEvents() {
-        service.simulateCdcEvent();
-        when(lineageAnalysisPort.analyzeLineage(anyString())).thenReturn(null);
-
-        service.processPendingEvents();
-
-        Map<String, Object> stats = service.getStats();
-        assertEquals(0, stats.get("pendingQueueSize"));
-        assertTrue((Boolean) stats.get("connected"));
-        verify(realtimeLineagePort).saveEvent(any(RealtimeLineageEvent.class));
-    }
-
-    @Test
-    @DisplayName("空队列时 processPendingEvents 应无操作")
-    void processPendingEventsEmptyQueue() {
-        service.simulateCdcEvent();
-        when(lineageAnalysisPort.analyzeLineage(anyString())).thenReturn(null);
-        service.processPendingEvents();
-
-        service.processPendingEvents();
-
-        verify(realtimeLineagePort, times(1)).saveEvent(any(RealtimeLineageEvent.class));
-    }
-
-    @Test
-    @DisplayName("getStats 应返回正确的统计信息")
-    void getStats() {
-        when(realtimeLineagePort.countTodayProcessed()).thenReturn(42);
-
-        Map<String, Object> stats = service.getStats();
-
-        assertEquals(0, stats.get("pendingQueueSize"));
-        assertEquals(42, stats.get("todayProcessed"));
-    }
-
-    @Test
-    @DisplayName("getSqlStream 应查询实时 SQL 流")
-    void getSqlStream() {
+    @DisplayName("getSqlStreamPage 应返回分页结果")
+    void getSqlStreamPage() {
         RealtimeLineageEvent mockEvent = new RealtimeLineageEvent();
         mockEvent.setEventId("1");
         mockEvent.setSource("test");
         when(realtimeLineagePort.getRecentSqlStream(1, 20)).thenReturn(List.of(mockEvent));
+        when(realtimeLineagePort.countSqlStream()).thenReturn(1L);
 
-        List<RealtimeLineageEvent> stream = service.getSqlStream(1, 20);
+        RealtimeSqlStreamPageVO page = service.getSqlStreamPage(1, 20);
 
-        assertEquals(1, stream.size());
-        assertEquals("test", stream.get(0).getSource());
+        assertEquals(1, page.getRecords().size());
+        assertEquals(1L, page.getTotal());
     }
 
     @Test
-    @DisplayName("RealtimeLineagePort 为 null 时 getSqlStream 应返回空列表")
-    void getSqlStreamWithNullPort() {
+    @DisplayName("RealtimeLineagePort 为 null 时 getSqlStreamPage 应返回空分页")
+    void getSqlStreamPageWithNullPort() {
         RealtimeLineageService nullPortService = new RealtimeLineageService();
 
-        List<RealtimeLineageEvent> stream = nullPortService.getSqlStream(1, 20);
-        assertTrue(stream.isEmpty());
-
-        Map<String, Object> stats = nullPortService.getStats();
-        assertEquals(0, stats.get("todayProcessed"));
+        RealtimeSqlStreamPageVO page = nullPortService.getSqlStreamPage(1, 20);
+        assertTrue(page.getRecords().isEmpty());
+        assertEquals(0, page.getTotal());
     }
 }

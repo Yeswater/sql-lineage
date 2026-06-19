@@ -69,9 +69,22 @@ public class AnalysisState {
     /** AI 原始响应内容 */
     private String aiResponse;
 
+    /* ========== ParserAnalyze 阶段输出 ========== */
+
+    /** 解析器血缘结果（不含持久化） */
+    private SqlLineageResult parserResult;
+
     /* ========== ParseResponse 阶段输出 ========== */
 
-    /** 解析后的血缘分析结果 */
+    /** AI 解析后的血缘结果 */
+    private SqlLineageResult aiResult;
+
+    /** 是否拥有 schema 元数据（影响 PARSER_HIGH / PARSER_MEDIUM） */
+    private boolean hasSchema;
+
+    /* ========== FusionResult 阶段输出 ========== */
+
+    /** 融合后的最终血缘分析结果 */
     private SqlLineageResult result;
 
     /* ========== PersistResult 阶段输出 ========== */

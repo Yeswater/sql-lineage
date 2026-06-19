@@ -18,7 +18,8 @@ public class SystemHealthSummaryVO {
 
     private SidecarHealthVO sidecar;
     private McpHealthVO mcp;
-    private MqHealthVO kafka;
+    /** RocketMQ 健康状态 */
+    private MqHealthVO mq;
     private DbHealthVO db;
     private long pendingReview;
     private long pendingRetry;

@@ -20,4 +20,10 @@ public class LineageRelation {
     private String targetColumn;
 
     private String relationType;
+
+    /** 本条关系的置信度（如 PARSER_HIGH、HYBRID） */
+    private String confidence;
+
+    /** 解析来源：parser / ai / hybrid */
+    private String parseSource;
 }

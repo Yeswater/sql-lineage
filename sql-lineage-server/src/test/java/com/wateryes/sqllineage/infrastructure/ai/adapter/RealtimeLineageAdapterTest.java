@@ -1,10 +1,10 @@
 package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.RealtimeSqlLogEntity;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.RealtimeSqlLogMapper;
+import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +27,9 @@ class RealtimeLineageAdapterTest {
 
     @Mock
     private RealtimeSqlLogMapper realtimeSqlLogMapper;
+
+    @Mock
+    private RealtimeProperties realtimeProperties;
 
     @InjectMocks
     private RealtimeLineageAdapter adapter;
@@ -53,6 +56,7 @@ class RealtimeLineageAdapterTest {
         assertEquals("SELECT 1", entity.getSqlText());
         assertEquals(Integer.valueOf(150), entity.getLatencyMs());
         assertEquals(1L, entity.getAnalysisId());
+        assertNotNull(entity.getGmtCreate());
     }
 
     @Test
@@ -68,6 +72,7 @@ class RealtimeLineageAdapterTest {
     @Test
     @DisplayName("getRecentSqlStream 应返回分页事件列表")
     void getRecentSqlStream() {
+        when(realtimeProperties.getSqlStreamMaxRecords()).thenReturn(200);
         RealtimeSqlLogEntity entity = new RealtimeSqlLogEntity();
         entity.setId(1L);
         entity.setSource("test-pg");
@@ -76,12 +81,10 @@ class RealtimeLineageAdapterTest {
         entity.setLatencyMs(100);
         entity.setCaptureTime(LocalDateTime.now());
 
-        Page<RealtimeSqlLogEntity> pageResult = new Page<>(1, 20);
-        pageResult.setRecords(List.of(entity));
-        when(realtimeSqlLogMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class)))
-                .thenReturn(pageResult);
+        when(realtimeSqlLogMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(entity));
 
-        List<RealtimeLineageEvent> events = adapter.getRecentSqlStream(1, 20);
+        List<RealtimeLineageEvent> events = adapter.getRecentSqlStream(1, 10);
 
         assertEquals(1, events.size());
         assertEquals("test-pg", events.get(0).getSource());
@@ -90,15 +93,30 @@ class RealtimeLineageAdapterTest {
     }
 
     @Test
-    @DisplayName("getRecentSqlStream 无数据应返回空列表")
-    void getRecentSqlStreamEmpty() {
-        Page<RealtimeSqlLogEntity> pageResult = new Page<>(1, 20);
-        pageResult.setRecords(List.of());
-        when(realtimeSqlLogMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class)))
-                .thenReturn(pageResult);
-
-        List<RealtimeLineageEvent> events = adapter.getRecentSqlStream(1, 20);
+    @DisplayName("getRecentSqlStream 超出 200 条窗口应返回空列表")
+    void getRecentSqlStreamBeyondWindow() {
+        when(realtimeProperties.getSqlStreamMaxRecords()).thenReturn(200);
+        List<RealtimeLineageEvent> events = adapter.getRecentSqlStream(21, 10);
 
         assertTrue(events.isEmpty());
+        verify(realtimeSqlLogMapper, never()).selectList(any());
+    }
+
+    @Test
+    @DisplayName("countSqlStream 应封顶为 200")
+    void countSqlStreamCapped() {
+        when(realtimeProperties.getSqlStreamMaxRecords()).thenReturn(200);
+        when(realtimeSqlLogMapper.selectCount(null)).thenReturn(898L);
+
+        assertEquals(200L, adapter.countSqlStream());
+    }
+
+    @Test
+    @DisplayName("countSqlStream 不足 200 时返回实际条数")
+    void countSqlStreamActual() {
+        when(realtimeProperties.getSqlStreamMaxRecords()).thenReturn(200);
+        when(realtimeSqlLogMapper.selectCount(null)).thenReturn(15L);
+
+        assertEquals(15L, adapter.countSqlStream());
     }
 }

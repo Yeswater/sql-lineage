@@ -9,15 +9,15 @@
             background: connected ? '#67c23a' : '#bbb',
             display: 'inline-block'
           }" />
-          <span>Kafka 连接</span>
+          <span>RocketMQ</span>
           <el-tag :type="connected ? 'success' : 'info'" size="small">
-            {{ connected ? '已连接' : '未连接' }}
+            {{ connected ? '管道活跃' : (mqOnline ? '待消费' : '未连接') }}
           </el-tag>
         </div>
       </el-card>
       <el-card shadow="never" style="flex: 1">
         <div>
-          <span style="color: #909399">延迟</span>
+          <span style="color: #909399">平均延迟</span>
           <span style="margin-left: 8px; font-size: 18px; font-weight: bold; color: #303133">
             {{ latency }}
           </span>
@@ -38,7 +38,7 @@
     <el-card shadow="never">
       <template #header><strong>实时 SQL 流</strong></template>
       <el-table :data="sqlStream" border size="small" style="width: 100%" v-loading="streamLoading">
-        <el-table-column label="时间" width="170">
+        <el-table-column label="时间" width="150">
           <template #default="{ row }">
             {{ formatTime(row.captureTime) }}
           </template>
@@ -71,14 +71,28 @@
       </div>
     </el-card>
 
-    <!-- 实时数据流图（静态示意） -->
+    <!-- 实时数据流图 -->
     <el-card shadow="never" style="margin-top: 16px">
-      <template #header><strong>实时数据流图</strong></template>
-      <div class="stream-chart-placeholder">
+      <template #header>
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <strong>实时数据流图</strong>
+          <span style="font-size: 12px; color: #909399">
+            基于最近 {{ flowGraph.eventCount || 0 }} 条 SQL · {{ flowGraph.analysisCount || 0 }} 次分析
+          </span>
+        </div>
+      </template>
+      <div v-if="flowGraph.nodes?.length" class="stream-chart-panel">
+        <LineageGraph
+          :nodes="flowGraphNodes"
+          :relations="flowGraphRelations"
+          :height="420"
+        />
+      </div>
+      <div v-else class="stream-chart-placeholder">
         <div style="text-align: center">
           <el-icon :size="48"><Connection /></el-icon>
-          <p style="margin-top: 8px">实时数据流图将在有数据时动态渲染</p>
-          <p class="chart-hint">基于最近 50 条 SQL 的血缘关系自动生成</p>
+          <p style="margin-top: 8px">等待 RocketMQ 实时 SQL 数据…</p>
+          <p class="chart-hint">消费并分析后将自动聚合表节点与字段关系</p>
         </div>
       </div>
     </el-card>
@@ -86,63 +100,93 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Connection } from '@element-plus/icons-vue'
-import { getRealtimeStats, getRealtimeSqlStream } from '../api/ai'
+import LineageGraph from '../components/LineageGraph.vue'
+import { getRealtimeStats, getRealtimeSqlStream, getRealtimeFlowGraph } from '../api/ai'
 
 const connected = ref(false)
+const mqOnline = ref(false)
 const latency = ref('-')
 const todayProcessed = ref(0)
 const sqlStream = ref([])
 const streamLoading = ref(false)
 const page = ref(1)
-const size = ref(15)
+const size = ref(10)
 const total = ref(0)
+const flowGraph = ref({ nodes: [], relations: [], eventCount: 0, analysisCount: 0 })
+
+/** 转为 LineageGraph 所需的 nodes 结构 */
+const flowGraphNodes = computed(() =>
+  (flowGraph.value.nodes || []).map(n => ({
+    tableName: n.tableName,
+    alias: n.alias || '',
+    nodeType: n.nodeType,
+    columns: n.columns || ''
+  }))
+)
+
+const flowGraphRelations = computed(() => flowGraph.value.relations || [])
 
 let pollTimer = null
 
 onMounted(() => {
-  loadStats()
-  loadSqlStream()
-  // 每 15 秒自动刷新
-  pollTimer = setInterval(() => {
-    loadStats()
-    loadSqlStream()
-  }, 15000)
+  refreshAll()
+  pollTimer = setInterval(refreshAll, 15000)
 })
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
 })
 
+async function refreshAll() {
+  await Promise.all([loadStats(), loadSqlStream(true), loadFlowGraph()])
+}
+
 async function loadStats() {
   try {
     const data = await getRealtimeStats()
-    connected.value = data.connected
+    connected.value = !!data.connected
+    mqOnline.value = !!data.mqOnline
     todayProcessed.value = data.todayProcessed || 0
-    latency.value = data.pendingQueueSize > 0 ? `${data.pendingQueueSize} 待处理` : '-'
+    latency.value = data.avgLatencyMs > 0 ? `${data.avgLatencyMs}ms` : '-'
   } catch {
     // 静默失败
   }
 }
 
-async function loadSqlStream() {
+async function loadSqlStream(resetPage = false) {
+  if (resetPage) {
+    page.value = 1
+  }
   streamLoading.value = true
   try {
     const data = await getRealtimeSqlStream({ page: page.value, size: size.value })
-    sqlStream.value = data?.records || data || []
+    sqlStream.value = data?.records || []
+    total.value = data?.total || 0
   } catch {
-    // 静默失败
+    sqlStream.value = []
+    total.value = 0
   } finally {
     streamLoading.value = false
+  }
+}
+
+async function loadFlowGraph() {
+  try {
+    const data = await getRealtimeFlowGraph({ limit: 50 })
+    flowGraph.value = data || { nodes: [], relations: [], eventCount: 0, analysisCount: 0 }
+  } catch {
+    flowGraph.value = { nodes: [], relations: [], eventCount: 0, analysisCount: 0 }
   }
 }
 
 function formatTime(t) {
   if (!t) return '-'
   const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return '-'
   const pad = (n) => String(n).padStart(2, '0')
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
 function truncateSql(sql) {
@@ -152,6 +196,11 @@ function truncateSql(sql) {
 </script>
 
 <style scoped>
+.stream-chart-panel {
+  width: 100%;
+  min-height: 420px;
+}
+
 .stream-chart-placeholder {
   width: 100%;
   height: 400px;

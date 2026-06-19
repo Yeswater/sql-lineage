@@ -10,7 +10,7 @@ export const useNotificationStore = defineStore('notification', () => {
   const healthStatus = ref({
     sidecar: { online: false, latency: 0 },
     mcp: { online: false, toolCount: 0 },
-    kafka: { online: false, lastConnected: null },
+    mq: { online: false, lastConnected: null },
     db: { online: false, poolActive: 0, poolMax: 0 },
     pendingReview: 0,
     pendingRetry: 0,

@@ -33,4 +33,11 @@ public interface RealtimeLineagePort {
      * @return 实时事件列表
      */
     List<RealtimeLineageEvent> getRecentSqlStream(int page, int size);
+
+    /**
+     * 统计实时 SQL 流总条数
+     *
+     * @return 总记录数
+     */
+    long countSqlStream();
 }

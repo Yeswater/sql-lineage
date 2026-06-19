@@ -19,6 +19,8 @@
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { select, zoom } from 'd3'
 import { ElMessage } from 'element-plus'
+import { CONFIDENCE_COLORS } from '../shared/constants'
+import { confidenceLegendItems } from '../shared/utils'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -46,6 +48,27 @@ const MAX_VISIBLE_COLS = 5  // 节点列列表最多显示行数，超过截断
 const COL_TRUNCATION_KEY = '__TRUNCATED__' // 截断标记
 const COL_ROW_HEIGHT = 16   // 每行列高
 const COL_EXTRA_PADDING = 12 // 列区域额外内边距
+const ALIAS_ROW_HEIGHT = 14  // 别名行高
+const TABLE_NAME_Y = 14      // 表名基线 Y
+
+/**
+ * 计算节点内垂直分区（表名 / 别名 / 列列表），避免文字堆叠
+ */
+function getNodeLayoutMetrics(n) {
+  const hasAlias = Boolean(n.alias && n.alias !== n.tableName)
+  const colRowCount = n.columns.length > 0
+    ? Math.min(n.columns.length, MAX_VISIBLE_COLS) + (n.columns.length > MAX_VISIBLE_COLS ? 1 : 0)
+    : 0
+
+  const tableNameY = TABLE_NAME_Y
+  const aliasY = tableNameY + ALIAS_ROW_HEIGHT
+  const columnsStartY = hasAlias ? aliasY + 10 : tableNameY + 12
+  const columnsHeight = colRowCount > 0 ? colRowCount * COL_ROW_HEIGHT + COL_EXTRA_PADDING : 0
+  const bottomPadding = colRowCount > 0 ? 4 : (hasAlias ? 6 : 0)
+  const renderHeight = Math.max(NODE_HEIGHT, columnsStartY + columnsHeight + bottomPadding)
+
+  return { hasAlias, tableNameY, aliasY, columnsStartY, renderHeight }
+}
 
 // ---- 颜色和样式缓存（减少 each 循环中重复构建） ----
 const COLOR_CACHE = new Map()
@@ -163,12 +186,11 @@ function computeLayout(width, height) {
   const { nodes: graphNodes } = cachedLayout
   if (!graphNodes.length) return
 
-  // 为每个节点计算动态高度（标题 + 列列表 + 内边距）
+  // 为每个节点计算动态高度（表名 + 别名 + 列列表）
   graphNodes.forEach(n => {
-    const colRows = n.columns.length > 0
-      ? Math.min(n.columns.length, MAX_VISIBLE_COLS) + (n.columns.length > MAX_VISIBLE_COLS ? 1 : 0)
-      : 0
-    n._renderHeight = NODE_HEIGHT + colRows * COL_ROW_HEIGHT + COL_EXTRA_PADDING
+    const metrics = getNodeLayoutMetrics(n)
+    n._layout = metrics
+    n._renderHeight = metrics.renderHeight
   })
 
   const sourceNodes = graphNodes.filter(n => n.nodeType === 'source')
@@ -200,32 +222,7 @@ function computeLayout(width, height) {
 
 // ---- 颜色映射 ----
 
-/**
- * 置信度颜色映射表
- */
-const CONFIDENCE_COLORS = {
-  HYBRID: '#673ab7',
-  PARSER_HIGH: '#1565c0',
-  PARSER_MEDIUM: '#42a5f5',
-  AI_HIGH: '#2e7d32',
-  AI_MEDIUM: '#66bb6a',
-  AI_LOW: '#ff9800',
-  CONFLICT: '#e53935',
-  SQLGLOT_HIGH: '#0d47a1',
-  SQLGLOT_MEDIUM: '#5c6bc0'
-}
-
-const confidenceColors = [
-  { color: '#673ab7', label: 'HYBRID' },
-  { color: '#1565c0', label: 'PARSER_HIGH' },
-  { color: '#42a5f5', label: 'PARSER_MEDIUM' },
-  { color: '#2e7d32', label: 'AI_HIGH' },
-  { color: '#66bb6a', label: 'AI_MEDIUM' },
-  { color: '#ff9800', label: 'AI_LOW' },
-  { color: '#e53935', label: 'CONFLICT' },
-  { color: '#0d47a1', label: 'SQLGLOT_HIGH' },
-  { color: '#5c6bc0', label: 'SQLGLOT_MEDIUM' },
-]
+const confidenceColors = confidenceLegendItems()
 
 /**
  * 根据置信度值获取对应颜色
@@ -476,7 +473,8 @@ function renderNodeElements(nodeGroup, graphNodes, keyFn) {
   nodeMerge.each(function(n) {
     const el = this
     const style = getNodeStyle(n)
-    const rh = n._renderHeight || NODE_HEIGHT
+    const layout = n._layout || getNodeLayoutMetrics(n)
+    const rh = layout.renderHeight
     const tx = n.x - NODE_WIDTH / 2
     const ty = n.y - rh / 2
 
@@ -504,67 +502,67 @@ function renderNodeElements(nodeGroup, graphNodes, keyFn) {
     rectEl.setAttribute('stroke-width', '2')
     rectEl.setAttribute('stroke-dasharray', style.strokeDasharray)
 
-    // 主标签（node-label 始终存在）
+    // 主标签（表名，固定于头部区域）
     const labelEl = el.querySelector('text.node-label')
     labelEl.setAttribute('x', NODE_WIDTH / 2)
-    labelEl.setAttribute('y', NODE_HEIGHT / 2)
+    labelEl.setAttribute('y', layout.tableNameY)
     labelEl.setAttribute('text-anchor', 'middle')
     labelEl.setAttribute('dominant-baseline', 'middle')
-    labelEl.setAttribute('font-size', '13')
+    labelEl.setAttribute('font-size', layout.hasAlias ? '12' : '13')
     labelEl.setAttribute('font-weight', '600')
     labelEl.setAttribute('fill', style.textColor)
     labelEl.textContent = n.tableName
 
-    // alias 使用 data join 控制，避免 remove+append
-    const aliasData = (n.alias && n.alias !== n.tableName) ? [n.alias] : []
+    // 别名（位于表名下方独立行）
+    const aliasData = layout.hasAlias ? [n.alias] : []
     const aliasSel = select(el).selectAll('text.alias-label').data(aliasData, d => d)
     aliasSel.exit().remove()
     const aliasEnter = aliasSel.enter().append('text').attr('class', 'alias-label')
       .attr('x', NODE_WIDTH / 2)
-      .attr('y', NODE_HEIGHT + 14)
       .attr('text-anchor', 'middle')
       .attr('font-size', '10')
       .attr('fill', '#666')
-    aliasEnter.merge(aliasSel).text(d => `AS ${d}`)
+    aliasEnter.merge(aliasSel)
+      .attr('y', layout.aliasY)
+      .text(d => `AS ${d}`)
 
-    // 列列表使用 data join，避免 remove+forEach append
+    // 列列表（位于别名/表名下方独立区域）
     const visibleCols = n.columns.slice(0, MAX_VISIBLE_COLS)
     const showMore = n.columns.length > MAX_VISIBLE_COLS
-    // 如果截断，在末尾追加一个截断标记
     const colData = showMore ? [...visibleCols, COL_TRUNCATION_KEY] : visibleCols
-    // 用 <g> 做容器做嵌套 data join
     let colGroup = select(el).select('g.columns-group')
     const colEmpty = colGroup.empty()
     if (colEmpty) {
       colGroup = select(el).append('g').attr('class', 'columns-group')
     }
     if (colData.length > 0) {
+      let skipColRebuild = false
       if (!colEmpty) {
-        // 如果列内容没变，跳过更新
         const existingTexts = colGroup.selectAll('text').size()
         if (existingTexts === colData.length) {
-          // 只更新位置
-          colGroup.attr('transform', `translate(0, ${NODE_HEIGHT / 2 + 4})`)
-          // 检查第一条文字是否匹配，不匹配则重建
+          colGroup.attr('transform', `translate(0, ${layout.columnsStartY})`)
           const firstText = colGroup.select('text').text()
           const firstNew = colData[0] === COL_TRUNCATION_KEY ? '...' : colData[0]
-          if (firstText === firstNew) return // 未变化，跳过
+          if (firstText === firstNew) {
+            skipColRebuild = true
+          }
         }
       }
-      // 重建列文本
-      colGroup.selectAll('text').remove()
-      colGroup.attr('transform', `translate(0, ${NODE_HEIGHT / 2 + 4})`)
-      colData.forEach((col, ci) => {
-        const isTruncation = col === COL_TRUNCATION_KEY
-        colGroup.append('text')
-          .attr('x', NODE_WIDTH / 2)
-          .attr('y', ci * 16 + 12)
-          .attr('text-anchor', 'middle')
-          .attr('font-size', isTruncation ? '11' : '10')
-          .attr('fill', isTruncation ? '#ff6f00' : '#888')
-          .attr('font-weight', isTruncation ? 'bold' : 'normal')
-          .text(isTruncation ? `...等${n.columns.length - MAX_VISIBLE_COLS}列` : col)
-      })
+      if (!skipColRebuild) {
+        colGroup.selectAll('text').remove()
+        colGroup.attr('transform', `translate(0, ${layout.columnsStartY})`)
+        colData.forEach((col, ci) => {
+          const isTruncation = col === COL_TRUNCATION_KEY
+          colGroup.append('text')
+            .attr('x', NODE_WIDTH / 2)
+            .attr('y', ci * COL_ROW_HEIGHT + 12)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', isTruncation ? '11' : '10')
+            .attr('fill', isTruncation ? '#ff6f00' : '#888')
+            .attr('font-weight', isTruncation ? 'bold' : 'normal')
+            .text(isTruncation ? `...等${n.columns.length - MAX_VISIBLE_COLS}列` : col)
+        })
+      }
     } else {
       colGroup.remove()
     }
@@ -635,7 +633,8 @@ function updateNodePositions() {
 
   nodeGroup.selectAll('g.node-item').each(function(d) {
     const el = this
-    const rh = d._renderHeight || NODE_HEIGHT
+    const layout = d._layout || getNodeLayoutMetrics(d)
+    const rh = layout.renderHeight
     el.setAttribute('transform', `translate(${d.x - NODE_WIDTH / 2}, ${d.y - rh / 2})`)
   })
 }

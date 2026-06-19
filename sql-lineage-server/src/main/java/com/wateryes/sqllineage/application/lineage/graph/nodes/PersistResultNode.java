@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
+import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
 import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
@@ -52,7 +53,7 @@ public class PersistResultNode extends AbstractGraphNode {
                              LineageTableNodeMapper tableNodeMapper,
                              LineageRelationMapper relationMapper,
                              ContextMemoryService contextMemoryService) {
-        super("persist_result", "持久化结果", flowNodeService, 7);
+        super("persist_result", "持久化结果", flowNodeService, 9);
         this.analysisMapper = analysisMapper;
         this.tableNodeMapper = tableNodeMapper;
         this.relationMapper = relationMapper;
@@ -96,6 +97,8 @@ public class PersistResultNode extends AbstractGraphNode {
                 .rawResponse(result.getRawResponse())
                 .sqlType(result.getSqlType())
                 .sqlMd5(md5)
+                .confidence(result.getConfidence())
+                .parseSource(result.getParseSource())
                 .build();
         analysisMapper.insert(analysis);
         Long analysisId = analysis.getId();
@@ -140,6 +143,8 @@ public class PersistResultNode extends AbstractGraphNode {
                         .targetTable(relation.getTargetTable())
                         .targetColumn(relation.getTargetColumn())
                         .relationType(relation.getRelationType())
+                        .confidence(relation.getConfidence())
+                        .parseSource(relation.getParseSource())
                         .build();
                 relationMapper.insert(entity);
             }

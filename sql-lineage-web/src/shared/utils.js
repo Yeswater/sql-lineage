@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { CONFIDENCE_COLORS, CONFIDENCE_LABELS, CONFIDENCE_TAG_TYPES } from './constants'
 
 /**
  * 共享工具函数
@@ -32,19 +33,34 @@ export function formatSize(bytes) {
 }
 
 /**
+ * 置信度枚举转中文展示文案
+ * @param {string|null|undefined} confidence - 置信度级别（后端枚举名）
+ * @returns {string} 中文标签，未知值原样返回，空值返回短横线
+ */
+export function confidenceLabel(confidence) {
+  if (!confidence) return '-'
+  return CONFIDENCE_LABELS[confidence] || confidence
+}
+
+/**
+ * 图例项：中文标签 + 颜色（供血缘图谱、设置页复用）
+ * @returns {{ key: string, label: string, color: string }[]}
+ */
+export function confidenceLegendItems() {
+  return Object.keys(CONFIDENCE_COLORS).map((key) => ({
+    key,
+    label: CONFIDENCE_LABELS[key] || key,
+    color: CONFIDENCE_COLORS[key]
+  }))
+}
+
+/**
  * 置信度对应的 Element Plus Tag type
  * @param {string} confidence - 置信度级别
  * @returns {string} Element Plus Tag type
  */
 export function relationTagType(confidence) {
-  const typeMap = {
-    HYBRID: 'warning',
-    EXACT: 'success',
-    HEURISTIC: 'warning',
-    FUZZY: 'info',
-    UNKNOWN: 'info'
-  }
-  return typeMap[confidence] || 'info'
+  return CONFIDENCE_TAG_TYPES[confidence] || 'info'
 }
 
 /**
@@ -53,12 +69,5 @@ export function relationTagType(confidence) {
  * @returns {string} CSS 颜色值
  */
 export function confidenceColor(confidence) {
-  const colorMap = {
-    HYBRID: '#673ab7',
-    EXACT: '#4caf50',
-    HEURISTIC: '#ff9800',
-    FUZZY: '#2196f3',
-    UNKNOWN: '#78909c'
-  }
-  return colorMap[confidence] || '#78909c'
+  return CONFIDENCE_COLORS[confidence] || '#78909c'
 }

@@ -1,22 +1,35 @@
 import { describe, it, expect } from 'vitest'
-import { CONFIDENCE_COLORS, DIRECTION_OPTIONS } from '../constants'
+import { CONFIDENCE_COLORS, CONFIDENCE_LABELS, CONFIDENCE_TAG_TYPES, DIRECTION_OPTIONS } from '../constants'
 
 describe('置信度颜色映射', () => {
-  it('F-006: 应包含所有 5 个置信度级别', () => {
-    expect(Object.keys(CONFIDENCE_COLORS)).toHaveLength(5)
+  it('F-006: 应包含后端 ConfidenceLevel 七档', () => {
+    expect(Object.keys(CONFIDENCE_COLORS)).toHaveLength(7)
     expect(CONFIDENCE_COLORS).toHaveProperty('HYBRID')
-    expect(CONFIDENCE_COLORS).toHaveProperty('EXACT')
-    expect(CONFIDENCE_COLORS).toHaveProperty('HEURISTIC')
-    expect(CONFIDENCE_COLORS).toHaveProperty('FUZZY')
-    expect(CONFIDENCE_COLORS).toHaveProperty('UNKNOWN')
+    expect(CONFIDENCE_COLORS).toHaveProperty('PARSER_HIGH')
+    expect(CONFIDENCE_COLORS).toHaveProperty('PARSER_MEDIUM')
+    expect(CONFIDENCE_COLORS).toHaveProperty('AI_HIGH')
+    expect(CONFIDENCE_COLORS).toHaveProperty('AI_MEDIUM')
+    expect(CONFIDENCE_COLORS).toHaveProperty('AI_LOW')
+    expect(CONFIDENCE_COLORS).toHaveProperty('CONFLICT')
   })
 
   it('F-007: HYBRID 应为深紫色', () => {
     expect(CONFIDENCE_COLORS.HYBRID).toBe('#673ab7')
   })
 
-  it('F-008: UNKNOWN 应为蓝灰色', () => {
-    expect(CONFIDENCE_COLORS.UNKNOWN).toBe('#78909c')
+  it('F-008: CONFLICT 应为红色', () => {
+    expect(CONFIDENCE_COLORS.CONFLICT).toBe('#f44336')
+  })
+
+  it('标签类型应与七档枚举对齐', () => {
+    expect(Object.keys(CONFIDENCE_TAG_TYPES)).toHaveLength(7)
+    expect(CONFIDENCE_TAG_TYPES.CONFLICT).toBe('danger')
+  })
+
+  it('中文标签应覆盖七档枚举', () => {
+    expect(Object.keys(CONFIDENCE_LABELS)).toHaveLength(7)
+    expect(CONFIDENCE_LABELS.HYBRID).toBe('交叉验证')
+    expect(CONFIDENCE_LABELS.CONFLICT).toBe('冲突待审')
   })
 })
 

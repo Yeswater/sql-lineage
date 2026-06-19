@@ -9,13 +9,19 @@
         <el-tag :type="relationTag(row.relationType)" size="small">{{ row.relationType }}</el-tag>
       </template>
     </el-table-column>
-    <el-table-column prop="confidence" label="置信度" width="80" align="right" />
+    <el-table-column label="置信度" width="120" align="right">
+      <template #default="{ row }">
+        {{ confidenceLabel(row.confidence) }}
+      </template>
+    </el-table-column>
   </el-table>
   <el-skeleton v-if="loading && !relations?.length" :rows="3" animated style="padding: 16px" />
   <el-empty v-if="!relations?.length && !loading" description="暂无字段关系数据" :image-size="60" />
 </template>
 
 <script setup>
+import { confidenceLabel } from '../shared/utils'
+
 defineProps({
   relations: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false }

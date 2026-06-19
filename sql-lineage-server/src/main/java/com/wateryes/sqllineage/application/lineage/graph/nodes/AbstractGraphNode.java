@@ -4,6 +4,8 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
+import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashMap;
@@ -110,16 +112,30 @@ public abstract class AbstractGraphNode implements NodeAction {
     @SuppressWarnings("unchecked")
     private AnalysisState extractState(OverAllState overallState) {
         AnalysisState state = new AnalysisState();
-        state.setTaskId((String) overallState.value("taskId").orElse(null));
-        state.setSqlText((String) overallState.value("sqlText").orElse(null));
-        state.setSqlIndex((int) overallState.value("sqlIndex").orElse(0));
-        state.setSqlMd5((String) overallState.value("sqlMd5").orElse(null));
-        state.setNormalizedSql((String) overallState.value("normalizedSql").orElse(null));
-        state.setAiResponse((String) overallState.value("aiResponse").orElse(null));
-        state.setContextPrompt((String) overallState.value("contextPrompt").orElse(null));
-        state.setError((String) overallState.value("error").orElse(null));
-        // 复杂对象需要从 OverAllState 反序列化
-        state.setTableNames((java.util.Set<String>) overallState.value("tableNames").orElse(new java.util.HashSet<>()));
+        state.setTaskId((String) overallState.value(LineageStateGraph.KEY_TASK_ID).orElse(null));
+        state.setSqlText((String) overallState.value(LineageStateGraph.KEY_SQL_TEXT).orElse(null));
+        state.setSqlIndex((Integer) overallState.value(LineageStateGraph.KEY_SQL_INDEX).orElse(0));
+        state.setSqlMd5((String) overallState.value(LineageStateGraph.KEY_SQL_MD5).orElse(null));
+        state.setNormalizedSql((String) overallState.value(LineageStateGraph.KEY_NORMALIZED_SQL).orElse(null));
+        state.setAiResponse((String) overallState.value(LineageStateGraph.KEY_AI_RESPONSE).orElse(null));
+        state.setContextPrompt((String) overallState.value(LineageStateGraph.KEY_CONTEXT_PROMPT).orElse(null));
+        state.setError((String) overallState.value(LineageStateGraph.KEY_ERROR).orElse(null));
+        state.setDuplicate(Boolean.TRUE.equals(
+                overallState.value(LineageStateGraph.KEY_IS_DUPLICATE).orElse(false)));
+        state.setSkipped(Boolean.TRUE.equals(
+                overallState.value(LineageStateGraph.KEY_SKIPPED).orElse(false)));
+        state.setSkipReason((String) overallState.value(LineageStateGraph.KEY_SKIP_REASON).orElse(null));
+        state.setHasSchema(Boolean.TRUE.equals(
+                overallState.value(LineageStateGraph.KEY_HAS_SCHEMA).orElse(false)));
+        state.setTableNames((java.util.Set<String>) overallState.value(LineageStateGraph.KEY_TABLE_NAMES)
+                .orElse(new java.util.HashSet<>()));
+        state.setParserResult((SqlLineageResult) overallState.value(LineageStateGraph.KEY_PARSER_RESULT).orElse(null));
+        state.setAiResult((SqlLineageResult) overallState.value(LineageStateGraph.KEY_AI_RESULT).orElse(null));
+        state.setResult((SqlLineageResult) overallState.value(LineageStateGraph.KEY_RESULT).orElse(null));
+        Object analysisId = overallState.value(LineageStateGraph.KEY_ANALYSIS_ID).orElse(null);
+        if (analysisId instanceof Long id) {
+            state.setAnalysisId(id);
+        }
         return state;
     }
 

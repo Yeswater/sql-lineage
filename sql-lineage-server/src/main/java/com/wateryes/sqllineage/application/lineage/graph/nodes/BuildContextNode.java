@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
+import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.TableSchema;
@@ -54,6 +55,7 @@ public class BuildContextNode extends AbstractGraphNode {
         // 构建上下文提示词：查询基线元数据
         List<TableSchema> contextSchemas = metadataService.buildContextForTables(tableNames);
         String contextPrompt = metadataService.buildContextPrompt(contextSchemas);
+        boolean hasSchema = contextSchemas != null && !contextSchemas.isEmpty();
 
         // 注入上下文记忆（OpenCode 格式）
         String memoryContext = "";
@@ -64,7 +66,8 @@ public class BuildContextNode extends AbstractGraphNode {
             }
         }
 
-        updates.put("contextPrompt", contextPrompt);
+        updates.put(LineageStateGraph.KEY_CONTEXT_PROMPT, contextPrompt);
+        updates.put(LineageStateGraph.KEY_HAS_SCHEMA, hasSchema);
 
         return updates;
     }

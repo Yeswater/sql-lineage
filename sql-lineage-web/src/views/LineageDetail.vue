@@ -42,7 +42,7 @@
             <el-table-column label="置信度" width="100">
               <template #default="{ row }">
                 <el-tag v-if="row.confidence" :color="confidenceColor(row.confidence)" size="small" style="color:#fff">
-                  {{ row.confidence }}
+                  {{ confidenceLabel(row.confidence) }}
                 </el-tag>
                 <span v-else>-</span>
               </template>
@@ -70,7 +70,12 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="confidence" label="置信度" width="90" />
+            <el-table-column label="置信度" width="120">
+              <template #default="{ row }">
+                <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
             <el-table-column prop="parseSource" label="来源" width="80" />
           </el-table>
         </el-card>
@@ -124,6 +129,7 @@ import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
 import { saveAs } from 'file-saver'
+import { confidenceColor, confidenceLabel } from '../shared/utils'
 
 const route = useRoute()
 const loading = ref(true)
@@ -142,24 +148,6 @@ function formatTime(t) {
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
   return types[type] || 'info'
-}
-
-/**
- * 根据置信度值返回对应颜色
- */
-function confidenceColor(confidence) {
-  const colors = {
-    HYBRID: '#673ab7',
-    PARSER_HIGH: '#1565c0',
-    PARSER_MEDIUM: '#42a5f5',
-    AI_HIGH: '#2e7d32',
-    AI_MEDIUM: '#66bb6a',
-    AI_LOW: '#ff9800',
-    CONFLICT: '#e53935',
-    SQLGLOT_HIGH: '#0d47a1',
-    SQLGLOT_MEDIUM: '#5c6bc0'
-  }
-  return colors[confidence] || '#78909c'
 }
 
 /**
@@ -240,7 +228,8 @@ async function handleExportExcel() {
       { header: '源列', key: 'sourceColumn', width: 18 },
       { header: '目标表', key: 'targetTable', width: 20 },
       { header: '目标列', key: 'targetColumn', width: 18 },
-      { header: '关系类型', key: 'relationType', width: 14 }
+      { header: '关系类型', key: 'relationType', width: 14 },
+      { header: '置信度', key: 'confidence', width: 16 }
     ]
     relSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
     relSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE65100' } }
@@ -252,7 +241,8 @@ async function handleExportExcel() {
         sourceColumn: r.sourceColumn || '',
         targetTable: r.targetTable,
         targetColumn: r.targetColumn || '',
-        relationType: r.relationType || ''
+        relationType: r.relationType || '',
+        confidence: confidenceLabel(r.confidence)
       })
     })
 
@@ -284,6 +274,7 @@ async function handleExportExcel() {
     metaSheet.addRow(['目标表数量', targetNodes.length])
     metaSheet.addRow(['表节点总数', tableNodes.length])
     metaSheet.addRow(['字段关系数量', lineageRelations.length])
+    metaSheet.addRow(['整体置信度', confidenceLabel(analysis.confidence)])
     metaSheet.addRow(['分析时间', formatTime(analysis.createdAt)])
     metaSheet.addRow(['摘要', analysis.summary || '-'])
 
