@@ -109,7 +109,7 @@
 <script setup>
 import { ref, nextTick, onBeforeUnmount } from 'vue'
 import { ChatDotRound, Delete, Minus, QuestionFilled, User, Promotion } from '@element-plus/icons-vue'
-import { sendChatMessage } from '../api/system'
+import { sendChatMessage } from '../api/ai'
 import { ElMessage } from 'element-plus'
 
 const props = defineProps({

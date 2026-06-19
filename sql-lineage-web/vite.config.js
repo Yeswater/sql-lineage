@@ -15,5 +15,21 @@ export default defineConfig({
         changeOrigin: true
       }
     }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-vue': ['vue', 'vue-router', 'pinia'],
+          'vendor-ui': ['element-plus', '@element-plus/icons-vue'],
+          'vendor-chart': ['d3'],
+          'vendor-util': ['axios', 'dayjs', 'lodash-es']
+        }
+      }
+    },
+    // 生产环境去除 console 和 debugger
+    esbuild: {
+      drop: ['console', 'debugger']
+    }
   }
 })

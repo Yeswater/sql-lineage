@@ -1,30 +1,18 @@
-import axios from 'axios'
-import { ElMessage } from 'element-plus'
+import api from './request'
 
-const api = axios.create({
-  baseURL: '/api/v1/datasources',
-  timeout: 30000
-})
+/** 查询数据源列表 */
+export function listDatasources() { return api.get('/datasources') }
 
-api.interceptors.response.use(
-  (response) => {
-    const data = response.data
-    if (data && typeof data === 'object' && 'code' in data) {
-      if (data.code !== 200) {
-        ElMessage.error(data.message || '请求失败')
-        return Promise.reject(new Error(data.message))
-      }
-      response.data = data.data
-    }
-    return response
-  },
-  (error) => Promise.reject(error)
-)
+/** 查询单个数据源 */
+export function getDatasource(id) { return api.get(`/datasources/${id}`) }
 
-export function listDatasources() { return api.get('') }
-export function getDatasource(id) { return api.get(`/${id}`) }
-export function createDatasource(dto) { return api.post('', dto) }
-export function updateDatasource(id, dto) { return api.put(`/${id}`, dto) }
-export function deleteDatasource(id) { return api.delete(`/${id}`) }
+/** 创建数据源 */
+export function createDatasource(dto) { return api.post('/datasources', dto) }
+
+/** 更新数据源 */
+export function updateDatasource(id, dto) { return api.put(`/datasources/${id}`, dto) }
+
+/** 删除数据源 */
+export function deleteDatasource(id) { return api.delete(`/datasources/${id}`) }
 
 export default api
