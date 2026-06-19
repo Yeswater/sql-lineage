@@ -1,4 +1,9 @@
 <template>
+  <!--
+    @deprecated 溯源分析页面已合并到 DataBrowser.vue（血缘浏览页）
+    请使用 /data-browser 路由替代 /trace
+    该文件仅为向后兼容保留，后续版本将移除
+  -->
   <div class="trace-analysis">
     <div class="page-header">
       <h2>溯源分析</h2>

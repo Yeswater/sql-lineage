@@ -1,4 +1,9 @@
 <template>
+  <!--
+    @deprecated 影响分析页面已合并到 DataBrowser.vue（血缘浏览页）
+    请使用 /data-browser 路由替代 /impact
+    该文件仅为向后兼容保留，后续版本将移除
+  -->
   <div class="impact-analysis">
     <div class="page-header">
       <h2>影响分析</h2>

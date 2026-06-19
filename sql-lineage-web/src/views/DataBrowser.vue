@@ -1,0 +1,313 @@
+<template>
+  <div class="data-browser">
+    <!-- 查询条件 -->
+    <el-card shadow="never" class="query-card">
+      <div class="query-row">
+        <div class="query-field">
+          <label class="field-label">选择表</label>
+          <el-autocomplete
+            v-model="store.tableName"
+            :fetch-suggestions="searchTableNames"
+            placeholder="输入表名搜索或直接输入"
+            clearable
+            style="width: 320px"
+          />
+        </div>
+        <el-button type="primary" :loading="store.loading" @click="handleAnalyze">
+          {{ store.loading ? '分析中...' : '开始分析' }}
+        </el-button>
+      </div>
+
+      <div class="query-row query-options">
+        <div class="query-field">
+          <label class="field-label">视图模式</label>
+          <el-radio-group v-model="store.direction">
+            <el-radio-button value="both">双向</el-radio-button>
+            <el-radio-button value="upstream">仅上游</el-radio-button>
+            <el-radio-button value="downstream">仅下游</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div class="query-field">
+          <label class="field-label">深度</label>
+          <el-input-number v-model="store.depth" :min="1" :max="20" size="small" style="width: 120px" />
+        </div>
+      </div>
+    </el-card>
+
+    <!-- 加载中 -->
+    <div v-if="store.loading" class="loading-state">
+      <el-skeleton :rows="5" animated />
+    </div>
+
+    <!-- 错误状态 -->
+    <el-alert
+      v-else-if="store.error"
+      :title="store.error"
+      type="error"
+      show-icon
+      style="margin-top: 16px"
+    >
+      <template #action>
+        <el-button size="small" type="danger" @click="handleAnalyze">重试</el-button>
+      </template>
+    </el-alert>
+
+    <!-- 空数据 -->
+    <el-empty
+      v-else-if="store.result && store.totalUpstream === 0 && store.totalDownstream === 0"
+      description="未找到血缘关系"
+      style="margin-top: 40px"
+    >
+      <p style="color: var(--el-text-color-secondary); font-size: 13px;">
+        建议修改查询方向或增加分析深度
+      </p>
+    </el-empty>
+
+    <!-- 初始状态 -->
+    <el-empty
+      v-else-if="!store.result"
+      description="选择表名并点击分析，查看上下游血缘关系"
+      style="margin-top: 40px"
+    />
+
+    <!-- 分析结果 -->
+    <template v-if="store.result && (store.totalUpstream > 0 || store.totalDownstream > 0)">
+      <!-- 统计卡片 -->
+      <div class="stat-cards">
+        <div class="stat-group">
+          <div class="stat-group-label">上游</div>
+          <div class="stat-card">
+            <div class="stat-value">{{ store.directUpstream }}</div>
+            <div class="stat-label">直接上游</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">{{ store.indirectUpstream }}</div>
+            <div class="stat-label">间接上游</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="stat-value">{{ store.totalUpstream }}</div>
+            <div class="stat-label">共计上游</div>
+          </div>
+        </div>
+        <div class="stat-group">
+          <div class="stat-group-label">下游</div>
+          <div class="stat-card">
+            <div class="stat-value">{{ store.directDownstream }}</div>
+            <div class="stat-label">直接下游</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">{{ store.indirectDownstream }}</div>
+            <div class="stat-label">间接下游</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="stat-value">{{ store.totalDownstream }}</div>
+            <div class="stat-label">共计下游</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 上下游表格 -->
+      <el-card shadow="never" class="result-table-card">
+        <el-table :data="filteredResults" stripe style="width: 100%" @sort-change="handleSortChange">
+          <el-table-column label="方向" width="100" prop="directionText" sortable="custom">
+            <template #default="{ row }">
+              <span :class="row.direction === 'upstream' ? 'dir-up' : 'dir-down'">
+                {{ row.directionText }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="表名" prop="tableName" min-width="200" sortable="custom" />
+          <el-table-column label="距离" width="80" prop="depth" sortable="custom" />
+          <el-table-column label="关系类型" width="140" prop="relationType" sortable="custom" />
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button text size="small" @click="goToDetail(row.tableName)">详情</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useLineageBrowseStore } from '../stores/lineageBrowse'
+
+const router = useRouter()
+const store = useLineageBrowseStore()
+const sortKey = ref('')
+const sortOrder = ref('')
+
+const filteredResults = computed(() => {
+  const upstream = (store.result?.upstream || []).map(t => ({
+    ...t,
+    direction: 'upstream',
+    directionText: '▲ 上游'
+  }))
+  const downstream = (store.result?.downstream || []).map(t => ({
+    ...t,
+    direction: 'downstream',
+    directionText: '▼ 下游'
+  }))
+
+  let all = [...upstream, ...downstream]
+
+  // 按视图模式过滤
+  if (store.direction === 'upstream') {
+    all = upstream
+  } else if (store.direction === 'downstream') {
+    all = downstream
+  }
+
+  // 排序
+  if (sortKey.value) {
+    all.sort((a, b) => {
+      const va = a[sortKey.value]
+      const vb = b[sortKey.value]
+      if (typeof va === 'string') return sortOrder.value === 'ascending' ? va.localeCompare(vb) : vb.localeCompare(va)
+      return sortOrder.value === 'ascending' ? (va - vb) : (vb - va)
+    })
+  }
+
+  return all
+})
+
+async function searchTableNames(query, cb) {
+  if (!query || query.length < 1) {
+    cb([])
+    return
+  }
+  try {
+    const { default: api } = await import('../api/request')
+    const data = await api.get('/metadata/tables/search', { params: { keyword: query } })
+    const suggestions = (data || []).map(t => ({ value: t.tableName || t.name || t, label: t.tableName || t.name || t }))
+    cb(suggestions)
+  } catch {
+    cb([])
+  }
+}
+
+function handleAnalyze() {
+  store.fetchLineage()
+}
+
+function handleSortChange({ prop, order }) {
+  sortKey.value = prop || ''
+  sortOrder.value = order || ''
+}
+
+function goToDetail(tableName) {
+  router.push({ path: '/lineage', query: { search: tableName } })
+}
+</script>
+
+<style scoped>
+.data-browser {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.query-card {
+  margin-bottom: 16px;
+}
+
+.query-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.query-row:last-child {
+  margin-bottom: 0;
+}
+
+.query-options {
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-light, #ebeef5);
+}
+
+.query-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary, #606266);
+  white-space: nowrap;
+  min-width: 60px;
+}
+
+.loading-state {
+  margin-top: 24px;
+}
+
+.stat-cards {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+.stat-group {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.stat-group-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary, #606266);
+  min-width: 32px;
+}
+
+.stat-card {
+  flex: 1;
+  text-align: center;
+  padding: 12px 8px;
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  border-radius: 8px;
+  transition: transform 0.2s;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+}
+
+.stat-card.accent {
+  background: var(--el-color-primary, #409eff);
+  color: #fff;
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stat-label {
+  font-size: 12px;
+  margin-top: 4px;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.result-table-card {
+  margin-top: 16px;
+}
+
+.dir-up {
+  color: var(--el-color-success, #67c23a);
+  font-weight: 600;
+}
+
+.dir-down {
+  color: var(--el-color-primary, #409eff);
+  font-weight: 600;
+}
+</style>
