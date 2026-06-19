@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
+  // ====== 新路由 ======
   {
     path: '/',
     name: 'Dashboard',
@@ -8,13 +9,13 @@ const routes = [
     meta: { title: '工作台' }
   },
   {
-    path: '/analyses',
+    path: '/lineage',
     name: 'LineageList',
     component: () => import('../views/LineageList.vue'),
-    meta: { title: '分析列表' }
+    meta: { title: '血缘分析' }
   },
   {
-    path: '/analyses/:id',
+    path: '/lineage/:id',
     name: 'LineageDetail',
     component: () => import('../views/LineageDetail.vue'),
     meta: { title: '血缘详情' }
@@ -26,28 +27,29 @@ const routes = [
     meta: { title: '数据源管理' }
   },
   {
-    path: '/impact',
-    name: 'ImpactAnalysis',
-    component: () => import('../views/ImpactAnalysis.vue'),
-    meta: { title: '影响分析' }
-  },
-  {
-    path: '/trace',
-    name: 'TraceAnalysis',
-    component: () => import('../views/TraceAnalysis.vue'),
-    meta: { title: '溯源分析' }
-  },
-  {
     path: '/import',
     name: 'SqlFileImport',
     component: () => import('../views/SqlFileImport.vue'),
     meta: { title: '批量导入' }
   },
   {
-    path: '/settings',
-    name: 'Settings',
-    component: () => import('../views/Settings.vue'),
-    meta: { title: '系统设置' }
+    path: '/realtime',
+    name: 'RealtimeLineage',
+    component: () => import('../views/RealtimeLineage.vue'),
+    meta: { title: '实时血缘' }
+  },
+  {
+    path: '/review',
+    name: 'AutoFixReview',
+    component: () => import('../views/AutoFixReview.vue'),
+    meta: { title: '血缘审核' }
+  },
+  // === 运维相关（保持原路径，后续 US007 合并）===
+  {
+    path: '/flow-tracking',
+    name: 'FlowTrack',
+    component: () => import('../views/FlowTrackView.vue'),
+    meta: { title: '流程跟踪' }
   },
   {
     path: '/errors',
@@ -62,22 +64,32 @@ const routes = [
     meta: { title: '线程池状态' }
   },
   {
-    path: '/flow-tracking',
-    name: 'FlowTrack',
-    component: () => import('../views/FlowTrackView.vue'),
-    meta: { title: '流程跟踪' }
+    path: '/settings',
+    name: 'Settings',
+    component: () => import('../views/Settings.vue'),
+    meta: { title: '系统设置' }
+  },
+
+  // ====== 旧路径兼容重定向 ======
+  {
+    path: '/analyses',
+    redirect: '/lineage'
+  },
+  {
+    path: '/analyses/:id',
+    redirect: to => ({ path: '/lineage/' + to.params.id })
   },
   {
     path: '/realtime-lineage',
-    name: 'RealtimeLineage',
-    component: () => import('../views/RealtimeLineage.vue'),
-    meta: { title: '实时血缘' }
+    redirect: '/realtime'
   },
   {
-    path: '/review',
-    name: 'AutoFixReview',
-    component: () => import('../views/AutoFixReview.vue'),
-    meta: { title: '血缘审核' }
+    path: '/impact',
+    redirect: '/lineage?tab=browse'
+  },
+  {
+    path: '/trace',
+    redirect: '/lineage?tab=browse'
   }
 ]
 
