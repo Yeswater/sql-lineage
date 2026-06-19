@@ -1,4 +1,9 @@
 <template>
+  <!--
+    @deprecated 错误日志页面已合并到 OpsCenter.vue（运维中心）
+    请使用 /ops?tab=error-logs 路由替代 /errors
+    该文件仅为向后兼容保留，后续版本将移除
+  -->
   <el-main>
     <!-- 页面标题 -->
     <el-card shadow="never" style="margin-bottom: 16px">

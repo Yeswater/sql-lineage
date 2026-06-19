@@ -112,7 +112,7 @@ describe('SidebarNav 组件', () => {
     expect(menuItems[3].props('index')).toBe('/import')
     expect(menuItems[4].props('index')).toBe('/realtime')
     expect(menuItems[5].props('index')).toBe('/review')
-    expect(menuItems[6].props('index')).toBe('/flow-tracking')
+    expect(menuItems[6].props('index')).toBe('/ops')
     expect(menuItems[7].props('index')).toBe('/settings')
   })
 })

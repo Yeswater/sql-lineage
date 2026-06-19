@@ -48,7 +48,7 @@
       <!-- 系统分组 -->
       <div class="menu-group">
         <div v-if="!collapsed" class="menu-group-title">系统</div>
-        <el-menu-item index="/flow-tracking">
+        <el-menu-item index="/ops">
           <el-icon><Tools /></el-icon>
           <template #title>运维中心</template>
         </el-menu-item>
@@ -89,8 +89,8 @@ const currentRoute = computed(() => route.path)
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #fff;
-  border-right: 1px solid var(--el-border-color-light, #e4e7ed);
+  background: var(--color-bg-sidebar, #1a1a2e);
+  border-right: 1px solid var(--color-border, #e4e7ed);
   transition: width 0.3s ease;
   overflow: hidden;
   width: var(--sidebar-width, 220px);
@@ -105,10 +105,26 @@ const currentRoute = computed(() => route.path)
   border-right: none;
   overflow-y: auto;
   overflow-x: hidden;
+  background: transparent;
 }
 
 .sidebar-menu:not(.el-menu--collapse) {
   width: 220px;
+}
+
+/* 侧栏菜单文字颜色 */
+.sidebar-menu .el-menu-item {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.sidebar-menu .el-menu-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-menu .el-menu-item.is-active {
+  color: #409eff;
+  background: rgba(64, 158, 255, 0.1);
 }
 
 .menu-group {
@@ -119,14 +135,14 @@ const currentRoute = computed(() => route.path)
   padding: 8px 16px 4px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--el-text-color-secondary, #909399);
+  color: rgba(255, 255, 255, 0.35);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .menu-divider {
   margin: 4px 12px;
-  border-color: var(--el-border-color-extra-light, #f2f3f5);
+  border-color: rgba(255, 255, 255, 0.06);
 }
 
 /* el-menu-item 在折叠时不显示 Tooltip（防止与自定义 Tooltip 冲突） */
@@ -134,15 +150,20 @@ const currentRoute = computed(() => route.path)
   padding: 0 12px;
 }
 
+/* 折叠状态下 el-menu-item 文字显示为图标 */
+.sidebar-menu.el-menu--collapse .el-menu-item .el-icon {
+  color: rgba(255, 255, 255, 0.65);
+}
+
 .sidebar-footer {
   padding: 8px 0;
   text-align: center;
-  border-top: 1px solid var(--el-border-color-light, #e4e7ed);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
 }
 
 .version-text {
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #c0c4cc);
+  color: rgba(255, 255, 255, 0.3);
 }
 </style>

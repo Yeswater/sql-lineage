@@ -1,0 +1,119 @@
+<template>
+  <el-card shadow="never">
+    <template #header>
+      <div class="header-row">
+        <div class="header-left">
+          <strong>SQL 解析流程状态</strong>
+          <el-tag v-if="autoRefreshEnabled" type="success" size="small" effect="dark">
+            实时刷新中 {{ refreshInterval }}s
+          </el-tag>
+          <el-tag v-else type="info" size="small">暂停</el-tag>
+        </div>
+        <div class="header-right">
+          <el-switch v-model="autoRefreshEnabled" active-text="自动刷新" inactive-text="手动" style="margin-right: 8px" />
+          <el-input v-model="searchTaskId" placeholder="输入任务 ID 查询" style="width: 280px" clearable @keyup.enter="searchByTaskId">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+        </div>
+      </div>
+    </template>
+
+    <el-table :data="filteredTasks" v-loading="loading" stripe style="width: 100%">
+      <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
+      <el-table-column prop="sqlPreview" label="SQL 预览" min-width="300" show-overflow-tooltip />
+      <el-table-column prop="tables" label="涉及表数" width="90" align="center" />
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="statusType(row.status)" size="small">{{ row.status }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createdAt" label="创建时间" width="170" />
+      <el-table-column label="操作" width="80" fixed="right">
+        <template #default="{ row }">
+          <el-button text size="small" @click="viewDetail(row.taskId)">详情</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-row" v-if="total > 0">
+      <el-pagination
+        v-model:page-size="pageSize"
+        v-model:current-page="currentPage"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        @size-change="fetchData"
+        @current-change="fetchData"
+        small
+      />
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { Search } from '@element-plus/icons-vue'
+
+const router = useRouter()
+const loading = ref(false)
+const tasks = ref([])
+const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(20)
+const autoRefreshEnabled = ref(true)
+const refreshInterval = ref(10)
+const searchTaskId = ref('')
+let refreshTimer = null
+
+const filteredTasks = computed(() => {
+  if (!searchTaskId.value) return tasks.value
+  return tasks.value.filter(t => t.taskId?.includes(searchTaskId.value))
+})
+
+function statusType(status) {
+  const map = { COMPLETED: 'success', RUNNING: 'warning', FAILED: 'danger', PENDING: 'info' }
+  return map[status] || 'info'
+}
+
+async function fetchData() {
+  loading.value = true
+  try {
+    const { default: api } = await import('../../api/request')
+    const data = await api.get('/ops/flow-tasks', {
+      params: { page: currentPage.value - 1, size: pageSize.value }
+    })
+    tasks.value = data?.content || data || []
+    total.value = data?.totalElements || tasks.value.length
+  } catch { tasks.value = []; total.value = 0 }
+  finally { loading.value = false }
+}
+
+function searchByTaskId() { fetchData() }
+
+function viewDetail(taskId) {
+  router.push({ path: '/lineage', query: { taskId } })
+}
+
+onMounted(() => {
+  fetchData()
+  if (autoRefreshEnabled.value) {
+    refreshTimer = setInterval(fetchData, refreshInterval.value * 1000)
+  }
+})
+
+watch(autoRefreshEnabled, (val) => {
+  if (val) { refreshTimer = setInterval(fetchData, refreshInterval.value * 1000) }
+  else if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null }
+})
+
+onBeforeUnmount(() => {
+  if (refreshTimer) clearInterval(refreshTimer)
+})
+</script>
+
+<style scoped>
+.header-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.header-left, .header-right { display: flex; align-items: center; gap: 8px; }
+.pagination-row { display: flex; justify-content: flex-end; margin-top: 16px; }
+</style>

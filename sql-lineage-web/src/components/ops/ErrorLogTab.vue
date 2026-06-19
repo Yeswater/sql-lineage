@@ -1,0 +1,128 @@
+<template>
+  <el-card shadow="never">
+    <template #header>
+      <div class="header-row">
+        <span><strong>错误日志管理</strong></span>
+        <div style="display: flex; gap: 8px">
+          <el-select v-model="filterStatus" placeholder="过滤状态" clearable style="width: 140px" @change="fetchData">
+            <el-option label="全部" value="" />
+            <el-option label="待重试" value="PENDING" />
+            <el-option label="重试中" value="RETRYING" />
+            <el-option label="已解决" value="RESOLVED" />
+            <el-option label="已废弃" value="ABANDONED" />
+          </el-select>
+          <el-button type="warning" :loading="batchRetrying" @click="handleBatchRetry">
+            <el-icon><Refresh /></el-icon> 批量重试
+          </el-button>
+        </div>
+      </div>
+    </template>
+
+    <el-table :data="errorLogs" v-loading="loading" stripe style="width: 100%">
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
+      <el-table-column prop="errorType" label="错误类型" width="120">
+        <template #default="{ row }">
+          <el-tag :type="errorTypeTag(row.errorType)" size="small">{{ row.errorType }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="errorMessage" label="错误信息" min-width="300" show-overflow-tooltip />
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="statusTag(row.status)" size="small">{{ row.status }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createdAt" label="发生时间" width="170" />
+      <el-table-column label="操作" width="120" fixed="right">
+        <template #default="{ row }">
+          <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
+          <el-button text size="small" @click="viewDetail(row)">查看</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-row" v-if="total > 0">
+      <el-pagination
+        v-model:page-size="pageSize"
+        v-model:current-page="currentPage"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        @size-change="fetchData"
+        @current-change="fetchData"
+        small
+      />
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
+
+const loading = ref(false)
+const batchRetrying = ref(false)
+const retryingId = ref(null)
+const errorLogs = ref([])
+const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(20)
+const filterStatus = ref('')
+
+function errorTypeTag(type) {
+  const map = { PARSE: 'danger', TIMEOUT: 'warning', NETWORK: 'info', EXECUTION: 'warning' }
+  return map[type] || 'info'
+}
+
+function statusTag(status) {
+  const map = { PENDING: 'danger', RETRYING: 'warning', RESOLVED: 'success', ABANDONED: 'info' }
+  return map[status] || 'info'
+}
+
+async function fetchData() {
+  loading.value = true
+  try {
+    const { default: api } = await import('../../api/request')
+    const params = { page: currentPage.value - 1, size: pageSize.value }
+    if (filterStatus.value) params.status = filterStatus.value
+    const data = await api.get('/ops/error-logs', { params })
+    errorLogs.value = data?.content || data || []
+    total.value = data?.totalElements || errorLogs.value.length
+  } catch { errorLogs.value = []; total.value = 0 }
+  finally { loading.value = false }
+}
+
+async function handleBatchRetry() {
+  batchRetrying.value = true
+  try {
+    const { default: api } = await import('../../api/request')
+    await api.put('/ops/error-logs/batch-retry')
+    ElMessage.success('批量重试请求已提交')
+    fetchData()
+  } catch { ElMessage.error('批量重试失败') }
+  finally { batchRetrying.value = false }
+}
+
+async function retry(id) {
+  retryingId.value = id
+  try {
+    const { default: api } = await import('../../api/request')
+    await api.put(`/ops/error-logs/${id}/retry`)
+    ElMessage.success('重试请求已提交')
+    fetchData()
+  } catch { ElMessage.error('重试失败') }
+  finally { retryingId.value = null }
+}
+
+function viewDetail(row) {
+  ElMessage.info(`错误详情: ${row.errorMessage}`)
+}
+
+onMounted(fetchData)
+</script>
+
+<style scoped>
+.header-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.pagination-row { display: flex; justify-content: flex-end; margin-top: 16px; }
+</style>

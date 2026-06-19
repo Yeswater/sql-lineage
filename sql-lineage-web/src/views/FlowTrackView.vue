@@ -1,4 +1,9 @@
 <template>
+  <!--
+    @deprecated 流程跟踪页面已合并到 OpsCenter.vue（运维中心）
+    请使用 /ops 路由替代 /flow-tracking
+    该文件仅为向后兼容保留，后续版本将移除
+  -->
   <el-main>
     <el-card shadow="never">
       <template #header>

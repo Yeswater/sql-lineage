@@ -21,6 +21,12 @@ const routes = [
     meta: { title: '血缘详情' }
   },
   {
+    path: '/data-browser',
+    name: 'DataBrowser',
+    component: () => import('../views/DataBrowser.vue'),
+    meta: { title: '血缘浏览' }
+  },
+  {
     path: '/datasources',
     name: 'DatasourceManager',
     component: () => import('../views/DatasourceManager.vue'),
@@ -44,7 +50,14 @@ const routes = [
     component: () => import('../views/AutoFixReview.vue'),
     meta: { title: '血缘审核' }
   },
-  // === 运维相关（保持原路径，后续 US007 合并）===
+  // === 运维中心（合并入口）===
+  {
+    path: '/ops',
+    name: 'OpsCenter',
+    component: () => import('../views/OpsCenter.vue'),
+    meta: { title: '运维中心' }
+  },
+  // === 旧单独运维页面（保留兼容）===
   {
     path: '/flow-tracking',
     name: 'FlowTrack',
@@ -85,11 +98,20 @@ const routes = [
   },
   {
     path: '/impact',
-    redirect: '/lineage?tab=browse'
+    redirect: '/data-browser'
   },
   {
     path: '/trace',
-    redirect: '/lineage?tab=browse'
+    redirect: '/data-browser'
+  },
+  // 旧运维路径重定向到统一 OpsCenter
+  {
+    path: '/flow-trace',
+    redirect: '/ops?tab=flow-trace'
+  },
+  {
+    path: '/thread-pool',
+    redirect: '/ops?tab=thread-pool'
   }
 ]
 
