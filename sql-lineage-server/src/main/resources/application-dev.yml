@@ -1,0 +1,22 @@
+# 开发环境配置：可选开启 Mapper SQL DEBUG（需同时激活 dev profile）
+sqllineage:
+  logging:
+    sql-debug: ${SQL_DEBUG:false}
+
+logging:
+  level:
+    com.wateryes.sqllineage.infrastructure.persistence.mapper: WARN
+    com.wateryes.sqllineage.infrastructure.ai.persistence.mapper: WARN
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+      on-property:
+        name: sqllineage.logging.sql-debug
+        having-value: "true"
+logging:
+  level:
+    com.wateryes.sqllineage.infrastructure.persistence.mapper: DEBUG
+    com.wateryes.sqllineage.infrastructure.ai.persistence.mapper: DEBUG

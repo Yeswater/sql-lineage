@@ -42,6 +42,16 @@ sqlglot:
     url: ${SQLGLOT_SIDECAR_URL:http://localhost:8081}
     timeout: 30000
 
+# 日志分级（详见 logback-spring.xml；SQL 调试见 application-dev.yml + SQL_DEBUG=true）
+logging:
+  level:
+    root: INFO
+    com.wateryes.sqllineage: INFO
+    org.springframework: WARN
+    org.mybatis: WARN
+    com.baomidou.mybatisplus: WARN
+    org.apache.rocketmq: WARN
+
 # Actuator 端点配置：健康检查、Prometheus 指标、诊断信息
 management:
   endpoints:
@@ -66,7 +76,7 @@ mybatis-plus:
   type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity,com.wateryes.sqllineage.infrastructure.ai.persistence.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   global-config:
     db-config:
       id-type: auto

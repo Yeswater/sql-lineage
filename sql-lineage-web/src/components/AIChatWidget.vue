@@ -1,15 +1,29 @@
 <template>
-  <div class="chat-widget" :class="{ expanded: isExpanded }">
-    <!-- 悬浮按钮 -->
-    <div v-if="!isExpanded" class="chat-fab" @click="isExpanded = true">
+  <div
+    ref="widgetRef"
+    class="chat-widget"
+    :class="{ expanded: isExpanded, dragging: isDragging }"
+    :style="widgetStyle"
+  >
+    <!-- 悬浮按钮（可拖动） -->
+    <div
+      v-if="!isExpanded"
+      class="chat-fab"
+      @pointerdown="onDragStart"
+      @click="onFabClick"
+    >
       <el-icon :size="22"><ChatDotRound /></el-icon>
       <span class="fab-label">AI</span>
     </div>
 
     <!-- 展开后的聊天窗口 -->
     <div v-else class="chat-window">
-      <!-- 窗口头部 -->
-      <div class="chat-header">
+      <!-- 窗口头部（拖动区域） -->
+      <div
+        class="chat-header"
+        @pointerdown="onDragStart"
+        @dblclick="resetPosition"
+      >
         <div class="chat-header-title">
           <el-icon :size="18"><ChatDotRound /></el-icon>
           <span>AI 智能助手</span>
@@ -99,7 +113,7 @@
           />
         </div>
         <div class="chat-footer">
-          <span class="chat-footer-hint">Enter 发送</span>
+          <span class="chat-footer-hint">Enter 发送 · 拖动标题栏移动 · 双击标题栏复位</span>
         </div>
       </div>
     </div>
@@ -107,10 +121,15 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ChatDotRound, Delete, Minus, QuestionFilled, User, Promotion } from '@element-plus/icons-vue'
 import { sendChatMessage } from '../api/ai'
 import { ElMessage } from 'element-plus'
+
+/** localStorage 键：悬浮窗位置 */
+const POSITION_STORAGE_KEY = 'ai-chat-widget-position'
+/** 拖动阈值（像素），超过则视为拖动而非点击 */
+const DRAG_THRESHOLD_PX = 4
 
 const props = defineProps({
   /** 当前查看的分析记录 ID，用于提供对话上下文 */
@@ -126,6 +145,26 @@ const messages = ref([])
 const inputMessage = ref('')
 const currentAnalysisId = ref(props.analysisId)
 const messagesRef = ref(null)
+const widgetRef = ref(null)
+
+/** 自定义坐标；null 表示使用默认右下角 */
+const position = ref(null)
+const isDragging = ref(false)
+const dragMoved = ref(false)
+const dragOffset = ref({ x: 0, y: 0 })
+let dragStartPoint = { x: 0, y: 0 }
+
+const widgetStyle = computed(() => {
+  if (!position.value) {
+    return {}
+  }
+  return {
+    left: `${position.value.x}px`,
+    top: `${position.value.y}px`,
+    right: 'auto',
+    bottom: 'auto'
+  }
+})
 
 // AI 对话功能建议列表
 const suggestions = [
@@ -230,9 +269,120 @@ function scrollToBottom() {
   })
 }
 
+/** 从 localStorage 恢复位置 */
+function loadPosition() {
+  try {
+    const raw = localStorage.getItem(POSITION_STORAGE_KEY)
+    if (raw) {
+      position.value = JSON.parse(raw)
+    }
+  } catch {
+    position.value = null
+  }
+}
+
+/** 持久化位置 */
+function savePosition() {
+  if (!position.value) {
+    localStorage.removeItem(POSITION_STORAGE_KEY)
+    return
+  }
+  localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(position.value))
+}
+
+/** 双击标题栏恢复默认右下角 */
+function resetPosition() {
+  position.value = null
+  savePosition()
+}
+
+/** 收起态点击：拖动后不展开 */
+function onFabClick() {
+  if (dragMoved.value) {
+    return
+  }
+  isExpanded.value = true
+}
+
+/** 开始拖动（FAB 或标题栏） */
+function onDragStart(e) {
+  if (e.button !== 0) {
+    return
+  }
+  if (e.target.closest('.chat-header-actions')) {
+    return
+  }
+
+  const el = widgetRef.value
+  if (!el) {
+    return
+  }
+
+  const rect = el.getBoundingClientRect()
+  if (!position.value) {
+    position.value = { x: rect.left, y: rect.top }
+  }
+
+  dragOffset.value = {
+    x: e.clientX - position.value.x,
+    y: e.clientY - position.value.y
+  }
+  dragStartPoint = { x: e.clientX, y: e.clientY }
+  isDragging.value = true
+  dragMoved.value = false
+
+  if (e.currentTarget.setPointerCapture) {
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  document.addEventListener('pointermove', onDragMove)
+  document.addEventListener('pointerup', onDragEnd)
+  e.preventDefault()
+}
+
+/** 拖动中：限制在视口内 */
+function onDragMove(e) {
+  if (!isDragging.value || !widgetRef.value) {
+    return
+  }
+
+  const moved = Math.abs(e.clientX - dragStartPoint.x) + Math.abs(e.clientY - dragStartPoint.y)
+  if (moved > DRAG_THRESHOLD_PX) {
+    dragMoved.value = true
+  }
+
+  const w = widgetRef.value.offsetWidth
+  const h = widgetRef.value.offsetHeight
+  const maxX = Math.max(0, window.innerWidth - w)
+  const maxY = Math.max(0, window.innerHeight - h)
+
+  position.value = {
+    x: Math.min(maxX, Math.max(0, e.clientX - dragOffset.value.x)),
+    y: Math.min(maxY, Math.max(0, e.clientY - dragOffset.value.y))
+  }
+}
+
+/** 结束拖动 */
+function onDragEnd() {
+  isDragging.value = false
+  document.removeEventListener('pointermove', onDragMove)
+  document.removeEventListener('pointerup', onDragEnd)
+  if (dragMoved.value) {
+    savePosition()
+  }
+  setTimeout(() => {
+    dragMoved.value = false
+  }, 0)
+}
+
+onMounted(() => {
+  loadPosition()
+})
+
 // 清理
 onBeforeUnmount(() => {
-  // cleanup if needed
+  document.removeEventListener('pointermove', onDragMove)
+  document.removeEventListener('pointerup', onDragEnd)
 })
 </script>
 
@@ -243,6 +393,10 @@ onBeforeUnmount(() => {
   right: 24px;
   z-index: 9999;
   font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+
+.chat-widget.dragging {
+  transition: none;
 }
 
 /* ---------- 悬浮按钮 ---------- */
@@ -256,10 +410,15 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: grab;
   box-shadow: 0 4px 16px rgba(64, 158, 255, 0.4);
   transition: all 0.3s ease;
   user-select: none;
+  touch-action: none;
+}
+
+.chat-widget.dragging .chat-fab {
+  cursor: grabbing;
 }
 
 .chat-fab:hover {
@@ -301,6 +460,13 @@ onBeforeUnmount(() => {
   background: linear-gradient(135deg, #409eff, #337ecc);
   color: #fff;
   flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.chat-widget.dragging .chat-header {
+  cursor: grabbing;
 }
 
 .chat-header-title {

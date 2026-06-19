@@ -78,12 +78,12 @@ public abstract class AbstractGraphNode implements NodeAction {
             if (Boolean.TRUE.equals(skipped)) {
                 String skipReason = (String) result.getOrDefault("skipReason", "已跳过");
                 flowNodeService.markSkipped(nodeIdDb, skipReason);
-                log.info("[Graph] 节点 {} 已跳过: {}", nodeId, skipReason);
+                log.debug("[Graph] 节点 {} 已跳过: {}", nodeId, skipReason);
             } else {
                 long durationMs = System.currentTimeMillis() - startMs;
                 String outputSummary = buildOutputSummary(result);
                 flowNodeService.markCompleted(nodeIdDb, outputSummary, durationMs);
-                log.info("[Graph] 节点 {} 完成 ({}ms)", nodeId, durationMs);
+                log.debug("[Graph] 节点 {} 完成 ({}ms)", nodeId, durationMs);
             }
 
         } catch (Exception e) {

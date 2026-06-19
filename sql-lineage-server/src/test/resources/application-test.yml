@@ -32,7 +32,12 @@ mybatis-plus:
   type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+logging:
+  level:
+    root: WARN
+    com.wateryes.sqllineage: WARN
   global-config:
     db-config:
       id-type: auto
