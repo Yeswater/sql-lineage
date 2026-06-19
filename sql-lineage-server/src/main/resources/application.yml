@@ -44,7 +44,7 @@ sqlglot:
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
-  type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity
+  type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity,com.wateryes.sqllineage.infrastructure.ai.persistence.entity
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

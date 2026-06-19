@@ -1,13 +1,13 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.wateryes.sqllineage.ai.application.autofix.AutoFixUseCase;
-import com.wateryes.sqllineage.ai.application.mcp.McpStatusService;
-import com.wateryes.sqllineage.ai.application.realtime.RealtimeLineageService;
-import com.wateryes.sqllineage.ai.application.suggestion.SchemaSuggestionUseCase;
-import com.wateryes.sqllineage.ai.domain.model.AutoFixProposal;
-import com.wateryes.sqllineage.ai.domain.model.RealtimeLineageEvent;
-import com.wateryes.sqllineage.ai.domain.model.UnknownTableResult;
+import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
+import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
+import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
+import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
+import com.wateryes.sqllineage.domain.ai.model.RealtimeLineageEvent;
+import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import org.springframework.beans.factory.annotation.Autowired;
