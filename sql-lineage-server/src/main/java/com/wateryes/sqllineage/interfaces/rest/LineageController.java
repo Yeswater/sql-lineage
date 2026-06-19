@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
@@ -13,14 +14,20 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.IngestedTableEn
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.AnalysisErrorLogMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.IngestedTableMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 
 /**
@@ -31,6 +38,8 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/sqllineage")
 public class LineageController {
+
+    private static final Logger log = LoggerFactory.getLogger(LineageController.class);
 
     @Autowired
     private LineageAnalysisPort sqlLineageService;
@@ -46,6 +55,9 @@ public class LineageController {
 
     @Autowired
     private IngestedTableMapper ingestedTableMapper;
+
+    @Autowired(required = false)
+    private AnalysisErrorLogMapper errorLogMapper;
 
     // ---------- 分析 API ----------
 
@@ -74,6 +86,32 @@ public class LineageController {
     }
 
     // ---------- 查询 API（供前端调用） ----------
+
+    /**
+     * 工作台统计数据
+     */
+    @GetMapping("/dashboard/stats")
+    public Result<Map<String, Object>> dashboardStats() {
+        long totalAnalyses = analysisMapper.selectCount(null);
+
+        LambdaQueryWrapper<LineageAnalysisEntity> todayQw = new LambdaQueryWrapper<>();
+        todayQw.ge(LineageAnalysisEntity::getCreatedAt, LocalDateTime.of(LocalDate.now(), LocalTime.MIN));
+        long todayAnalyses = analysisMapper.selectCount(todayQw);
+
+        long tableCount = tableNodeMapper.selectCount(null);
+
+        long errorCount = 0;
+        if (errorLogMapper != null) {
+            errorCount = errorLogMapper.selectCount(null);
+        }
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("totalAnalyses", totalAnalyses);
+        stats.put("todayAnalyses", todayAnalyses);
+        stats.put("tableCount", tableCount);
+        stats.put("errorCount", errorCount);
+        return Result.success(stats);
+    }
 
     /**
      * 分页查询分析历史列表（page 为 1-indexed，前端 1 表示第一页）

@@ -44,6 +44,8 @@ const NODE_HEIGHT = 36
 const ROW_GAP = 20
 const MAX_VISIBLE_COLS = 5  // 节点列列表最多显示行数，超过截断
 const COL_TRUNCATION_KEY = '__TRUNCATED__' // 截断标记
+const COL_ROW_HEIGHT = 16   // 每行列高
+const COL_EXTRA_PADDING = 12 // 列区域额外内边距
 
 // ---- 颜色和样式缓存（减少 each 循环中重复构建） ----
 const COLOR_CACHE = new Map()
@@ -161,13 +163,23 @@ function computeLayout(width, height) {
   const { nodes: graphNodes } = cachedLayout
   if (!graphNodes.length) return
 
+  // 为每个节点计算动态高度（标题 + 列列表 + 内边距）
+  graphNodes.forEach(n => {
+    const colRows = n.columns.length > 0
+      ? Math.min(n.columns.length, MAX_VISIBLE_COLS) + (n.columns.length > MAX_VISIBLE_COLS ? 1 : 0)
+      : 0
+    n._renderHeight = NODE_HEIGHT + colRows * COL_ROW_HEIGHT + COL_EXTRA_PADDING
+  })
+
   const sourceNodes = graphNodes.filter(n => n.nodeType === 'source')
   const targetNodes = graphNodes.filter(n => n.nodeType === 'target')
   const baselineNodesOnly = graphNodes.filter(n => n.nodeType === 'baseline')
 
   const colWidth = width / 3
+  const allHeights = graphNodes.map(n => n._renderHeight)
+  const maxHeight = Math.max(...allHeights, 1)
   const maxRows = Math.max(sourceNodes.length, targetNodes.length, baselineNodesOnly.length, 1)
-  const rowHeight = Math.max(NODE_HEIGHT + ROW_GAP, (height - PADDING * 2) / maxRows)
+  const rowHeight = Math.max(maxHeight + ROW_GAP, (height - PADDING * 2) / maxRows)
 
   sourceNodes.forEach((n, i) => {
     n.x = colWidth * 0.5 + PADDING
@@ -388,6 +400,23 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
 
   const linkMerge = linkEnter.merge(linkUpdate)
   // 用原生 DOM API 代替 select(this).select('xxx')
+
+  // ---- 按源目标对分组计数，给每条边分配偏移索引 ----
+  const pairCounts = new Map()
+  graphLinks.forEach(l => {
+    const pk = `${l.sourceNode.id}_${l.targetNode.id}`
+    pairCounts.set(pk, (pairCounts.get(pk) || 0) + 1)
+  })
+  const pairCurrent = new Map()
+  graphLinks.forEach(l => {
+    const pk = `${l.sourceNode.id}_${l.targetNode.id}`
+    const cnt = pairCounts.get(pk)
+    const order = pairCurrent.get(pk) || 0
+    l._pairCount = cnt
+    l._pairOrder = order
+    pairCurrent.set(pk, order + 1)
+  })
+
   linkMerge.each(function(d) {
     const source = d.sourceNode
     const target = d.targetNode
@@ -402,6 +431,10 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
     const edgeColor = d.confidence ? (getConfidenceColor(d.confidence) || color) : color
     const label = d.sourceColumn ? `${d.sourceColumn} → ${d.targetColumn || '?'}` : ''
 
+    // 同一源目标对的多条边，垂直错开标签位置
+    const spread = Math.max(1, d._pairCount - 1)
+    const labelOffset = (d._pairOrder - spread / 2) * 14
+
     // 直接操作 DOM 节点，避免创建 d3 selection
     const pathEl = this.querySelector('path')
     pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
@@ -413,7 +446,7 @@ function renderLinkElements(linkGroup, graphLinks, keyFn) {
 
     const textEl = this.querySelector('text')
     textEl.setAttribute('x', mx)
-    textEl.setAttribute('y', my)
+    textEl.setAttribute('y', my + labelOffset)
     textEl.setAttribute('text-anchor', 'middle')
     textEl.setAttribute('font-size', '10')
     textEl.setAttribute('fill', edgeColor)
@@ -439,8 +472,9 @@ function renderNodeElements(nodeGroup, graphNodes, keyFn) {
   nodeMerge.each(function(n) {
     const el = this
     const style = getNodeStyle(n)
+    const rh = n._renderHeight || NODE_HEIGHT
     const tx = n.x - NODE_WIDTH / 2
-    const ty = n.y - NODE_HEIGHT / 2
+    const ty = n.y - rh / 2
 
     // transform 和 cursor 用 setAttribute 直接设置
     el.setAttribute('transform', `translate(${tx}, ${ty})`)
@@ -458,7 +492,7 @@ function renderNodeElements(nodeGroup, graphNodes, keyFn) {
     // rect
     const rectEl = el.querySelector('rect')
     rectEl.setAttribute('width', NODE_WIDTH)
-    rectEl.setAttribute('height', NODE_HEIGHT)
+    rectEl.setAttribute('height', rh)
     rectEl.setAttribute('rx', '6')
     rectEl.setAttribute('ry', '6')
     rectEl.setAttribute('fill', style.bgColor)
@@ -575,12 +609,16 @@ function updateLinkPositions() {
     const mx = (x1 + x2) / 2
     const my = (y1 + y2) / 2 - 8
 
+    // 同一源目标对的多条边，垂直错开标签位置
+    const spread = Math.max(1, (d._pairCount || 1) - 1)
+    const labelOffset = ((d._pairOrder || 0) - spread / 2) * 14
+
     const pathEl = this.querySelector('path')
     pathEl.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
 
     const textEl = this.querySelector('text')
     textEl.setAttribute('x', mx)
-    textEl.setAttribute('y', my)
+    textEl.setAttribute('y', my + labelOffset)
   })
 }
 
@@ -593,7 +631,8 @@ function updateNodePositions() {
 
   nodeGroup.selectAll('g.node-item').each(function(d) {
     const el = this
-    el.setAttribute('transform', `translate(${d.x - NODE_WIDTH / 2}, ${d.y - NODE_HEIGHT / 2})`)
+    const rh = d._renderHeight || NODE_HEIGHT
+    el.setAttribute('transform', `translate(${d.x - NODE_WIDTH / 2}, ${d.y - rh / 2})`)
   })
 }
 

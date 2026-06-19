@@ -49,6 +49,9 @@ public enum BizCode {
     /** AI 调用超时 */
     AI_TIMEOUT(4203, "AI 调用超时"),
 
+    /** 参数错误（带具体说明） */
+    PARAM_ERROR(4001, "参数错误"),
+
     /** 重复的 SQL 语句 */
     DUPLICATE_SQL(4204, "重复的 SQL 语句"),
 

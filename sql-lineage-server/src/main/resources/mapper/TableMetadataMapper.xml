@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.wateryes.sqllineage.infrastructure.persistence.mapper.TableMetadataMapper">
+
+    <!-- 实体映射结果 -->
+    <resultMap id="BaseResultMap" type="com.wateryes.sqllineage.infrastructure.persistence.entity.TableMetadataEntity">
+        <id column="id" property="id" />
+        <result column="datasource_id" property="datasourceId" />
+        <result column="schema_name" property="schemaName" />
+        <result column="table_name" property="tableName" />
+        <result column="table_type" property="tableType" />
+        <result column="columns_json" property="columnsJson" />
+        <result column="primary_keys" property="primaryKeys" />
+        <result column="foreign_keys" property="foreignKeys" />
+        <result column="index_info" property="indexInfo" />
+        <result column="table_comment" property="tableComment" />
+        <result column="ddl_text" property="ddlText" />
+        <result column="sql_hash" property="sqlHash" />
+        <result column="sync_status" property="syncStatus" />
+        <result column="sync_error" property="syncError" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+    </resultMap>
+
+    <!-- 全字段查询列 -->
+    <sql id="BaseColumnList">
+        id, datasource_id, schema_name, table_name, table_type, columns_json,
+        primary_keys, foreign_keys, index_info, table_comment, ddl_text, sql_hash,
+        sync_status, sync_error, created_at, updated_at
+    </sql>
+
+    <!-- 按数据源 ID 查询 -->
+    <select id="selectByDatasourceId" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE datasource_id = #{datasourceId}
+        ORDER BY schema_name, table_name
+    </select>
+
+    <!-- 按数据源 ID 和 schema 名查询 -->
+    <select id="selectByDatasourceAndSchema" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE datasource_id = #{datasourceId}
+          AND schema_name = #{schemaName}
+        ORDER BY table_name
+    </select>
+
+    <!-- 按唯一键精确查询 -->
+    <select id="selectByUniqueKey" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE datasource_id = #{datasourceId}
+          AND schema_name = #{schemaName}
+          AND table_name = #{tableName}
+        LIMIT 1
+    </select>
+
+    <!-- 按表名模糊查询 -->
+    <select id="selectByTableNameContaining" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE table_name ILIKE CONCAT('%', #{tableName}, '%')
+        ORDER BY table_name
+    </select>
+
+    <!-- 按同步状态查询 -->
+    <select id="selectBySyncStatus" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE sync_status = #{syncStatus}
+        ORDER BY updated_at DESC
+    </select>
+</mapper>

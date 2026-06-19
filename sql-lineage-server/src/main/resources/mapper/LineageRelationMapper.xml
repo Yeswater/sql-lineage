@@ -37,4 +37,34 @@
         WHERE analysis_id = #{analysisId}
     </delete>
 
+    <!-- 影响分析：查询指定表作为源表的所有关系（下游遍历） -->
+    <select id="selectBySourceTable" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM lineage_relation
+        WHERE source_table LIKE CONCAT('%', #{tableName}, '%')
+        ORDER BY analysis_id DESC
+    </select>
+
+    <!-- 溯源分析：查询指定表作为目标表的所有关系（上游遍历） -->
+    <select id="selectByTargetTable" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM lineage_relation
+        WHERE target_table LIKE CONCAT('%', #{tableName}, '%')
+        ORDER BY analysis_id DESC
+    </select>
+
+    <!-- 获取所有出现过的源表名（去重，用于前端下拉选择） -->
+    <select id="selectDistinctSourceTables" resultType="java.lang.String">
+        SELECT DISTINCT source_table
+        FROM lineage_relation
+        ORDER BY source_table
+    </select>
+
+    <!-- 获取所有出现过的目标表名（去重） -->
+    <select id="selectDistinctTargetTables" resultType="java.lang.String">
+        SELECT DISTINCT target_table
+        FROM lineage_relation
+        ORDER BY target_table
+    </select>
+
 </mapper>

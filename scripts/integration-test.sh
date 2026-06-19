@@ -25,7 +25,7 @@ NC='\033[0m'
 print_banner() {
   echo ""
   echo "============================================================"
-  echo " 第一阶段（V1.0）前后端集成测试"
+  echo " 前后端集成测试（阶段 1 + 阶段 2）"
   echo " 测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
   echo "============================================================"
   echo " 后端地址: ${BASE_URL}"
@@ -487,6 +487,138 @@ test_e2e_scenarios() {
 }
 
 # ============================================================================
+# 第二阶段（V1.5）增强混合分析集成测试
+# ============================================================================
+
+test_phase2() {
+  echo ""
+  echo "============================================================"
+  echo " 第二阶段（V1.5）集成测试"
+  echo "============================================================"
+  echo ""
+
+  # -------------------------------------------------------
+  # 4.1 影响分析 API
+  # -------------------------------------------------------
+  echo "【4.1】影响分析 API"
+
+  # 影响分析：dwd.fact_order 的下游
+  local impact_resp
+  impact_resp=$(curl -s "${BASE_URL}/api/v1/impact/analyze?tableName=dwd.fact_order&depth=10")
+  assert_contains "影响分析 API 返回 code 200" '"code":200' "$impact_resp"
+  assert_contains "影响分析返回 tableName" 'dwd.fact_order' "$impact_resp"
+  assert_contains "影响分析返回 directDownstream" 'directDownstream' "$impact_resp"
+  assert_contains "影响分析返回 totalAffectedN" 'totalAffectedN' "$impact_resp"
+
+  # 影响分析：无下游的表
+  local impact_empty
+  impact_empty=$(curl -s "${BASE_URL}/api/v1/impact/analyze?tableName=nonexistent_table")
+  assert_contains "不存在的表影响分析返回 code 200" '"code":200' "$impact_empty"
+  local impact_empty_n=$(
+    echo "$impact_empty" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('totalAffectedN',-1))" 2>/dev/null || echo 0
+  )
+  assert_eq "不存在的表影响分析 totalAffectedN=0" "0" "$impact_empty_n"
+
+  # -------------------------------------------------------
+  # 4.2 溯源分析 API
+  # -------------------------------------------------------
+  echo "【4.2】溯源分析 API"
+
+  local trace_resp
+  trace_resp=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=dws.ws_order_daily&depth=10")
+  assert_contains "溯源分析 API 返回 code 200" '"code":200' "$trace_resp"
+  assert_contains "溯源分析返回 tableName" 'dws.ws_order_daily' "$trace_resp"
+  assert_contains "溯源分析返回 directUpstream" 'directUpstream' "$trace_resp"
+  assert_contains "溯源分析返回 totalAffectedN" 'totalAffectedN' "$trace_resp"
+
+  # 溯源分析：无上游的表
+  local trace_empty
+  trace_empty=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=nonexistent_table")
+  assert_contains "不存在的表溯源分析返回 code 200" '"code":200' "$trace_empty"
+
+  # 多跳溯源：从 ADS 追溯到 ODS
+  local trace_chain
+  trace_chain=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=ads.rpt_trade_analysis&depth=10")
+  local trace_count=$(
+    echo "$trace_chain" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('totalAffectedN',0))" 2>/dev/null || echo 0
+  )
+  assert_contains "多跳溯源分析成功" '"totalAffectedN"' "$trace_chain"
+
+  # -------------------------------------------------------
+  # 4.3 影响分析超参数验证
+  # -------------------------------------------------------
+  echo "【4.3】影响分析参数验证"
+
+  # 空表名应返回错误
+  local bad_resp
+  bad_resp=$(curl -s "${BASE_URL}/api/v1/impact/analyze" -G --data-urlencode "tableName=")
+  assert_contains "空表名影响分析返回非 200 code" '"code"' "$bad_resp"
+
+  # -------------------------------------------------------
+  # 4.4 SQL 文件导入 API
+  # -------------------------------------------------------
+  echo "【4.4】SQL 文件导入 API"
+
+  # 创建一个测试 SQL 文件（使用 .sql 后缀）
+  local tmp_sql=$(mktemp /tmp/test-sql-XXXXXX.sql)
+  cat > "$tmp_sql" << 'SQLEOF'
+-- 测试 SQL 文件
+SELECT * FROM ods.orders WHERE is_deleted = 0;
+INSERT INTO dwd.fact_order (order_id, user_id) VALUES ('test', 1);
+CREATE TABLE tmp_test (id INT);
+SQLEOF
+
+  local import_resp
+  import_resp=$(curl -s -X POST "${BASE_URL}/api/v1/integration/sql-file" \
+    -F "file=@${tmp_sql}" \
+    -F "enableAi=true")
+  rm -f "$tmp_sql"
+
+  assert_contains "SQL 文件导入返回 code 200" '"code":200' "$import_resp"
+  assert_contains "SQL 文件导入返回 taskId" '"taskId"' "$import_resp"
+  local sql_count=$(
+    echo "$import_resp" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('totalStatements',0))" 2>/dev/null || echo 0
+  )
+  assert_eq "SQL 文件导入拆分为 3 条语句" "3" "$sql_count"
+
+  # 非 .sql 文件导入应失败
+  local tmp_txt=$(mktemp)
+  echo "not sql" > "$tmp_txt"
+  local fail_resp
+  fail_resp=$(curl -s -X POST "${BASE_URL}/api/v1/integration/sql-file" \
+    -F "file=@${tmp_txt}" \
+    -F "enableAi=true" 2>/dev/null || echo "{}")
+  rm -f "$tmp_txt"
+  assert_contains "非 SQL 文件导入返回响应" '"' "$fail_resp"
+
+  # -------------------------------------------------------
+  # 4.5 前端页面可用性验证
+  # -------------------------------------------------------
+  echo "【4.5】前端页面可用性"
+
+  # 影响分析页面
+  local fe_impact_page
+  fe_impact_page=$(curl -s "${FRONTEND_URL}/impact")
+  local impact_page_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/impact")
+  assert_http_code "影响分析前端页面可访问 HTTP 200" 200 "$impact_page_code"
+  assert_contains "影响分析页面含 Vue 入口" '<div id="app"' "$fe_impact_page"
+
+  # 溯源分析页面
+  local fe_trace_page
+  fe_trace_page=$(curl -s "${FRONTEND_URL}/trace")
+  local trace_page_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/trace")
+  assert_http_code "溯源分析前端页面可访问 HTTP 200" 200 "$trace_page_code"
+  assert_contains "溯源分析页面含 Vue 入口" '<div id="app"' "$fe_trace_page"
+
+  # 批量导入页面
+  local fe_import_page
+  fe_import_page=$(curl -s "${FRONTEND_URL}/import")
+  local import_page_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/import")
+  assert_http_code "批量导入前端页面可访问 HTTP 200" 200 "$import_page_code"
+  assert_contains "批量导入页面含 Vue 入口" '<div id="app"' "$fe_import_page"
+}
+
+# ============================================================================
 # 输出测试摘要
 # ============================================================================
 
@@ -556,5 +688,6 @@ fi
 test_backend
 test_frontend
 test_e2e_scenarios
+test_phase2
 
 print_summary

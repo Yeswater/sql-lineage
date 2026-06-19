@@ -5,14 +5,18 @@ import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.application.integration.model.IntegrationRequest;
 import com.wateryes.sqllineage.application.integration.model.IntegrationResult;
+import com.wateryes.sqllineage.application.integration.model.SqlFileImportResult;
 import com.wateryes.sqllineage.application.integration.DatabaseImportUseCase;
 import com.wateryes.sqllineage.application.integration.ExcelSqlLineageUseCase;
 import com.wateryes.sqllineage.application.integration.JsonSqlLineageUseCase;
+import com.wateryes.sqllineage.application.integration.SqlFileImportUseCase;
 import com.wateryes.sqllineage.domain.json.model.JsonStructureResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Map;
 
 /**
  * 全链路集成控制器（Excel → SQL → 血缘分析）
@@ -31,6 +35,9 @@ public class IntegrationController {
 
     @Autowired
     private DatabaseImportUseCase databaseImportService;
+
+    @Autowired
+    private SqlFileImportUseCase sqlFileImportUseCase;
 
     /**
      * Excel 上传 → SQL 生成 → 血缘分析
@@ -134,5 +141,35 @@ public class IntegrationController {
         } catch (java.io.IOException e) {
             throw new BusinessException(BizCode.EXCEL_PARSE_ERROR, "文件读取失败: " + e.getMessage());
         }
+    }
+
+    // ==================== SQL 文件导入 ====================
+
+    /**
+     * SQL 文件批量导入——上传 .sql 文件，拆分后进行血缘分析
+     * <p>
+     * 支持 multipart/form-data 格式上传，文件中的每条 SQL 语句
+     * 将通过 RocketMQ 异步发送进行血缘分析。
+     *
+     * @param file     上传的 .sql 文件
+     * @param enableAi 是否启用 AI 分析（可选，默认 true）
+     * @return 包含 taskId、totalStatements、fileName 的响应
+     */
+    @PostMapping(value = "/sql-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<Map<String, Object>> importSqlFile(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "enableAi", required = false, defaultValue = "true") boolean enableAi) {
+
+        if (file.isEmpty()) {
+            throw new BusinessException(BizCode.EXCEL_EMPTY);
+        }
+
+        SqlFileImportResult importResult = sqlFileImportUseCase.importSqlFile(file, enableAi);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("taskId", importResult.getTaskId());
+        result.put("totalStatements", importResult.getTotalStatements());
+        result.put("fileName", importResult.getFileName());
+        result.put("message", "SQL 文件已提交分析");
+        return Result.success(result);
     }
 }

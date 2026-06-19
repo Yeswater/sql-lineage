@@ -25,6 +25,18 @@
           <el-icon><Connection /></el-icon>
           数据源
         </el-menu-item>
+        <el-menu-item index="/impact">
+          <el-icon><Sort /></el-icon>
+          影响分析
+        </el-menu-item>
+        <el-menu-item index="/trace">
+          <el-icon><Back /></el-icon>
+          溯源分析
+        </el-menu-item>
+        <el-menu-item index="/import">
+          <el-icon><Upload /></el-icon>
+          批量导入
+        </el-menu-item>
         <el-menu-item index="/errors">
           <el-icon><WarningFilled /></el-icon>
           错误任务
@@ -58,7 +70,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DataAnalysis, List, WarningFilled, Monitor, TrendCharts, Setting, Connection } from '@element-plus/icons-vue'
+import { DataAnalysis, List, WarningFilled, Monitor, TrendCharts, Setting, Connection, Sort, Top, UploadFilled } from '@element-plus/icons-vue'
 import AIChatWidget from './components/AIChatWidget.vue'
 
 const route = useRoute()

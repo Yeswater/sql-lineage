@@ -84,7 +84,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { listAnalyses, analyzeSql } from '../api/lineage'
+import { listAnalyses, analyzeSql, getDashboardStats } from '../api/lineage'
 import { useAnalysisStore } from '../stores/analysisStore'
 import { ElMessage } from 'element-plus'
 
@@ -135,5 +135,18 @@ async function handleAnalyze() {
   finally { analyzing.value = false }
 }
 
-onMounted(fetchRecent)
+onMounted(async () => {
+  try {
+    const stats = await getDashboardStats()
+    if (stats && stats.data) {
+      statCards.value = [
+        { label: '分析总数', value: stats.data.totalAnalyses ?? 0, icon: 'DataAnalysis', color: '#409eff' },
+        { label: '今日新增', value: stats.data.todayAnalyses ?? 0, icon: 'TrendCharts', color: '#67c23a' },
+        { label: '涉及表数', value: stats.data.tableCount ?? 0, icon: 'Collection', color: '#e6a23c' },
+        { label: '错误数', value: stats.data.errorCount ?? 0, icon: 'WarningFilled', color: '#f56c6c' },
+      ]
+    }
+  } catch (e) { /* 错误由拦截器处理 */ }
+  await fetchRecent()
+})
 </script>

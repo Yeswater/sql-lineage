@@ -63,6 +63,13 @@ export function analyzeSql(sqlText) {
   })
 }
 
+/**
+ * 获取工作台统计数据
+ */
+export function getDashboardStats() {
+  return api.get('/dashboard/stats')
+}
+
 export function analyzeRequest(request) {
   return api.post('/analyze', request)
 }
@@ -210,4 +217,80 @@ threadPoolApi.interceptors.response.use(
 /** 获取线程池运行状态 */
 export function getThreadPoolStatus() {
   return threadPoolApi.get('/status')
+}
+
+// ========== 影响分析 API ==========
+const impactApi = axios.create({
+  baseURL: '/api/v1/impact',
+  timeout: 30000
+})
+
+impactApi.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code !== 200) {
+        ElMessage.error(data.message || '请求失败')
+        return Promise.reject(new Error(data.message))
+      }
+      response.data = data.data
+    }
+    return response
+  },
+  (error) => { return Promise.reject(error) }
+)
+
+/**
+ * 影响分析：查询指定表的下游影响范围
+ * @param {string} tableName - 表名
+ * @param {number} depth - 分析深度（默认 10）
+ */
+export function analyzeImpact(tableName, depth = 10) {
+  return impactApi.get('/analyze', { params: { tableName, depth } })
+}
+
+// ========== 溯源分析 API ==========
+const traceApi = axios.create({
+  baseURL: '/api/v1/trace',
+  timeout: 30000
+})
+
+traceApi.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code !== 200) {
+        ElMessage.error(data.message || '请求失败')
+        return Promise.reject(new Error(data.message))
+      }
+      response.data = data.data
+    }
+    return response
+  },
+  (error) => { return Promise.reject(error) }
+)
+
+/**
+ * 溯源分析：查询指定表的上游来源
+ * @param {string} tableName - 表名
+ * @param {number} depth - 分析深度（默认 10）
+ */
+export function analyzeTrace(tableName, depth = 10) {
+  return traceApi.get('/analyze', { params: { tableName, depth } })
+}
+
+// ========== SQL 文件导入 API（复用 integrationApi）==========
+
+/**
+ * 上传 SQL 文件并执行全链路：解析 → 血缘分析
+ * @param {File} file - .sql 文件
+ * @param {boolean} enableAi - 是否启用 AI 增强
+ */
+export function importSqlFile(file, enableAi = true) {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('enableAi', enableAi)
+  return integrationApi.post('/sql-file', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
 }

@@ -23,4 +23,24 @@ public interface LineageRelationMapper extends BaseMapper<LineageRelationEntity>
      * 按分析记录 ID 删除关系
      */
     int deleteByAnalysisId(Long analysisId);
+
+    /**
+     * 影响分析：查询指定表作为源表的所有关系（下游遍历）
+     */
+    List<LineageRelationEntity> selectBySourceTable(String tableName);
+
+    /**
+     * 溯源分析：查询指定表作为目标表的所有关系（上游遍历）
+     */
+    List<LineageRelationEntity> selectByTargetTable(String tableName);
+
+    /**
+     * 获取所有出现过的源表名（去重）
+     */
+    List<String> selectDistinctSourceTables();
+
+    /**
+     * 获取所有出现过的目标表名（去重）
+     */
+    List<String> selectDistinctTargetTables();
 }
