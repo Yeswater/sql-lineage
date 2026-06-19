@@ -48,8 +48,8 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
-    @Qualifier("sqlAnalysisExecutor")
-    private ThreadPoolTaskExecutor sqlAnalysisExecutor;
+    @Qualifier("lineageMqExecutor")
+    private ThreadPoolTaskExecutor lineageMqExecutor;
 
     @Autowired
     @Qualifier("lineageGraph")
@@ -69,8 +69,9 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
 
             log.info("收到 SQL 分析消息: taskId={}, sqlIndex={}", msg.getTaskId(), msg.getSqlIndex());
 
-            // 提交到可动态调整的线程池执行，本方法立即返回（ACK 消息）
-            sqlAnalysisExecutor.submit(() -> processSingleSql(msg));
+            // 提交到 MQ 专用线程池执行，本方法立即返回（ACK 消息）
+            // 队列满时丢弃任务并记录告警日志，不阻塞 MQ 消费线程
+            lineageMqExecutor.submit(() -> processSingleSql(msg));
 
         } catch (Exception e) {
             log.error("MQ 消息解析失败: {}", e.getMessage(), e);

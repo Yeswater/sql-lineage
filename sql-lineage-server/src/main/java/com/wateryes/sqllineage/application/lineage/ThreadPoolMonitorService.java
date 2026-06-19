@@ -32,8 +32,8 @@ public class ThreadPoolMonitorService {
     private ThreadPoolTaskExecutor sqlAnalysisExecutor;
 
     @Autowired
-    @Qualifier("aiCallExecutor")
-    private ThreadPoolTaskExecutor aiCallExecutor;
+    @Qualifier("batchImportExecutor")
+    private ThreadPoolTaskExecutor batchImportExecutor;
 
     @Autowired
     @Qualifier("aiConcurrencySemaphore")
@@ -45,7 +45,8 @@ public class ThreadPoolMonitorService {
     @Autowired
     public void init() {
         registry.put("sql-analysis-executor", sqlAnalysisExecutor);
-        registry.put("ai-call-executor", aiCallExecutor);
+        registry.put("batch-import-executor", batchImportExecutor);
+        // aiCallExecutor 已废弃，不再注册到监控面板
     }
 
     /**
@@ -78,7 +79,7 @@ public class ThreadPoolMonitorService {
     /**
      * 动态调整线程池大小
      *
-     * @param poolName    线程池名称
+     * @param poolName     线程池名称
      * @param corePoolSize 新的核心线程数（>=1）
      * @param maxPoolSize  新的最大线程数（>= corePoolSize）
      */
@@ -97,15 +98,14 @@ public class ThreadPoolMonitorService {
             maxPoolSize = corePoolSize;
         }
 
+        // 先读取旧值，再更新线程池参数，确保日志能准确对比新旧值
+        int oldCore = executor.getCorePoolSize();
+        int oldMax = executor.getMaxPoolSize();
         executor.setCorePoolSize(corePoolSize);
         executor.setMaxPoolSize(maxPoolSize);
 
         log.info("线程池调整: name={}, core={}→{}, max={}→{}",
-                poolName,
-                executor.getThreadPoolExecutor().getCorePoolSize(),
-                corePoolSize,
-                executor.getThreadPoolExecutor().getMaximumPoolSize(),
-                maxPoolSize);
+                poolName, oldCore, corePoolSize, oldMax, maxPoolSize);
 
         return buildStatus(poolName, executor);
     }

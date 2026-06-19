@@ -218,7 +218,13 @@ public class SystemController {
 
     /**
      * AI 智能对话
+     * <p>
+     * 已废弃，由 {@link com.wateryes.sqllineage.interfaces.rest.AiController#chat(Map)} 替代，
+     * 路径为 POST /api/v1/ai/chat。保留兼容直到前端全部迁移。
+     *
+     * @deprecated 使用 AiController#chat(Map) 替代
      */
+    @Deprecated
     @PostMapping("/chat")
     public Result<Map<String, String>> chat(
             @RequestBody Map<String, Object> request) {

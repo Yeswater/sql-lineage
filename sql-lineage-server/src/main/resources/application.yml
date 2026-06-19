@@ -42,15 +42,18 @@ sqlglot:
     url: ${SQLGLOT_SIDECAR_URL:http://localhost:8081}
     timeout: 30000
 
-# Actuator 端点：健康检查与 Prometheus 指标
+# Actuator 端点配置：健康检查、Prometheus 指标、诊断信息
 management:
   endpoints:
     web:
       exposure:
-        include: health,prometheus
+        include: health,info,prometheus,metrics,threaddump,heapdump
+      base-path: /actuator
   endpoint:
     health:
       show-details: always
+    prometheus:
+      enabled: true
   metrics:
     tags:
       application: ${spring.application.name}

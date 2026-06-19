@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.wateryes.sqllineage.application.ai.LineageChatService;
 import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
 import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
 import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
@@ -13,13 +14,14 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysis
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * AI 智能化功能控制器
  * <p>
- * 提供智能表识别、MCP 管理、实时血缘追踪、AI 自动修复等 API。
+ * 提供智能表识别、MCP 管理、实时血缘追踪、AI 自动修复、AI 智能对话等 API。
  * 路径统一前缀 /api/v1/ai。
  *
  * @author wateryes
@@ -39,6 +41,9 @@ public class AiController {
 
     @Autowired
     private McpStatusService mcpStatusService;
+
+    @Autowired(required = false)
+    private LineageChatService aiChatService;
 
     // ========== 智能表识别 ==========
 
@@ -184,5 +189,39 @@ public class AiController {
     public Result<String> rejectFix(@PathVariable Long id) {
         autoFixUseCase.rejectFix(id);
         return Result.success("已拒绝");
+    }
+
+    // ========== AI 智能对话 ==========
+
+    /**
+     * AI 智能对话
+     * <p>
+     * 替换原 SystemController 中的 /api/v1/system/chat 端点。
+     * 基于当前分析上下文进行智能问答。
+     *
+     * @param request 包含 analysisId、message、history（可选）
+     * @return AI 回复内容
+     */
+    @PostMapping("/chat")
+    public Result<Map<String, String>> chat(@RequestBody Map<String, Object> request) {
+        if (aiChatService == null) {
+            return Result.error(503, "AI 聊天服务未启用");
+        }
+
+        Long analysisId = request.get("analysisId") != null
+                ? Long.valueOf(request.get("analysisId").toString()) : null;
+        String message = request.get("message") != null
+                ? request.get("message").toString() : "";
+        String history = request.get("history") != null
+                ? request.get("history").toString() : "[]";
+
+        if (message.isBlank()) {
+            return Result.badRequest("消息不能为空");
+        }
+
+        String reply = aiChatService.chat(analysisId, message, history);
+        Map<String, String> result = new HashMap<>();
+        result.put("reply", reply);
+        return Result.success(result);
     }
 }
