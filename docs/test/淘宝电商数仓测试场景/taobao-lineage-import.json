@@ -1,0 +1,21 @@
+{
+  "scenario": "淘宝电商数仓",
+  "version": "1.0",
+  "etlJobs": [
+    {
+      "jobName": "TC-01",
+      "layer": "ODS→DWD",
+      "sqlText": "INSERT INTO dwd.fact_order (\n    order_id, user_id, user_name, shop_id, shop_name,\n    prod_id, prod_name, cat_id, cat_name, brand,\n    order_amt, discount_amt, pay_amt, cost_price, order_status,\n    order_date, order_time, pay_time, delivery_time, confirm_time\n)\nSELECT\n    o.order_id,\n    o.user_id,\n    COALESCE(u.user_name, '未知用户')         AS user_name,\n    o.shop_id,\n    COALESCE(s.shop_name, '未知店铺')         AS shop_name,\n    o.prod_id,\n    COALESCE(p.prod_name, '未知商品')         AS prod_name,\n    o.cat_id,\n    COALESCE(c.cat_name, '未知类目')          AS cat_name,\n    COALESCE(p.brand, '其他')                 AS brand,\n    o.order_amt,\n    o.discount_amt,\n    o.pay_amt,\n    p.cost_price,\n    CASE o.order_status\n        WHEN 'CREATED'    THEN '已创建'\n        WHEN 'PAID'       THEN '已付款'\n        WHEN 'DELIVERED'  THEN '已发货'\n        WHEN 'CONFIRMED'  THEN '已确认'\n        WHEN 'CLOSED'     THEN '已关闭'\n        WHEN 'REFUNDING'  THEN '退款中'\n        ELSE '未知'\n    END                                        AS order_status,\n    o.order_time::DATE                         AS order_date,\n    o.order_time,\n    o.pay_time,\n    o.delivery_time,\n    o.confirm_time\nFROM ods.orders o\nLEFT JOIN ods.users u       ON o.user_id = u.user_id\nLEFT JOIN ods.shops s       ON o.shop_id = s.shop_id\nLEFT JOIN ods.products p    ON o.prod_id = p.prod_id\nLEFT JOIN ods.categories c  ON o.cat_id = c.cat_id\nWHERE o.is_deleted = 0;"
+    },
+    {
+      "jobName": "TC-02",
+      "layer": "ODS→DWD",
+      "sqlText": "INSERT INTO dwd.fact_payment (\n    pay_id, order_id, user_id, shop_id,\n    pay_amt, pay_type, pay_date, pay_time\n)\nSELECT\n    pay_id,\n    order_id,\n    user_id,\n    shop_id,\n    pay_amt,\n    COALESCE(pay_type, 'UNKNOWN') AS pay_type,\n    pay_time::DATE                 AS pay_date,\n    pay_time\nFROM ods.payment\nWHERE is_deleted = 0;"
+    },
+    {
+      "jobName": "TC-03",
+      "layer": "ODS→DWD",
+      "sqlText": "INSERT INTO dwd.fact_refund (\n    refund_id, order_id, user_id, shop_id,\n    refund_amt, refund_reason, refund_type, refund_status,\n    apply_date, apply_time, finish_time\n)\nSELECT\n    refund_id,\n    order_id,\n    user_id,\n    shop_id,\n    refund_amt,\n    COALESCE(refund_reason, '未填写原因') AS refund_reason,\n    COALESCE(refund_type, 'FULL')        AS refund_type,\n    CASE refund_status\n        WHEN 'APPLIED'   THEN '已申请'\n        WHEN 'AUDITING'  THEN '审核中'\n        WHEN 'APPROVED'  THEN '已通过'\n        WHEN 'REJECTED'  THEN '已驳回'\n        WHEN 'FINISHED'  THEN '已完成'\n        ELSE '未知'\n    END                                    AS refund_status,\n    apply_time::DATE                       AS apply_date,\n    apply_time,\n    finish_time\nFROM ods.refund\nWHERE is_deleted = 0;"
+    }
+  ]
+}

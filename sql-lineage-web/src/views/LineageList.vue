@@ -78,6 +78,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { Upload } from '@element-plus/icons-vue'
 import { listAnalyses, deleteAnalysis } from '../api/lineage'
 import { ElMessage } from 'element-plus'
@@ -89,12 +90,16 @@ import PageShell from '../components/layout/PageShell.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import { formatTime, confidenceLabel, relationTagType as confidenceTagType } from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
+import { useNotificationStore } from '../stores/notificationStore'
 
 const route = useRoute()
 const router = useRouter()
+const notificationStore = useNotificationStore()
+const { importProgressMap, flowNodeUpdateSeq } = storeToRefs(notificationStore)
 
 const loading = ref(true)
 let loadingTimeout = null
+let listRefreshTimer = null
 
 const analyses = ref([])
 const total = ref(0)
@@ -164,9 +169,33 @@ async function handleDelete(id) {
   }
 }
 
-onMounted(() => fetchData())
+/** 防抖刷新，避免 WebSocket 高频推送导致重复请求 */
+function scheduleListRefresh() {
+  if (listRefreshTimer) clearTimeout(listRefreshTimer)
+  listRefreshTimer = setTimeout(() => {
+    listRefreshTimer = null
+    fetchData()
+  }, 800)
+}
+
+const TERMINAL_TASK_STATUS = new Set(['COMPLETED', 'FAILED', 'COMPLETED_WITH_ERRORS'])
+
+watch(importProgressMap, (map) => {
+  const hasTerminal = Object.values(map).some(
+    p => p?.taskStatus && TERMINAL_TASK_STATUS.has(p.taskStatus)
+  )
+  if (hasTerminal) scheduleListRefresh()
+}, { deep: true })
+
+watch(flowNodeUpdateSeq, () => scheduleListRefresh())
+
+onMounted(() => {
+  notificationStore.connectWebSocket()
+  fetchData()
+})
 onBeforeUnmount(() => {
   if (loadingTimeout) clearTimeout(loadingTimeout)
+  if (listRefreshTimer) clearTimeout(listRefreshTimer)
 })
 </script>
 
