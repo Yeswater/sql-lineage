@@ -104,6 +104,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Connection } from '@element-plus/icons-vue'
 import LineageGraph from '../components/LineageGraph.vue'
 import { getRealtimeStats, getRealtimeSqlStream, getRealtimeFlowGraph } from '../api/ai'
+import { formatTime } from '../shared/utils'
 
 const connected = ref(false)
 const mqOnline = ref(false)
@@ -179,14 +180,6 @@ async function loadFlowGraph() {
   } catch {
     flowGraph.value = { nodes: [], relations: [], eventCount: 0, analysisCount: 0 }
   }
-}
-
-function formatTime(t) {
-  if (!t) return '-'
-  const d = new Date(t)
-  if (Number.isNaN(d.getTime())) return '-'
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
 function truncateSql(sql) {

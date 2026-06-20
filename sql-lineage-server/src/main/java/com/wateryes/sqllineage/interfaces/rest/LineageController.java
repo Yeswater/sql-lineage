@@ -160,9 +160,28 @@ public class LineageController {
     @GetMapping("/analyses")
     public Result<IPage<LineageAnalysisEntity>> listAnalyses(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String taskId,
+            @RequestParam(required = false) String confidence,
+            @RequestParam(required = false) Boolean today) {
         Page<LineageAnalysisEntity> pageParam = new Page<>(page, size);
-        IPage<LineageAnalysisEntity> result = analysisMapper.selectPageByOrderByCreatedAtDesc(pageParam);
+        LambdaQueryWrapper<LineageAnalysisEntity> wrapper = new LambdaQueryWrapper<>();
+        if (org.springframework.util.StringUtils.hasText(keyword)) {
+            wrapper.and(w -> w.like(LineageAnalysisEntity::getOriginalSql, keyword)
+                    .or().like(LineageAnalysisEntity::getSummary, keyword));
+        }
+        if (org.springframework.util.StringUtils.hasText(taskId)) {
+            wrapper.eq(LineageAnalysisEntity::getTaskId, taskId);
+        }
+        if (org.springframework.util.StringUtils.hasText(confidence)) {
+            wrapper.eq(LineageAnalysisEntity::getConfidence, confidence);
+        }
+        if (Boolean.TRUE.equals(today)) {
+            wrapper.ge(LineageAnalysisEntity::getCreatedAt, LocalDateTime.of(LocalDate.now(), LocalTime.MIN));
+        }
+        wrapper.orderByDesc(LineageAnalysisEntity::getCreatedAt);
+        IPage<LineageAnalysisEntity> result = analysisMapper.selectPage(pageParam, wrapper);
         return Result.success(result);
     }
 

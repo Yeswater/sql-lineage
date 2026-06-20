@@ -52,16 +52,11 @@
 import { computed } from 'vue'
 import { Bell, WarningFilled, CircleCheckFilled, CircleCloseFilled, Link, Connection, DataBoard } from '@element-plus/icons-vue'
 import { useNotificationStore } from '../../stores/notificationStore'
-import dayjs from 'dayjs'
+import { formatTime } from '../../shared/utils'
 
 const store = useNotificationStore()
 
 const displayNotifications = computed(() => store.notifications.slice(0, 10))
-
-function formatTime(time) {
-  if (!time) return '-'
-  return dayjs(time).format('MM-DD HH:mm')
-}
 
 function getTypeColor(type) {
   const map = {

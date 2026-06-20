@@ -84,6 +84,7 @@ import { ref, onMounted } from 'vue'
 import { listDatasources, createDatasource, updateDatasource, deleteDatasource, syncDatasourceMetadata } from '../api/datasource'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
+import { formatTime } from '../shared/utils'
 
 const loading = ref(false)
 const datasources = ref([])
@@ -93,8 +94,6 @@ const saving = ref(false)
 const syncingId = ref(null)
 const form = ref({ name: '', type: 'PostgreSQL', host: '', port: 5432, databaseName: '', username: '', password: '' })
 const editingId = ref(null)
-
-function formatTime(t) { return t ? new Date(t).toLocaleString('zh-CN') : '-' }
 
 async function fetchData() {
   loading.value = true

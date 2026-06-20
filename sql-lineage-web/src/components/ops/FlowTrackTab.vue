@@ -20,17 +20,23 @@
 
     <el-table :data="filteredTasks" v-loading="loading" stripe style="width: 100%">
       <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
-      <el-table-column prop="sqlPreview" label="SQL 预览" min-width="300" show-overflow-tooltip />
+      <el-table-column label="SQL 预览" min-width="220">
+        <template #default="{ row }">
+          <SqlPreviewCell :sql="row.sqlPreview" :max-len="48" />
+        </template>
+      </el-table-column>
       <el-table-column prop="tables" label="涉及表数" width="90" align="center" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="statusType(row.status)" size="small">{{ row.status }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="createdAt" label="创建时间" width="170" />
+      <el-table-column prop="createdAt" label="创建时间" width="180">
+        <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="80" fixed="right">
         <template #default="{ row }">
-          <el-button text size="small" @click="viewDetail(row.taskId)">详情</el-button>
+          <el-button text size="small" @click="openFlowGraph(row.taskId)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -47,16 +53,19 @@
         small
       />
     </div>
+
+    <FlowGraphDialog v-model:visible="graphVisible" :task-id="selectedTaskId" />
   </el-card>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { getRecentTasks } from '../../api/system'
+import FlowGraphDialog from './FlowGraphDialog.vue'
+import SqlPreviewCell from '../common/SqlPreviewCell.vue'
+import { formatTime } from '../../shared/utils'
 
-const router = useRouter()
 const loading = ref(false)
 const tasks = ref([])
 const total = ref(0)
@@ -65,6 +74,8 @@ const pageSize = ref(20)
 const autoRefreshEnabled = ref(true)
 const refreshInterval = ref(10)
 const searchTaskId = ref('')
+const graphVisible = ref(false)
+const selectedTaskId = ref('')
 let refreshTimer = null
 
 const filteredTasks = computed(() => {
@@ -77,7 +88,6 @@ function statusType(status) {
   return map[status] || 'info'
 }
 
-/** 将任务实体映射为表格行 */
 function mapTaskRow(task) {
   return {
     taskId: task.taskId,
@@ -108,8 +118,9 @@ async function fetchData() {
 
 function searchByTaskId() { fetchData() }
 
-function viewDetail(taskId) {
-  router.push({ path: '/lineage', query: { taskId } })
+function openFlowGraph(taskId) {
+  selectedTaskId.value = taskId
+  graphVisible.value = true
 }
 
 onMounted(() => {

@@ -67,4 +67,13 @@
         ORDER BY target_table
     </select>
 
+    <!-- 列级血缘：查询与指定表+列相关的直接关系 -->
+    <select id="selectByTableAndColumn" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM lineage_relation
+        WHERE (target_table LIKE CONCAT('%', #{tableName}, '%') AND LOWER(target_column) = LOWER(#{columnName}))
+           OR (source_table LIKE CONCAT('%', #{tableName}, '%') AND LOWER(source_column) = LOWER(#{columnName}))
+        ORDER BY analysis_id DESC
+    </select>
+
 </mapper>

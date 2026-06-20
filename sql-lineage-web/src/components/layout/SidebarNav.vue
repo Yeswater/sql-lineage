@@ -18,6 +18,10 @@
           <el-icon><List /></el-icon>
           <template #title>血缘分析</template>
         </el-menu-item>
+        <el-menu-item index="/data-browser">
+          <el-icon><Share /></el-icon>
+          <template #title>血缘浏览</template>
+        </el-menu-item>
         <el-menu-item index="/datasources">
           <el-icon><Connection /></el-icon>
           <template #title>数据源</template>
@@ -69,7 +73,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { DataAnalysis, List, Connection, Upload, Monitor, Edit, Tools, Setting } from '@element-plus/icons-vue'
+import { DataAnalysis, List, Share, Connection, Upload, Monitor, Edit, Tools, Setting } from '@element-plus/icons-vue'
 
 defineProps({
   collapsed: {

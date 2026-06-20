@@ -42,8 +42,13 @@ export function analyzeTrace(tableName: string, depth = 10) {
 // ---------- 分析记录 ----------
 
 /** 分页查询分析列表 */
-export function listAnalyses(page = 0, size = 20) {
-  return api.get('/sqllineage/analyses', { params: { page, size } })
+export function listAnalyses(page = 1, size = 20, filters: Record<string, string> = {}) {
+  const params: Record<string, string | number> = { page, size }
+  if (filters.keyword) params.keyword = filters.keyword
+  if (filters.taskId) params.taskId = filters.taskId
+  if (filters.confidence) params.confidence = filters.confidence
+  if (filters.today === '1' || filters.today === 'true') params.today = true
+  return api.get('/sqllineage/analyses', { params })
 }
 
 /** 查询分析详情 */

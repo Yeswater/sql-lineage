@@ -10,6 +10,7 @@ import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AutoFixLogEntity;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AutoFixLogMapper;
 import com.wateryes.sqllineage.domain.lineage.model.ConfidenceLevel;
+import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
@@ -20,8 +21,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.util.StringUtils;
+
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * AI 自动修复用例
@@ -53,11 +57,38 @@ public class AutoFixUseCase {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
-     * 分页查询 CONFLICT 状态的分析记录
+     * 分页查询 CONFLICT 审核列表（含最新审核状态）
      *
-     * @param page 页码
-     * @param size 每页条数
+     * @param page      页码
+     * @param size      每页条数
+     * @param fixAction 审核状态筛选：ALL / PENDING / APPLIED / REJECTED
      * @return 分页结果
+     */
+    public IPage<ConflictReviewVO> listConflictReviews(int page, int size, String fixAction) {
+        List<LineageAnalysisEntity> allConflicts = analysisMapper.selectList(
+                new LambdaQueryWrapper<LineageAnalysisEntity>()
+                        .eq(LineageAnalysisEntity::getConfidence, ConfidenceLevel.CONFLICT.name())
+                        .orderByDesc(LineageAnalysisEntity::getCreatedAt));
+
+        List<ConflictReviewVO> filtered = allConflicts.stream()
+                .map(this::toConflictReviewVO)
+                .filter(vo -> matchesFixAction(vo, fixAction))
+                .collect(Collectors.toList());
+
+        int total = filtered.size();
+        int fromIndex = Math.max(0, (page - 1) * size);
+        int toIndex = Math.min(fromIndex + size, total);
+        List<ConflictReviewVO> pageRecords = fromIndex >= total
+                ? List.of()
+                : filtered.subList(fromIndex, toIndex);
+
+        Page<ConflictReviewVO> result = new Page<>(page, size, total);
+        result.setRecords(pageRecords);
+        return result;
+    }
+
+    /**
+     * 分页查询 CONFLICT 状态的分析记录（兼容旧接口）
      */
     public IPage<LineageAnalysisEntity> listConflicts(int page, int size) {
         return analysisMapper.selectPage(
@@ -65,6 +96,32 @@ public class AutoFixUseCase {
                 new LambdaQueryWrapper<LineageAnalysisEntity>()
                         .eq(LineageAnalysisEntity::getConfidence, ConfidenceLevel.CONFLICT.name())
                         .orderByDesc(LineageAnalysisEntity::getCreatedAt));
+    }
+
+    private ConflictReviewVO toConflictReviewVO(LineageAnalysisEntity analysis) {
+        ConflictReviewVO vo = new ConflictReviewVO();
+        vo.setId(analysis.getId());
+        vo.setOriginalSql(analysis.getOriginalSql());
+        vo.setSummary(analysis.getSummary());
+        vo.setConfidence(analysis.getConfidence());
+        vo.setSqlType(analysis.getSqlType());
+        vo.setTaskId(analysis.getTaskId());
+        vo.setCreatedAt(analysis.getCreatedAt());
+
+        List<AutoFixLogEntity> logs = autoFixLogMapper.selectList(
+                new LambdaQueryWrapper<AutoFixLogEntity>()
+                        .eq(AutoFixLogEntity::getConflictAnalysisId, analysis.getId())
+                        .orderByDesc(AutoFixLogEntity::getId)
+                        .last("LIMIT 1"));
+        vo.setFixAction(logs.isEmpty() ? "PENDING" : logs.get(0).getFixAction());
+        return vo;
+    }
+
+    private boolean matchesFixAction(ConflictReviewVO vo, String fixAction) {
+        if (!StringUtils.hasText(fixAction) || "ALL".equalsIgnoreCase(fixAction)) {
+            return true;
+        }
+        return fixAction.equalsIgnoreCase(vo.getFixAction());
     }
 
     /**

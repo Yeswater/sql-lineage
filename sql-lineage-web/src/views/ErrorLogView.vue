@@ -96,6 +96,7 @@ import { useRouter } from 'vue-router'
 import { listErrorLogs, retryErrorLog } from '../api/system'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import { formatTime } from '../shared/utils'
 
 const router = useRouter()
 const loading = ref(false)
@@ -106,10 +107,6 @@ const pageSize = ref(20)
 const filterStatus = ref('')
 const retryingId = ref(null)
 const batchRetrying = ref(false)
-
-function formatTime(t) {
-  return t ? new Date(t).toLocaleString('zh-CN') : '-'
-}
 
 function errorTypeTag(type) {
   const map = { AI_TIMEOUT: 'danger', AI_PARSE_ERROR: 'warning', SQL_EMPTY: 'info', DB_ERROR: 'danger', GRAPH_ERROR: 'danger', UNKNOWN: '' }

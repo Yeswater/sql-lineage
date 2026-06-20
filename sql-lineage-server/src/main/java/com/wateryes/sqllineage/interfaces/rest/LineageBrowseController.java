@@ -28,15 +28,17 @@ public class LineageBrowseController {
      *
      * @param tableName 被分析的表名
      * @param direction 查询方向：upstream（仅上游）/ downstream（仅下游）/ both（上下游，默认）
-     * @param depth     最大遍历深度（默认 10）
+     * @param depth      最大遍历深度（默认 10）
+     * @param columnName 可选列名，指定时额外返回列级直接关系
      * @return 包含上下游血缘关系的浏览结果
      */
     @GetMapping
     public Result<LineageBrowseVO> browse(
             @RequestParam String tableName,
             @RequestParam(defaultValue = "both") String direction,
-            @RequestParam(defaultValue = "10") int depth) {
-        LineageBrowseVO vo = lineageQueryService.browse(tableName, direction, depth);
+            @RequestParam(defaultValue = "10") int depth,
+            @RequestParam(required = false) String columnName) {
+        LineageBrowseVO vo = lineageQueryService.browse(tableName, direction, depth, columnName);
         return Result.success(vo);
     }
 }

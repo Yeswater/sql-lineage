@@ -1,29 +1,17 @@
 <template>
   <div class="page-container">
-    <!-- 统计 -->
-    <div style="display: flex; gap: 16px; margin-bottom: 16px">
-      <el-card shadow="never" style="flex: 1">
-        <div>
-          <span style="color: #909399">待审核</span>
-          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #e6a23c">{{ pendingCount }}</span>
-        </div>
-      </el-card>
-      <el-card shadow="never" style="flex: 1">
-        <div>
-          <span style="color: #909399">已审核</span>
-          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #67c23a">{{ appliedCount }}</span>
-        </div>
-      </el-card>
-      <el-card shadow="never" style="flex: 1">
-        <div>
-          <span style="color: #909399">已忽略</span>
-          <span style="margin-left: 8px; font-size: 20px; font-weight: bold; color: #909399">{{ rejectedCount }}</span>
-        </div>
-      </el-card>
-    </div>
-
     <el-card shadow="never">
-      <template #header><strong>CONFLICT 审核列表</strong></template>
+      <template #header>
+        <div class="header-row">
+          <strong>CONFLICT 审核列表</strong>
+          <el-select v-model="fixActionFilter" style="width: 140px" @change="loadConflicts">
+            <el-option label="全部" value="ALL" />
+            <el-option label="待审核" value="PENDING" />
+            <el-option label="已采纳" value="APPLIED" />
+            <el-option label="已忽略" value="REJECTED" />
+          </el-select>
+        </div>
+      </template>
 
       <el-table ref="tableRef" :data="conflicts" border size="small" v-loading="loading" row-key="id">
         <el-table-column type="expand">
@@ -88,14 +76,20 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="originalSql" label="SQL 摘要" min-width="400">
+        <el-table-column prop="originalSql" label="SQL 摘要" min-width="220">
           <template #default="{ row }">
-            <div style="font-family: monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">
-              {{ truncateSql(row.originalSql) }}
-            </div>
+            <SqlPreviewCell :sql="row.originalSql" :max-len="48" />
           </template>
         </el-table-column>
-        <el-table-column prop="summary" label="摘要" min-width="200" />
+        <el-table-column prop="fixAction" label="审核状态" width="100">
+          <template #default="{ row }">
+            <el-tag size="small" :type="fixActionTag(row.fixAction)">{{ fixActionLabel(row.fixAction) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="summary" label="摘要" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="createdAt" label="时间" width="180">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="100" align="center">
           <template #default="{ row }">
             <el-button size="small" type="primary" link @click="openDiagnose(row)">诊断</el-button>
@@ -118,9 +112,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listConflicts, analyzeConflict, applyConflictFix, rejectConflictFix } from '../api/ai'
+import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
+import { formatTime } from '../shared/utils'
 
 const conflicts = ref([])
 const loading = ref(false)
@@ -128,25 +124,19 @@ const page = ref(1)
 const size = ref(15)
 const total = ref(0)
 const tableRef = ref(null)
-const sessionApplied = ref(0)
-const sessionRejected = ref(0)
-
-const pendingCount = computed(() => Math.max(0, total.value - sessionApplied.value - sessionRejected.value))
-const appliedCount = computed(() => sessionApplied.value)
-const rejectedCount = computed(() => sessionRejected.value)
+const fixActionFilter = ref('PENDING')
 
 onMounted(() => loadConflicts())
 
 async function loadConflicts() {
   loading.value = true
   try {
-    const data = await listConflicts({ page: page.value, size: size.value })
+    const data = await listConflicts({ page: page.value, size: size.value, fixAction: fixActionFilter.value })
     if (data && data.records) {
       conflicts.value = data.records.map(r => ({
         ...r,
         _analyzing: false,
-        _proposal: null,
-        _fixAction: null
+        _proposal: null
       }))
       total.value = data.total || 0
     }
@@ -155,6 +145,13 @@ async function loadConflicts() {
   } finally {
     loading.value = false
   }
+}
+
+function fixActionLabel(action) {
+  return { PENDING: '待审核', APPLIED: '已采纳', REJECTED: '已忽略' }[action] || action || '待审核'
+}
+function fixActionTag(action) {
+  return { PENDING: 'warning', APPLIED: 'success', REJECTED: 'info' }[action] || 'warning'
 }
 
 function isAiCallFailed(proposal) {
@@ -194,10 +191,8 @@ async function handleApply(row) {
   try {
     await applyConflictFix(row.id)
     ElMessage.success('修复已应用')
-    row._fixAction = 'APPLIED'
     row._proposal = null
     tableRef.value?.toggleRowExpansion(row, false)
-    sessionApplied.value += 1
     await loadConflicts()
   } catch (e) {
     ElMessage.error(e.message || '应用失败')
@@ -208,10 +203,8 @@ async function handleReject(row) {
   try {
     await rejectConflictFix(row.id)
     ElMessage.info('已拒绝')
-    row._fixAction = 'REJECTED'
     row._proposal = null
     tableRef.value?.toggleRowExpansion(row, false)
-    sessionRejected.value += 1
     await loadConflicts()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
@@ -222,14 +215,14 @@ function handleCollapse(row) {
   row._proposal = null
   tableRef.value?.toggleRowExpansion(row, false)
 }
-
-function truncateSql(sql) {
-  if (!sql) return ''
-  return sql.length > 80 ? sql.substring(0, 80) + '...' : sql
-}
 </script>
 
 <style scoped>
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .upstream-error-body {
   margin: 0;
   padding: 8px;

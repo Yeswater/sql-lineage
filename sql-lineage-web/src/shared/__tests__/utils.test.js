@@ -4,7 +4,7 @@ import { formatTime, formatSize, relationTagType, confidenceColor, confidenceLab
 describe('formatTime', () => {
   it('F-009: 应正确格式化正常时间', () => {
     const date = new Date('2026-06-19T10:30:00')
-    expect(formatTime(date)).toBe('2026-06-19 10:30:00')
+    expect(formatTime(date)).toBe('2026/06/19 10:30:00')
   })
 
   it('F-010: null/undefined 应返回短横线', () => {

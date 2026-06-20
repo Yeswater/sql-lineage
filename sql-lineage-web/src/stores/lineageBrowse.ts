@@ -10,6 +10,13 @@ interface BrowseTableNode {
 interface BrowseResult {
   upstream?: BrowseTableNode[]
   downstream?: BrowseTableNode[]
+  columnRelations?: Array<{
+    sourceTable: string
+    sourceColumn: string
+    targetTable: string
+    targetColumn: string
+    relationType: string
+  }>
 }
 
 /**
@@ -17,6 +24,7 @@ interface BrowseResult {
  */
 export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const tableName = ref('')
+  const columnName = ref('')
   const direction = ref('both')
   const depth = ref(10)
   const loading = ref(false)
@@ -32,6 +40,8 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const indirectDownstream = computed(() => downstreamCount.value - directDownstream.value)
   const totalDownstream = computed(() => downstreamCount.value)
 
+  const columnRelations = computed(() => result.value?.columnRelations ?? [])
+
   async function fetchLineage() {
     if (!tableName.value) {
       error.value = '请输入表名'
@@ -40,9 +50,15 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
     loading.value = true
     error.value = null
     try {
-      const res = await api.get<BrowseResult>('/sqllineage/browse', {
-        params: { tableName: tableName.value, direction: direction.value, depth: depth.value }
-      })
+      const params: Record<string, string | number> = {
+        tableName: tableName.value,
+        direction: direction.value,
+        depth: depth.value
+      }
+      if (columnName.value.trim()) {
+        params.columnName = columnName.value.trim()
+      }
+      const res = await api.get<BrowseResult>('/sqllineage/browse', { params })
       result.value = res
     } catch (err: unknown) {
       error.value = err instanceof Error ? err.message : '分析失败'
@@ -54,6 +70,7 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
 
   function reset() {
     tableName.value = ''
+    columnName.value = ''
     direction.value = 'both'
     depth.value = 10
     result.value = null
@@ -61,8 +78,8 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   }
 
   return {
-    tableName, direction, depth, loading, result, error,
-    upstreamCount, downstreamCount,
+    tableName, columnName, direction, depth, loading, result, error,
+    upstreamCount, downstreamCount, columnRelations,
     directUpstream, indirectUpstream, totalUpstream,
     directDownstream, indirectDownstream, totalDownstream,
     fetchLineage, reset

@@ -100,7 +100,7 @@ import { useRouter } from 'vue-router'
 import { Search, Connection, DataAnalysis } from '@element-plus/icons-vue'
 import { search } from '../../api/search'
 import { debounce } from 'lodash-es'
-import dayjs from 'dayjs'
+import { formatTime } from '../../shared/utils'
 
 const props = defineProps({
   visible: { type: Boolean, default: false }
@@ -115,11 +115,6 @@ const loading = ref(false)
 const results = ref(null)
 const selectedIndex = ref(-1)
 const history = ref(JSON.parse(localStorage.getItem('search_history') || '[]'))
-
-function formatTime(time) {
-  if (!time) return '-'
-  return dayjs(time).format('MM-DD HH:mm')
-}
 
 function saveHistory() {
   localStorage.setItem('search_history', JSON.stringify(history.value))

@@ -4,11 +4,15 @@ import com.wateryes.sqllineage.application.lineage.impact.ImpactAnalysisUseCase;
 import com.wateryes.sqllineage.application.lineage.trace.TraceAnalysisUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.ImpactResult;
 import com.wateryes.sqllineage.domain.lineage.model.TraceResult;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.interfaces.rest.dto.LineageBrowseVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -28,11 +32,14 @@ public class LineageQueryService {
 
     private final ImpactAnalysisUseCase impactAnalysisUseCase;
     private final TraceAnalysisUseCase traceAnalysisUseCase;
+    private final LineageRelationMapper relationMapper;
 
     public LineageQueryService(ImpactAnalysisUseCase impactAnalysisUseCase,
-                               TraceAnalysisUseCase traceAnalysisUseCase) {
+                               TraceAnalysisUseCase traceAnalysisUseCase,
+                               LineageRelationMapper relationMapper) {
         this.impactAnalysisUseCase = impactAnalysisUseCase;
         this.traceAnalysisUseCase = traceAnalysisUseCase;
+        this.relationMapper = relationMapper;
     }
 
     /**
@@ -43,8 +50,9 @@ public class LineageQueryService {
      * @param depth     最大遍历深度
      * @return 血缘浏览结果
      */
-    public LineageBrowseVO browse(String tableName, String direction, int depth) {
-        log.info("浏览血缘关系: tableName={}, direction={}, depth={}", tableName, direction, depth);
+    public LineageBrowseVO browse(String tableName, String direction, int depth, String columnName) {
+        log.info("浏览血缘关系: tableName={}, direction={}, depth={}, columnName={}",
+                tableName, direction, depth, columnName);
 
         List<LineageBrowseVO.TableNode> upstream = List.of();
         List<LineageBrowseVO.TableNode> downstream = List.of();
@@ -71,12 +79,45 @@ public class LineageQueryService {
                     : "未找到下游血缘关系";
         }
 
+        List<LineageBrowseVO.ColumnRelationNode> columnRelations = List.of();
+        if (StringUtils.hasText(columnName)) {
+            columnRelations = loadColumnRelations(tableName, columnName);
+        }
+
         return LineageBrowseVO.builder()
                 .upstream(upstream)
                 .downstream(downstream)
                 .upstreamSummary(upstreamSummary)
                 .downstreamSummary(downstreamSummary)
+                .columnRelations(columnRelations)
                 .build();
+    }
+
+    /**
+     * 加载与指定表+列相关的直接关系
+     */
+    private List<LineageBrowseVO.ColumnRelationNode> loadColumnRelations(String tableName, String columnName) {
+        List<LineageRelationEntity> relations;
+        try {
+            relations = relationMapper.selectByTableAndColumn(tableName, columnName);
+        } catch (Exception e) {
+            log.warn("查询列级血缘失败: table={}, column={}, error={}", tableName, columnName, e.getMessage());
+            return List.of();
+        }
+        if (relations == null || relations.isEmpty()) {
+            return List.of();
+        }
+        List<LineageBrowseVO.ColumnRelationNode> nodes = new ArrayList<>();
+        for (LineageRelationEntity rel : relations) {
+            nodes.add(LineageBrowseVO.ColumnRelationNode.builder()
+                    .sourceTable(rel.getSourceTable())
+                    .sourceColumn(rel.getSourceColumn())
+                    .targetTable(rel.getTargetTable())
+                    .targetColumn(rel.getTargetColumn())
+                    .relationType(rel.getRelationType())
+                    .build());
+        }
+        return nodes;
     }
 
     /**

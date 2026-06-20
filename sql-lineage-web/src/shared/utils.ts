@@ -14,9 +14,30 @@ import { CONFIDENCE_COLORS, CONFIDENCE_LABELS, CONFIDENCE_TAG_TYPES } from './co
  * @param {string} format - 格式化模板，默认 YYYY-MM-DD HH:mm:ss
  * @returns {string} 格式化后的时间字符串，空值返回短横线
  */
-export function formatTime(time: string | Date | number | null | undefined, format = 'YYYY-MM-DD HH:mm:ss') {
+export function formatTime(time: string | Date | number | null | undefined, format = 'YYYY/MM/DD HH:mm:ss') {
   if (!time) return '-'
   return dayjs(time).format(format)
+}
+
+/**
+ * 列表用 SQL 摘要截断
+ */
+export function truncateSql(sql: string | null | undefined, maxLen = 48) {
+  if (!sql) return '-'
+  const trimmed = sql.replace(/\s+/g, ' ').trim()
+  if (trimmed.length <= maxLen) return trimmed
+  return trimmed.substring(0, maxLen) + '...'
+}
+
+/**
+ * Hover 展示用：简单 SQL 格式化（关键字换行）
+ */
+export function formatSqlPreview(sql: string | null | undefined) {
+  if (!sql) return ''
+  return sql
+    .replace(/\s+/g, ' ')
+    .replace(/\b(SELECT|FROM|WHERE|JOIN|LEFT JOIN|RIGHT JOIN|INNER JOIN|GROUP BY|ORDER BY|HAVING|INSERT INTO|UPDATE|DELETE FROM|WITH|UNION ALL|UNION|CREATE TABLE|ALTER TABLE)\b/gi, '\n$1')
+    .trim()
 }
 
 /**

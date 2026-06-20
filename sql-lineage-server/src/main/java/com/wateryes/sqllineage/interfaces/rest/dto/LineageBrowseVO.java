@@ -32,6 +32,34 @@ public class LineageBrowseVO {
     /** 下游摘要信息 */
     private String downstreamSummary;
 
+    /** 列级直接关系（指定 columnName 时填充） */
+    private List<ColumnRelationNode> columnRelations;
+
+    /**
+     * 列级关系节点
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ColumnRelationNode {
+
+        /** 源表 */
+        private String sourceTable;
+
+        /** 源列 */
+        private String sourceColumn;
+
+        /** 目标表 */
+        private String targetTable;
+
+        /** 目标列 */
+        private String targetColumn;
+
+        /** 关系类型 */
+        private String relationType;
+    }
+
     /**
      * 表节点信息
      */

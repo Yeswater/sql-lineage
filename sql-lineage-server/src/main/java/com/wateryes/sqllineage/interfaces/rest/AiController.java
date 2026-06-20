@@ -12,7 +12,7 @@ import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeFlowGraphVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
-import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -168,10 +168,11 @@ public class AiController {
      * @return 分页结果
      */
     @GetMapping("/conflicts")
-    public Result<IPage<LineageAnalysisEntity>> listConflicts(
+    public Result<IPage<ConflictReviewVO>> listConflicts(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return Result.success(autoFixUseCase.listConflicts(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "ALL") String fixAction) {
+        return Result.success(autoFixUseCase.listConflictReviews(page, size, fixAction));
     }
 
     /**

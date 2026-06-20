@@ -129,7 +129,7 @@ import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
 import { saveAs } from 'file-saver'
-import { confidenceColor, confidenceLabel } from '../shared/utils'
+import { confidenceColor, confidenceLabel, formatTime } from '../shared/utils'
 
 const route = useRoute()
 const loading = ref(true)
@@ -140,10 +140,6 @@ const analysisId = ref(null)
 const detail = ref({})
 const graphRef = ref(null)
 const showSchemaDialog = ref(false)
-
-function formatTime(t) {
-  return t ? new Date(t).toLocaleString('zh-CN') : '-'
-}
 
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }

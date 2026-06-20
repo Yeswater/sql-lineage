@@ -43,4 +43,9 @@ public interface LineageRelationMapper extends BaseMapper<LineageRelationEntity>
      * 获取所有出现过的目标表名（去重）
      */
     List<String> selectDistinctTargetTables();
+
+    /**
+     * 列级血缘：查询与指定表+列相关的直接关系
+     */
+    List<LineageRelationEntity> selectByTableAndColumn(String tableName, String columnName);
 }

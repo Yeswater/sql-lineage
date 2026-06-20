@@ -13,6 +13,15 @@
             style="width: 320px"
           />
         </div>
+        <div class="query-field">
+          <label class="field-label">列名（可选）</label>
+          <el-input
+            v-model="store.columnName"
+            placeholder="如 user_id，查询列级直接关系"
+            clearable
+            style="width: 320px"
+          />
+        </div>
         <el-button type="primary" :loading="store.loading" @click="handleAnalyze">
           {{ store.loading ? '分析中...' : '开始分析' }}
         </el-button>
@@ -105,6 +114,18 @@
           </div>
         </div>
       </div>
+
+      <!-- 列级直接关系 -->
+      <el-card v-if="store.columnRelations.length" shadow="never" class="column-relations-card">
+        <template #header><strong>列级直接关系（{{ store.tableName }}.{{ store.columnName }}）</strong></template>
+        <el-table :data="store.columnRelations" stripe size="small">
+          <el-table-column prop="sourceTable" label="源表" min-width="140" />
+          <el-table-column prop="sourceColumn" label="源列" width="120" />
+          <el-table-column prop="targetTable" label="目标表" min-width="140" />
+          <el-table-column prop="targetColumn" label="目标列" width="120" />
+          <el-table-column prop="relationType" label="关系类型" width="100" />
+        </el-table>
+      </el-card>
 
       <!-- 上下游表格 -->
       <el-card shadow="never" class="result-table-card">
@@ -302,6 +323,10 @@ function goToDetail(tableName) {
 
 .result-table-card {
   margin-top: 16px;
+}
+
+.column-relations-card {
+  margin-bottom: 16px;
 }
 
 .dir-up {

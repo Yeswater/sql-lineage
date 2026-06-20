@@ -54,7 +54,7 @@ class LineageBrowseControllerTest {
                 .downstreamSummary("涉及 2 层、3 张下游表")
                 .build();
 
-        when(lineageQueryService.browse("ods.orders", "both", 10)).thenReturn(vo);
+        when(lineageQueryService.browse("ods.orders", "both", 10, null)).thenReturn(vo);
 
         mockMvc.perform(get("/api/v1/sqllineage/browse")
                         .param("tableName", "ods.orders")
@@ -84,7 +84,7 @@ class LineageBrowseControllerTest {
                 .downstreamSummary("无下游依赖")
                 .build();
 
-        when(lineageQueryService.browse("ods.orders", "upstream", 5)).thenReturn(vo);
+        when(lineageQueryService.browse("ods.orders", "upstream", 5, null)).thenReturn(vo);
 
         mockMvc.perform(get("/api/v1/sqllineage/browse")
                         .param("tableName", "ods.orders")
@@ -109,7 +109,7 @@ class LineageBrowseControllerTest {
                 .downstreamSummary("未找到下游血缘关系")
                 .build();
 
-        when(lineageQueryService.browse("not_exist", "both", 5)).thenReturn(vo);
+        when(lineageQueryService.browse("not_exist", "both", 5, null)).thenReturn(vo);
 
         mockMvc.perform(get("/api/v1/sqllineage/browse")
                         .param("tableName", "not_exist")
