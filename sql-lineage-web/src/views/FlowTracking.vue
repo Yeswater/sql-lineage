@@ -24,6 +24,7 @@
         v-loading="loading"
         stripe
         row-key="taskId"
+        :expand-row-keys="expandedTaskIds"
         :height="tableHeight"
         @expand-change="onExpandChange"
       >
@@ -129,6 +130,7 @@ const searchTaskId = ref('')
 const graphVisible = ref(false)
 const selectedBatchTaskId = ref('')
 const selectedSubTask = ref({})
+const expandedTaskIds = ref([])
 let refreshTimer = null
 
 function statusType(status) {
@@ -141,6 +143,7 @@ function subStatusType(status) {
 
 async function fetchData() {
   loading.value = true
+  const expandedBeforeRefresh = [...expandedTaskIds.value]
   try {
     const params = { page: currentPage.value, size: pageSize.value }
     if (searchTaskId.value) params.taskId = searchTaskId.value
@@ -148,9 +151,18 @@ async function fetchData() {
     const records = data?.records || data?.content || []
     tasks.value = records.map(t => ({ ...t, _subTasks: null, _subLoading: false }))
     total.value = data?.total || data?.totalElements || records.length
+    expandedTaskIds.value = expandedBeforeRefresh.filter(id =>
+      tasks.value.some(t => t.taskId === id)
+    )
+    await Promise.all(
+      tasks.value
+        .filter(row => expandedTaskIds.value.includes(row.taskId))
+        .map(row => loadSubTasks(row, true))
+    )
   } catch {
     tasks.value = []
     total.value = 0
+    expandedTaskIds.value = []
   } finally {
     loading.value = false
   }
@@ -170,6 +182,7 @@ async function loadSubTasks(row, force = false) {
 }
 
 function onExpandChange(row, expandedRows) {
+  expandedTaskIds.value = expandedRows.map(r => r.taskId)
   if (expandedRows.some(r => r.taskId === row.taskId)) {
     loadSubTasks(row, true)
   }

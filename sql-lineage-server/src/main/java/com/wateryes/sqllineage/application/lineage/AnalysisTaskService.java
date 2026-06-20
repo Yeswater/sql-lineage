@@ -120,25 +120,25 @@ public class AnalysisTaskService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void incrementCounts(String taskId, int total, int success, int failed, int skipped) {
+        int updated = taskMapper.incrementCounts(taskId, total, success, failed, skipped);
+        if (updated <= 0) {
+            log.warn("递增任务计数失败，任务不存在: taskId={}", taskId);
+            return;
+        }
         AnalysisTaskEntity entity = taskMapper.selectOne(
                 new LambdaQueryWrapper<AnalysisTaskEntity>().eq(AnalysisTaskEntity::getTaskId, taskId));
-        if (entity != null) {
-            entity.setTotalCount(entity.getTotalCount() + total);
-            entity.setSuccessCount(entity.getSuccessCount() + success);
-            entity.setFailedCount(entity.getFailedCount() + failed);
-            entity.setSkippedCount(entity.getSkippedCount() + skipped);
-            taskMapper.updateById(entity);
-
-            // 自动标记完成：成功+失败+跳过 >= 总数，且不是 PENDING（总计=0 或还未初始化）
-            int done = entity.getSuccessCount() + entity.getFailedCount() + entity.getSkippedCount();
-            if (entity.getTotalCount() > 0 && done >= entity.getTotalCount()
-                    && "RUNNING".equals(entity.getTaskStatus())) {
-                String finalStatus = entity.getFailedCount() > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED";
-                updateTaskStatus(taskId, finalStatus);
-                log.info("MQ 任务自动完成: taskId={}, status={}, total={}, success={}, failed={}",
-                        taskId, finalStatus, entity.getTotalCount(),
-                        entity.getSuccessCount(), entity.getFailedCount());
-            }
+        if (entity == null) {
+            return;
+        }
+        int done = entity.getSuccessCount() + entity.getFailedCount() + entity.getSkippedCount();
+        if (entity.getTotalCount() > 0 && done >= entity.getTotalCount()
+                && ("RUNNING".equals(entity.getTaskStatus()) || "PENDING".equals(entity.getTaskStatus()))) {
+            String finalStatus = entity.getFailedCount() > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED";
+            updateTaskStatus(taskId, finalStatus);
+            log.info("MQ 任务自动完成: taskId={}, status={}, total={}, success={}, failed={}, skipped={}",
+                    taskId, finalStatus, entity.getTotalCount(),
+                    entity.getSuccessCount(), entity.getFailedCount(), entity.getSkippedCount());
+        } else {
             pushProgressIfPresent(entity);
         }
     }

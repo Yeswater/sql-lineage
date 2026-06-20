@@ -25,4 +25,15 @@
         task_status, error_message, started_at, completed_at, created_at, updated_at
     </sql>
 
+    <!-- 原子递增计数，避免并发批处理子任务更新丢失 -->
+    <update id="incrementCounts">
+        UPDATE analysis_task
+        SET total_count = total_count + #{total},
+            success_count = success_count + #{success},
+            failed_count = failed_count + #{failed},
+            skipped_count = skipped_count + #{skipped},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE task_id = #{taskId}
+    </update>
+
 </mapper>
