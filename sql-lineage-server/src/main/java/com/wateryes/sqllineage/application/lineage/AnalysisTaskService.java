@@ -71,8 +71,32 @@ public class AnalysisTaskService {
         taskMapper.update(null, new LambdaUpdateWrapper<AnalysisTaskEntity>()
                 .eq(AnalysisTaskEntity::getTaskId, taskId)
                 .set(AnalysisTaskEntity::getTaskStatus, taskStatus)
-                .set(taskStatus.equals("COMPLETED") || taskStatus.equals("FAILED"),
+                .set(taskStatus.equals("COMPLETED") || taskStatus.equals("FAILED")
+                                || taskStatus.equals("COMPLETED_WITH_ERRORS"),
                         AnalysisTaskEntity::getCompletedAt, LocalDateTime.now()));
+        findByTaskId(taskId).ifPresent(this::pushProgressIfPresent);
+    }
+
+    /**
+     * 批处理全部子任务结束后标记父任务完成并推送进度
+     *
+     * @param taskId 批次任务 ID
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void finalizeBatchTask(String taskId) {
+        AnalysisTaskEntity entity = taskMapper.selectOne(
+                new LambdaQueryWrapper<AnalysisTaskEntity>().eq(AnalysisTaskEntity::getTaskId, taskId));
+        if (entity == null) {
+            return;
+        }
+        int done = entity.getSuccessCount() + entity.getFailedCount() + entity.getSkippedCount();
+        if (entity.getTotalCount() > 0 && done >= entity.getTotalCount()
+                && ("RUNNING".equals(entity.getTaskStatus()) || "PENDING".equals(entity.getTaskStatus()))) {
+            String finalStatus = entity.getFailedCount() > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED";
+            updateTaskStatus(taskId, finalStatus);
+            log.info("批处理任务全部子任务完成: taskId={}, status={}, total={}, done={}",
+                    taskId, finalStatus, entity.getTotalCount(), done);
+        }
     }
 
     /**

@@ -102,7 +102,7 @@ public class SqlLineageOrchestratorService {
         CompletableFuture<Void> allOf = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
         try {
             allOf.get(SQL_ANALYSIS_TIMEOUT_SECONDS * sqlTexts.size(), TimeUnit.SECONDS);
-            taskService.updateTaskStatus(taskId, "COMPLETED");
+            taskService.finalizeBatchTask(taskId);
             log.info("批量分析完成（StateGraph）: taskId={}", taskId);
         } catch (Exception e) {
             taskService.setTaskError(taskId, "批量分析超时或异常: " + e.getMessage());
@@ -154,7 +154,7 @@ public class SqlLineageOrchestratorService {
 
         try {
             allOf.get(SQL_ANALYSIS_TIMEOUT_SECONDS * 2, TimeUnit.SECONDS);
-            taskService.updateTaskStatus(taskId, "COMPLETED");
+            taskService.finalizeBatchTask(taskId);
             log.info("批量分析完成（StateGraph）: taskId={}", taskId);
         } catch (Exception e) {
             taskService.setTaskError(taskId, "批量分析超时或异常: " + e.getMessage());
@@ -176,14 +176,12 @@ public class SqlLineageOrchestratorService {
      * → 5. AI 分析 → 6. 解析响应 → 7. 持久化结果
      */
     private void processSingleSqlWithGraph(String taskId, String sqlText, int index) {
+        String subTaskId = AnalysisFlowNodeService.buildSubTaskId(taskId, index);
         try {
-            // 构建 Graph 初始输入
             Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, index);
-
-            // 编译新的 CompiledGraph 并执行（避免 CompiledGraph 线程安全问题）
             lineageStateGraph.compile().invoke(input);
 
-            // 统计成功
+            flowNodeService.recordGraphEnd(subTaskId, "COMPLETED", "StateGraph 执行到达 END");
             taskService.incrementCounts(taskId, 0, 1, 0, 0);
             log.info("SQL 分析成功（StateGraph）: index={}, sql={}",
                     index, truncate(sqlText, 80));

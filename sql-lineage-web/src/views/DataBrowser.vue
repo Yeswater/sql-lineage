@@ -4,23 +4,44 @@
     <el-card shadow="never" class="query-card">
       <div class="query-row">
         <div class="query-field">
-          <label class="field-label">选择表</label>
-          <el-autocomplete
-            v-model="store.tableName"
-            :fetch-suggestions="searchTableNames"
-            placeholder="输入表名搜索或直接输入"
-            clearable
-            style="width: 320px"
-          />
+          <label class="field-label">数据源</label>
+          <el-select v-model="store.datasourceId" clearable placeholder="全部" style="width: 200px" @change="onDatasourceChange">
+            <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+          </el-select>
+        </div>
+        <div v-if="schemas.length" class="query-field">
+          <label class="field-label">Schema</label>
+          <el-select v-model="store.schemaName" clearable placeholder="全部" style="width: 160px" @change="onSchemaChange">
+            <el-option v-for="s in schemas" :key="s" :label="s" :value="s" />
+          </el-select>
         </div>
         <div class="query-field">
-          <label class="field-label">列名（可选）</label>
-          <el-input
-            v-model="store.columnName"
-            placeholder="如 user_id，查询列级直接关系"
+          <label class="field-label">表</label>
+          <el-select
+            v-model="store.tableName"
+            filterable
             clearable
-            style="width: 320px"
-          />
+            placeholder="选择或输入表名"
+            style="width: 280px"
+            allow-create
+            default-first-option
+          >
+            <el-option v-for="t in tableOptions" :key="t" :label="t" :value="t" />
+          </el-select>
+        </div>
+        <div class="query-field">
+          <label class="field-label">字段</label>
+          <el-select
+            v-model="store.columnName"
+            filterable
+            clearable
+            placeholder="可选"
+            style="width: 180px"
+            allow-create
+            default-first-option
+          >
+            <el-option v-for="c in columnOptions" :key="c" :label="c" :value="c" />
+          </el-select>
         </div>
         <el-button type="primary" :loading="store.loading" @click="handleAnalyze">
           {{ store.loading ? '分析中...' : '开始分析' }}
@@ -152,14 +173,20 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useLineageBrowseStore } from '../stores/lineageBrowse'
+import { listDatasources, listDatasourceSchemas, listDatasourceTables, listDatasourceColumns } from '../api/datasource'
 
 const router = useRouter()
+const route = useRoute()
 const store = useLineageBrowseStore()
 const sortKey = ref('')
 const sortOrder = ref('')
+const datasources = ref([])
+const schemas = ref([])
+const tableOptions = ref([])
+const columnOptions = ref([])
 
 const filteredResults = computed(() => {
   const upstream = (store.result?.upstream || []).map(t => ({
@@ -195,23 +222,60 @@ const filteredResults = computed(() => {
   return all
 })
 
-async function searchTableNames(query, cb) {
-  if (!query || query.length < 1) {
-    cb([])
-    return
-  }
+async function loadDatasources() {
   try {
-    const { default: api } = await import('../api/request')
-    const data = await api.get('/sqllineage/metadata')
-    const keyword = query.toLowerCase()
-    const suggestions = (data || [])
-      .filter(t => (t.tableName || '').toLowerCase().includes(keyword))
-      .map(t => ({ value: t.tableName, label: t.tableName }))
-    cb(suggestions)
+    datasources.value = await listDatasources() || []
   } catch {
-    cb([])
+    datasources.value = []
   }
 }
+
+async function onDatasourceChange() {
+  store.schemaName = ''
+  store.tableName = ''
+  store.columnName = ''
+  schemas.value = []
+  tableOptions.value = []
+  columnOptions.value = []
+  if (!store.datasourceId) return
+  try {
+    schemas.value = await listDatasourceSchemas(store.datasourceId) || []
+    tableOptions.value = await listDatasourceTables(store.datasourceId) || []
+  } catch {
+    schemas.value = []
+    tableOptions.value = []
+  }
+}
+
+async function onSchemaChange() {
+  store.tableName = ''
+  store.columnName = ''
+  columnOptions.value = []
+  if (!store.datasourceId) return
+  try {
+    tableOptions.value = await listDatasourceTables(store.datasourceId, store.schemaName || undefined) || []
+  } catch {
+    tableOptions.value = []
+  }
+}
+
+watch(() => store.tableName, async (table) => {
+  columnOptions.value = []
+  if (!store.datasourceId || !table) return
+  try {
+    columnOptions.value = await listDatasourceColumns(store.datasourceId, table, store.schemaName || undefined) || []
+  } catch {
+    columnOptions.value = []
+  }
+})
+
+watch(() => route.query, (q) => {
+  if (q.table) store.tableName = String(q.table)
+  if (q.column) store.columnName = String(q.column)
+  if (q.table && !store.result) store.fetchLineage()
+}, { immediate: true })
+
+onMounted(loadDatasources)
 
 function handleAnalyze() {
   store.fetchLineage()
@@ -228,11 +292,6 @@ function goToDetail(tableName) {
 </script>
 
 <style scoped>
-.data-browser {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
 .query-card {
   margin-bottom: 16px;
 }

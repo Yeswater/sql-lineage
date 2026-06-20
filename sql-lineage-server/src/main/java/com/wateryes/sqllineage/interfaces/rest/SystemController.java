@@ -8,19 +8,26 @@ import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
 import com.wateryes.sqllineage.application.lineage.TaskQueryUseCase;
 import com.wateryes.sqllineage.application.lineage.SqlLineageOrchestratorService;
 import com.wateryes.sqllineage.application.lineage.ThreadPoolMonitorService;
+import com.wateryes.sqllineage.application.system.SystemConfigUseCase;
 import com.wateryes.sqllineage.application.system.SystemHealthService;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.AnalysisSubTaskVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.SystemConfigItemVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.SystemConfigUpdateItemDTO;
 import com.wateryes.sqllineage.interfaces.rest.dto.SystemHealthSummaryVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.ThreadPoolStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
@@ -63,6 +70,9 @@ public class SystemController {
 
     @Autowired
     private SystemHealthService systemHealthService;
+
+    @Autowired
+    private SystemConfigUseCase systemConfigUseCase;
 
     @Value("${sqlglot.sidecar.url:http://localhost:8081}")
     private String sidecarUrl;
@@ -130,6 +140,47 @@ public class SystemController {
         return taskQueryUseCase.getTaskDetail(taskId)
                 .map(Result::success)
                 .orElseGet(() -> Result.notFound("任务不存在: " + taskId));
+    }
+
+    /**
+     * 列出批次任务下的 SQL 子任务
+     */
+    @GetMapping("/tasks/{taskId}/sub-tasks")
+    public Result<List<AnalysisSubTaskVO>> listSubTasks(@PathVariable String taskId) {
+        return Result.success(taskQueryUseCase.listSubTasks(taskId));
+    }
+
+    // ========== 系统配置 ==========
+
+    /**
+     * 获取全部系统配置（含说明）
+     */
+    @GetMapping("/config")
+    public Result<List<SystemConfigItemVO>> listSystemConfig() {
+        return Result.success(systemConfigUseCase.listAll());
+    }
+
+    /**
+     * 批量更新系统配置
+     */
+    @PutMapping("/config")
+    public Result<Void> updateSystemConfig(@RequestBody List<SystemConfigUpdateItemDTO> items) {
+        systemConfigUseCase.updateBatch(items);
+        return Result.success();
+    }
+
+    /**
+     * 获取 MCP Server 接入 Markdown 文档
+     */
+    @GetMapping("/docs/mcp-integration")
+    public Result<String> getMcpIntegrationDoc() {
+        try {
+            ClassPathResource resource = new ClassPathResource("docs/mcp-server-integration.md");
+            String content = StreamUtils.copyToString(resource.getInputStream(), StandardCharsets.UTF_8);
+            return Result.success(content);
+        } catch (Exception e) {
+            return Result.error(404, "文档不存在");
+        }
     }
 
     // ========== 错误日志管理 ==========

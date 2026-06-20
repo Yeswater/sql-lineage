@@ -30,6 +30,10 @@
           <el-icon><Upload /></el-icon>
           <template #title>批量导入</template>
         </el-menu-item>
+        <el-menu-item index="/flow-tracking">
+          <el-icon><Operation /></el-icon>
+          <template #title>流程跟踪</template>
+        </el-menu-item>
       </div>
 
       <el-divider class="menu-divider" />
@@ -73,7 +77,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { DataAnalysis, List, Share, Connection, Upload, Monitor, Edit, Tools, Setting } from '@element-plus/icons-vue'
+import { DataAnalysis, List, Share, Connection, Upload, Monitor, Edit, Tools, Setting, Operation } from '@element-plus/icons-vue'
 
 defineProps({
   collapsed: {

@@ -12,6 +12,7 @@ import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysis
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.TableMetadataMapper;
 import com.wateryes.sqllineage.interfaces.rest.dto.AnalysisSearchItemVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.BrowseSearchItemVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.SearchResultVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.TableSearchItemVO;
 import org.slf4j.Logger;
@@ -57,7 +58,7 @@ public class GlobalSearchUseCase {
      * 执行全局搜索
      *
      * @param keyword 搜索关键词
-     * @param type    搜索范围：all / table / analysis
+     * @param type    搜索范围：all / table / analysis / browse
      * @param page    页码（0-indexed）
      * @param size    每页条数
      * @return 分类搜索结果
@@ -68,6 +69,7 @@ public class GlobalSearchUseCase {
             return SearchResultVO.builder()
                     .tables(List.of())
                     .analyses(List.of())
+                    .browseItems(List.of())
                     .total(0)
                     .build();
         }
@@ -77,6 +79,7 @@ public class GlobalSearchUseCase {
 
         List<TableSearchItemVO> tables = List.of();
         List<AnalysisSearchItemVO> analyses = List.of();
+        List<BrowseSearchItemVO> browseItems = List.of();
 
         if ("all".equals(scope) || "table".equals(scope)) {
             tables = searchTables(q, limit);
@@ -84,12 +87,43 @@ public class GlobalSearchUseCase {
         if ("all".equals(scope) || "analysis".equals(scope)) {
             analyses = searchAnalyses(q, page, limit);
         }
+        if ("all".equals(scope) || "browse".equals(scope)) {
+            browseItems = searchBrowse(q, limit);
+        }
 
         return SearchResultVO.builder()
                 .tables(tables)
                 .analyses(analyses)
-                .total(tables.size() + analyses.size())
+                .browseItems(browseItems)
+                .total(tables.size() + analyses.size() + browseItems.size())
                 .build();
+    }
+
+    private List<BrowseSearchItemVO> searchBrowse(String keyword, int limit) {
+        Map<String, BrowseSearchItemVO> merged = new LinkedHashMap<>();
+        List<TableMetadataEntity> metadataList = tableMetadataMapper.searchByKeyword(keyword, limit);
+        Map<Long, String> datasourceNames = loadDatasourceNames(metadataList);
+        for (TableMetadataEntity meta : metadataList) {
+            String fullName = buildFullTableName(meta.getSchemaName(), meta.getTableName());
+            merged.put(fullName.toLowerCase(), BrowseSearchItemVO.builder()
+                    .name(fullName)
+                    .tableName(fullName)
+                    .source(datasourceNames.getOrDefault(meta.getDatasourceId(), "元数据"))
+                    .build());
+        }
+        List<String> lineageTables = tableNodeMapper.selectDistinctTableNamesContaining(keyword, limit);
+        for (String tableName : lineageTables) {
+            String key = tableName.toLowerCase();
+            if (!merged.containsKey(key)) {
+                merged.put(key, BrowseSearchItemVO.builder()
+                        .name(tableName)
+                        .tableName(tableName)
+                        .source("血缘分析")
+                        .build());
+            }
+        }
+        List<BrowseSearchItemVO> result = new ArrayList<>(merged.values());
+        return result.size() > limit ? result.subList(0, limit) : result;
     }
 
     private List<TableSearchItemVO> searchTables(String keyword, int limit) {

@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.infrastructure.websocket;
 
 import com.wateryes.sqllineage.application.system.SystemHealthService;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.NotificationVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.SystemHealthSummaryVO;
@@ -63,6 +64,21 @@ public class RealtimePushService {
         payload.put("skippedCount", task.getSkippedCount());
         payload.put("percent", percent);
         eventWebSocketHandler.broadcast("import-progress", payload);
+    }
+
+    /**
+     * 推送 StateGraph 单节点状态变更（供流程跟踪详情实时刷新）
+     *
+     * @param node 流程节点实体
+     */
+    public void pushFlowNodeUpdate(AnalysisFlowNodeEntity node) {
+        if (node == null) {
+            return;
+        }
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("taskId", node.getTaskId());
+        payload.put("node", node);
+        eventWebSocketHandler.broadcast("flow-node-update", payload);
     }
 
     /**

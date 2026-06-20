@@ -12,6 +12,14 @@
             @change="(val) => setTheme(val)"
           />
         </el-form-item>
+        <el-form-item label="流程跟踪自动刷新">
+          <el-switch v-model="flowTrackingAutoRefresh" active-text="开启" inactive-text="关闭" />
+        </el-form-item>
+        <el-collapse v-if="desc('flow_tracking_auto_refresh')" style="margin: -8px 0 0 140px">
+          <el-collapse-item title="查看说明：流程跟踪自动刷新" name="flow_tracking_auto_refresh">
+            <p class="config-desc">{{ desc('flow_tracking_auto_refresh') }}</p>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
     </el-card>
 
@@ -19,15 +27,27 @@
       <template #header><strong>解析引擎配置</strong></template>
       <el-form label-width="140px">
         <el-form-item label="分析模式">
-          <el-select v-model="analyzeMode">
+          <el-select v-model="analyzeMode" style="width: 280px">
             <el-option label="AI 仅模式" value="AI_ONLY" />
             <el-option label="传统解析器仅模式" value="PARSER_ONLY" />
             <el-option label="混合模式（推荐）" value="HYBRID" />
           </el-select>
         </el-form-item>
+        <el-collapse v-if="desc('analyze_mode')" style="margin: -8px 0 16px 140px">
+          <el-collapse-item title="查看说明：分析模式" name="analyze_mode">
+            <p class="config-desc">{{ desc('analyze_mode') }}</p>
+          </el-collapse-item>
+        </el-collapse>
+
         <el-form-item label="AI 增强">
           <el-switch v-model="enableAiEnhance" />
         </el-form-item>
+        <el-collapse v-if="desc('enable_ai_enhance')" style="margin: -8px 0 16px 140px">
+          <el-collapse-item title="查看说明：AI 增强" name="enable_ai_enhance">
+            <p class="config-desc">{{ desc('enable_ai_enhance') }}</p>
+          </el-collapse-item>
+        </el-collapse>
+
         <el-form-item label="解析引擎">
           <el-radio-group v-model="parseEngine" @change="onEngineChange">
             <el-radio-button value="jSqlParser">JSqlParser</el-radio-button>
@@ -35,6 +55,11 @@
             <el-radio-button value="auto">自动选择</el-radio-button>
           </el-radio-group>
         </el-form-item>
+        <el-collapse v-if="desc('parse_engine')" style="margin: -8px 0 16px 140px">
+          <el-collapse-item title="查看说明：解析引擎" name="parse_engine">
+            <p class="config-desc">{{ desc('parse_engine') }}</p>
+          </el-collapse-item>
+        </el-collapse>
 
         <!-- JSqlParser 信息 -->
         <template v-if="parseEngine === 'jSqlParser'">
@@ -153,6 +178,9 @@
 
     <div style="margin-top: 16px">
       <McpSettings />
+      <div style="margin-top: 12px">
+        <el-button type="primary" link @click="$router.push('/settings/mcp-doc')">查看 MCP Server 接入文档</el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -162,12 +190,14 @@ import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAnalysisStore } from '../stores/analysisStore'
 import { getSidecarStatus } from '../api/system'
+import { listSystemConfig } from '../api/systemConfig'
 import { useTheme } from '../composables/useTheme'
 import McpSettings from '../components/McpSettings.vue'
 import { confidenceLegendItems } from '../shared/utils'
 
 const analysisStore = useAnalysisStore()
 const { isDark, setTheme } = useTheme()
+const configItems = ref([])
 
 const analyzeMode = computed({
   get: () => analysisStore.analyzeMode,
@@ -175,11 +205,20 @@ const analyzeMode = computed({
 })
 const enableAiEnhance = computed({
   get: () => analysisStore.enableAiEnhance,
-  set: (v) => analysisStore.toggleAiEnhance()
+  set: (v) => analysisStore.setEnableAiEnhance(v)
+})
+const parseEngine = computed({
+  get: () => analysisStore.parseEngine,
+  set: (v) => analysisStore.setParseEngine(v)
+})
+const flowTrackingAutoRefresh = computed({
+  get: () => analysisStore.flowTrackingAutoRefresh,
+  set: (v) => analysisStore.setFlowTrackingAutoRefresh(v)
 })
 
-/** 当前选择的解析引擎 */
-const parseEngine = ref('jSqlParser')
+function desc(key) {
+  return configItems.value.find(c => c.configKey === key)?.description || ''
+}
 
 /** Sidecar 状态 */
 const sidecarConnected = ref(false)
@@ -211,7 +250,12 @@ function onEngineChange() {
 }
 
 /** 页面加载时自动检查 Sidecar 状态 */
-onMounted(() => {
+onMounted(async () => {
+  try {
+    configItems.value = await listSystemConfig() || []
+  } catch {
+    configItems.value = []
+  }
   if (parseEngine.value === 'sqlGlot' || parseEngine.value === 'auto') {
     checkSidecarStatus()
   }
@@ -258,3 +302,12 @@ async function handleTestConnection() {
 
 const confidenceColors = confidenceLegendItems()
 </script>
+
+<style scoped>
+.config-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+</style>

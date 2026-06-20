@@ -22,6 +22,9 @@ public class SearchResultVO {
     /** 分析记录搜索结果 */
     private List<AnalysisSearchItemVO> analyses;
 
+    /** 血缘浏览搜索结果 */
+    private List<BrowseSearchItemVO> browseItems;
+
     /** 命中总数 */
     private int total;
 }

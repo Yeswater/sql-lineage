@@ -4,13 +4,18 @@
       <div class="header-row">
         <div class="header-left">
           <strong>SQL 解析流程状态</strong>
-          <el-tag v-if="autoRefreshEnabled" type="success" size="small" effect="dark">
+          <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small" effect="dark">
             实时刷新中 {{ refreshInterval }}s
           </el-tag>
-          <el-tag v-else type="info" size="small">暂停</el-tag>
+          <el-tag v-else type="info" size="small">手动刷新</el-tag>
         </div>
         <div class="header-right">
-          <el-switch v-model="autoRefreshEnabled" active-text="自动刷新" inactive-text="手动" style="margin-right: 8px" />
+          <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small" effect="dark">
+            自动刷新 {{ refreshInterval }}s
+          </el-tag>
+          <el-button @click="fetchData" :loading="loading">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
           <el-input v-model="searchTaskId" placeholder="输入任务 ID 查询" style="width: 280px" clearable @keyup.enter="searchByTaskId">
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
@@ -60,18 +65,22 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { Search } from '@element-plus/icons-vue'
+import { storeToRefs } from 'pinia'
+import { Search, Refresh } from '@element-plus/icons-vue'
 import { getRecentTasks } from '../../api/system'
+import { useAnalysisStore } from '../../stores/analysisStore'
 import FlowGraphDialog from './FlowGraphDialog.vue'
 import SqlPreviewCell from '../common/SqlPreviewCell.vue'
 import { formatTime } from '../../shared/utils'
+
+const analysisStore = useAnalysisStore()
+const { flowTrackingAutoRefresh } = storeToRefs(analysisStore)
 
 const loading = ref(false)
 const tasks = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
-const autoRefreshEnabled = ref(true)
 const refreshInterval = ref(10)
 const searchTaskId = ref('')
 const graphVisible = ref(false)
@@ -123,17 +132,22 @@ function openFlowGraph(taskId) {
   graphVisible.value = true
 }
 
-onMounted(() => {
-  fetchData()
-  if (autoRefreshEnabled.value) {
+function setupRefreshTimer() {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+  if (flowTrackingAutoRefresh.value) {
     refreshTimer = setInterval(fetchData, refreshInterval.value * 1000)
   }
+}
+
+onMounted(() => {
+  fetchData()
+  setupRefreshTimer()
 })
 
-watch(autoRefreshEnabled, (val) => {
-  if (val) { refreshTimer = setInterval(fetchData, refreshInterval.value * 1000) }
-  else if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null }
-})
+watch(flowTrackingAutoRefresh, () => setupRefreshTimer())
 
 onBeforeUnmount(() => {
   if (refreshTimer) clearInterval(refreshTimer)

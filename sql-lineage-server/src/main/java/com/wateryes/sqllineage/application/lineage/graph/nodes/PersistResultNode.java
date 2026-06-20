@@ -72,8 +72,12 @@ public class PersistResultNode extends AbstractGraphNode {
             return updates;
         }
 
-        Long analysisId = doPersist(result, state.getSqlMd5());
+        Long analysisId = doPersist(result, state.getSqlMd5(), state.getTaskId());
         updates.put("analysisId", analysisId);
+        if (analysisId != null) {
+            String subTaskId = AnalysisFlowNodeService.buildSubTaskId(state.getTaskId(), state.getSqlIndex());
+            flowNodeService.bindAnalysisToSubTask(subTaskId, analysisId);
+        }
 
         return updates;
     }
@@ -82,7 +86,7 @@ public class PersistResultNode extends AbstractGraphNode {
      * 执行持久化（在新事务中避免回滚影响 Graph 状态）
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    protected Long doPersist(SqlLineageResult result, String sqlMd5) {
+    protected Long doPersist(SqlLineageResult result, String sqlMd5, String batchTaskId) {
         String sqlText = result.getOriginalSql();
         if (sqlText == null || sqlText.isBlank()) {
             return null;
@@ -98,6 +102,7 @@ public class PersistResultNode extends AbstractGraphNode {
                 .rawResponse(result.getRawResponse())
                 .sqlType(result.getSqlType())
                 .sqlMd5(md5)
+                .taskId(batchTaskId)
                 .confidence(result.getConfidence())
                 .parseSource(result.getParseSource())
                 .build();

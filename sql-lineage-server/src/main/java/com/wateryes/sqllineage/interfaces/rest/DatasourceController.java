@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.interfaces.rest;
 
 import com.wateryes.sqllineage.application.datasource.DatasourceMetadataSyncUseCase;
 import com.wateryes.sqllineage.application.datasource.DatasourceUseCase;
+import com.wateryes.sqllineage.application.datasource.MetadataBrowseFilterUseCase;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.DatasourceEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.DatasourceSyncResultVO;
@@ -21,11 +22,14 @@ public class DatasourceController {
 
     private final DatasourceUseCase datasourceUseCase;
     private final DatasourceMetadataSyncUseCase metadataSyncUseCase;
+    private final MetadataBrowseFilterUseCase browseFilterUseCase;
 
     public DatasourceController(DatasourceUseCase datasourceUseCase,
-                                DatasourceMetadataSyncUseCase metadataSyncUseCase) {
+                                DatasourceMetadataSyncUseCase metadataSyncUseCase,
+                                MetadataBrowseFilterUseCase browseFilterUseCase) {
         this.datasourceUseCase = datasourceUseCase;
         this.metadataSyncUseCase = metadataSyncUseCase;
+        this.browseFilterUseCase = browseFilterUseCase;
     }
 
     /** 查询数据源列表 */
@@ -68,5 +72,26 @@ public class DatasourceController {
     @PostMapping("/{id}/sync")
     public Result<DatasourceSyncResultVO> syncMetadata(@PathVariable Long id) {
         return Result.success(metadataSyncUseCase.syncMetadata(id));
+    }
+
+    /** 列出数据源下已同步的 schema */
+    @GetMapping("/{id}/schemas")
+    public Result<List<String>> listSchemas(@PathVariable Long id) {
+        return Result.success(browseFilterUseCase.listSchemas(id));
+    }
+
+    /** 列出数据源下的表（可选 schema） */
+    @GetMapping("/{id}/tables")
+    public Result<List<String>> listTables(@PathVariable Long id,
+                                          @RequestParam(required = false) String schema) {
+        return Result.success(browseFilterUseCase.listTables(id, schema));
+    }
+
+    /** 列出表的列名 */
+    @GetMapping("/{id}/columns")
+    public Result<List<String>> listColumns(@PathVariable Long id,
+                                           @RequestParam(required = false) String schema,
+                                           @RequestParam String table) {
+        return Result.success(browseFilterUseCase.listColumns(id, schema, table));
     }
 }

@@ -1,0 +1,41 @@
+---
+description: 前端页面布局、分页、表格与系统配置持久化规范
+alwaysApply: true
+---
+
+# 前端 UI 与系统配置规范
+
+## 1. 页面内容区
+
+- 业务页根节点必须使用 `class="page-container"`，**禁止**额外 `max-width` 居中（如血缘浏览曾用的 1200px 限制）
+- 内容区宽度与 `layout.css` 中 `.layout-main` 一致，新增页面先对照 `Dashboard.vue` / `LineageList.vue`
+
+## 2. 分页（强制统一）
+
+- 使用公共组件 `AppPagination` 或常量 `DEFAULT_PAGINATION`（`sql-lineage-web/src/shared/pagination.ts`）
+- 默认 layout：`total, sizes, prev, pager, next, jumper`
+- 默认 `page-sizes`：`[10, 20, 50, 100]`，文案为 Element Plus 中文 locale
+- 禁止各页自定义 `layout="prev, pager, next"` 等不一致写法
+
+## 3. 表格展示
+
+- 长文本列：使用 `show-overflow-tooltip` 或 `SqlPreviewCell`（SQL）
+- 必须展示有业务意义的字段（ID、类型、状态、时间、任务 ID 等），避免仅展示技术字段
+- 列表页须提供筛选区（关键词 / 状态下拉等），筛选变更重置 `currentPage` 为 1
+
+## 4. SQL 展示
+
+- 列表/详情中的 SQL 须支持复制（`SqlPreviewCell` 或带复制按钮的 `pre`）
+- 详情页 SQL 区域须有一键复制
+
+## 5. 系统配置（强制）
+
+- **禁止**仅 Pinia 内存或 localStorage 保存影响分析行为的配置（分析模式、AI 开关、解析引擎等）
+- 须持久化到 `lineage.system_config`，经 `GET/PUT /api/v1/system/config` 读写
+- 设置页每个配置项须有可展开的具体说明（`el-collapse-item` 或等价 UI）
+- 新增同类配置：先加 DB 种子与描述，再在 Settings 注册展示项
+
+## 6. 侧栏与流程跟踪
+
+- 「流程跟踪」归属 **核心业务** 分组，路由 `/flow-tracking`
+- 一次导入 = `analysis_task`；每条 SQL = 子任务（`lineage_analysis` + 子 taskId `#index` 流程节点）

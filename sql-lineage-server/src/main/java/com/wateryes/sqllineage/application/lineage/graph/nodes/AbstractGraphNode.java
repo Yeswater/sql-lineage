@@ -114,7 +114,8 @@ public abstract class AbstractGraphNode implements NodeAction {
         AnalysisState state = new AnalysisState();
         state.setTaskId((String) overallState.value(LineageStateGraph.KEY_TASK_ID).orElse(null));
         state.setSqlText((String) overallState.value(LineageStateGraph.KEY_SQL_TEXT).orElse(null));
-        state.setSqlIndex((Integer) overallState.value(LineageStateGraph.KEY_SQL_INDEX).orElse(0));
+        Object sqlIndexVal = overallState.value(LineageStateGraph.KEY_SQL_INDEX).orElse(0);
+        state.setSqlIndex(sqlIndexVal instanceof Number number ? number.intValue() : 0);
         state.setSqlMd5((String) overallState.value(LineageStateGraph.KEY_SQL_MD5).orElse(null));
         state.setNormalizedSql((String) overallState.value(LineageStateGraph.KEY_NORMALIZED_SQL).orElse(null));
         state.setAiResponse((String) overallState.value(LineageStateGraph.KEY_AI_RESPONSE).orElse(null));
@@ -148,7 +149,8 @@ public abstract class AbstractGraphNode implements NodeAction {
             return state.getFlowNodeId();
         }
         String inputSummary = "SQL: " + truncate(state.getSqlText(), 80);
-        Long nodeIdDb = flowNodeService.createNode(state.getTaskId(), nodeId, nodeOrder, inputSummary);
+        String flowTaskId = AnalysisFlowNodeService.buildSubTaskId(state.getTaskId(), state.getSqlIndex());
+        Long nodeIdDb = flowNodeService.createNode(flowTaskId, nodeId, nodeOrder, inputSummary);
         flowNodeService.markRunning(nodeIdDb);
         return nodeIdDb;
     }

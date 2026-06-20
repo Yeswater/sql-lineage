@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { fetchNotifications, markNotificationRead, markAllNotificationsRead } from '../api/notification'
-import type { HealthStatus, ImportProgressPayload } from '../api/types'
+import type { HealthStatus, ImportProgressPayload, FlowNodeUpdatePayload } from '../api/types'
 
 /**
  * 通知与健康状态管理 Store
@@ -19,6 +19,8 @@ export const useNotificationStore = defineStore('notification', () => {
   })
   const wsConnected = ref(false)
   const importProgressMap = ref<Record<string, ImportProgressPayload>>({})
+  const lastFlowNodeUpdate = ref<FlowNodeUpdatePayload | null>(null)
+  const flowNodeUpdateSeq = ref(0)
 
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -44,6 +46,9 @@ export const useNotificationStore = defineStore('notification', () => {
       } else if (data.type === 'import-progress' && data.payload) {
         const p = data.payload as ImportProgressPayload
         importProgressMap.value[p.taskId] = p
+      } else if (data.type === 'flow-node-update' && data.payload) {
+        lastFlowNodeUpdate.value = data.payload as FlowNodeUpdatePayload
+        flowNodeUpdateSeq.value += 1
       }
     } catch {
       // 忽略解析失败
@@ -158,6 +163,7 @@ export const useNotificationStore = defineStore('notification', () => {
 
   return {
     notifications, healthStatus, wsConnected, unreadCount, importProgressMap,
+    lastFlowNodeUpdate, flowNodeUpdateSeq,
     fetchNotificationList, markRead, markAllRead,
     fetchHealthStatus, setHealthStatus, setWsConnected, addNotification,
     connectWebSocket, disconnectWebSocket, getImportProgress

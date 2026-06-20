@@ -31,4 +31,19 @@ export function syncDatasourceMetadata(id: number | string) {
   return api.post<DatasourceSyncResult>(`/datasources/${id}/sync`)
 }
 
+/** 数据源 schema 列表 */
+export function listDatasourceSchemas(id: number | string) {
+  return api.get<string[]>(`/datasources/${id}/schemas`)
+}
+
+/** 数据源表列表 */
+export function listDatasourceTables(id: number | string, schema?: string) {
+  return api.get<string[]>(`/datasources/${id}/tables`, { params: schema ? { schema } : {} })
+}
+
+/** 数据源列列表 */
+export function listDatasourceColumns(id: number | string, table: string, schema?: string) {
+  return api.get<string[]>(`/datasources/${id}/columns`, { params: { table, schema: schema || undefined } })
+}
+
 export default api

@@ -13,7 +13,12 @@
       <!-- Left: SQL & Summary -->
       <el-col :span="24" :lg="8">
         <el-card shadow="never" style="margin-bottom: 16px">
-          <template #header><strong>SQL 语句</strong></template>
+          <template #header>
+            <div style="display: flex; align-items: center; justify-content: space-between">
+              <strong>SQL 语句</strong>
+              <el-button size="small" @click="copySql">复制 SQL</el-button>
+            </div>
+          </template>
           <pre class="sql-code">{{ detail.analysis?.originalSql }}</pre>
         </el-card>
 
@@ -144,6 +149,20 @@ const showSchemaDialog = ref(false)
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
   return types[type] || 'info'
+}
+
+async function copySql() {
+  const sql = detail.value?.analysis?.originalSql
+  if (!sql) {
+    ElMessage.warning('无可复制的 SQL')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(sql)
+    ElMessage.success('SQL 已复制')
+  } catch {
+    ElMessage.error('复制失败')
+  }
 }
 
 /**

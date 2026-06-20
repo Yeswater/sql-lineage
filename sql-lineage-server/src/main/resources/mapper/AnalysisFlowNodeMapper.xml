@@ -52,4 +52,18 @@
         WHERE id = #{id}
     </update>
 
+    <!-- 按 task_id 前缀查询（子任务） -->
+    <select id="selectByTaskIdPrefix" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM analysis_flow_node
+        WHERE task_id LIKE CONCAT(#{taskIdPrefix}, '%')
+        ORDER BY task_id ASC, node_order ASC, id ASC
+    </select>
+
+    <update id="updateAnalysisIdByTaskId">
+        UPDATE analysis_flow_node
+        SET analysis_id = #{analysisId}
+        WHERE task_id = #{taskId}
+    </update>
+
 </mapper>

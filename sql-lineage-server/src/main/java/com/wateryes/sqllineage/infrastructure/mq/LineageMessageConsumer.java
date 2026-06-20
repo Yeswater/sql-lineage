@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.mq;
 import com.alibaba.cloud.ai.graph.StateGraph;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.AnalysisErrorLogService;
+import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.domain.shared.BizCode;
@@ -62,6 +63,9 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
     @Autowired
     private AnalysisErrorLogService errorLogService;
 
+    @Autowired
+    private AnalysisFlowNodeService flowNodeService;
+
     @Override
     public void onMessage(MessageExt messageExt) {
         SqlAnalysisMessage msg = null;
@@ -112,6 +116,8 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
             Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, sqlIndex, enableAi);
             lineageStateGraph.compile().invoke(input);
 
+            String subTaskId = AnalysisFlowNodeService.buildSubTaskId(taskId, sqlIndex);
+            flowNodeService.recordGraphEnd(subTaskId, "COMPLETED", "StateGraph 执行到达 END");
             taskService.incrementCounts(taskId, 0, 1, 0, 0);
             log.info("MQ SQL 分析成功: taskId={}, sqlIndex={}", taskId, sqlIndex);
 

@@ -25,6 +25,8 @@ interface BrowseResult {
 export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const tableName = ref('')
   const columnName = ref('')
+  const datasourceId = ref<number | null>(null)
+  const schemaName = ref('')
   const direction = ref('both')
   const depth = ref(10)
   const loading = ref(false)
@@ -78,7 +80,7 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   }
 
   return {
-    tableName, columnName, direction, depth, loading, result, error,
+    tableName, columnName, datasourceId, schemaName, direction, depth, loading, result, error,
     upstreamCount, downstreamCount, columnRelations,
     directUpstream, indirectUpstream, totalUpstream,
     directDownstream, indirectDownstream, totalDownstream,

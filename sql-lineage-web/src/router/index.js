@@ -60,9 +60,15 @@ const routes = [
   // === 旧单独运维页面（保留兼容）===
   {
     path: '/flow-tracking',
-    name: 'FlowTrack',
-    component: () => import('../views/FlowTrackView.vue'),
+    name: 'FlowTracking',
+    component: () => import('../views/FlowTracking.vue'),
     meta: { title: '流程跟踪' }
+  },
+  {
+    path: '/settings/mcp-doc',
+    name: 'McpDoc',
+    component: () => import('../views/McpDocView.vue'),
+    meta: { title: 'MCP 接入文档' }
   },
   {
     path: '/errors',

@@ -55,17 +55,12 @@
         </el-table-column>
       </el-table>
 
-      <div class="pagination-row">
-        <el-pagination
-          v-model:current-page="currentPage"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="fetchData"
-          @current-change="fetchData"
-        />
-      </div>
+      <AppPagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :total="total"
+        @change="fetchData"
+      />
 
       <el-empty v-if="!total && !loading" description="暂无分析记录，点击「导入分析」开始" />
     </el-card>
@@ -88,7 +83,9 @@ import { ElMessage } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 import UnifiedImportDialog from '../components/list/UnifiedImportDialog.vue'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
+import AppPagination from '../components/common/AppPagination.vue'
 import { formatTime, confidenceLabel, relationTagType as confidenceTagType } from '../shared/utils'
+import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 
 const route = useRoute()
 const router = useRouter()
@@ -99,7 +96,7 @@ let loadingTimeout = null
 const analyses = ref([])
 const total = ref(0)
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
 const filterKeyword = ref('')
 const filterTaskId = ref('')
 const filterConfidence = ref('')

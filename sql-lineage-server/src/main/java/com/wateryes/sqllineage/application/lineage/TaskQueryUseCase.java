@@ -1,21 +1,33 @@
 package com.wateryes.sqllineage.application.lineage;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
+import com.wateryes.sqllineage.interfaces.rest.dto.AnalysisSubTaskVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 批处理任务查询用例——供 system/integration 等多 Controller 复用
  */
 @Service
 public class TaskQueryUseCase {
+
+    private static final String NODE_PERSIST = "persist_result";
+    private static final String NODE_END = "__end__";
+    private static final String NODE_CHECK_DUP = "check_duplicate";
+    private static final String NODE_EXTRACT = "extract_tables";
 
     @Autowired
     private AnalysisTaskService taskService;
@@ -25,6 +37,203 @@ public class TaskQueryUseCase {
 
     @Autowired
     private AnalysisFlowNodeService flowNodeService;
+
+    @Autowired
+    private LineageAnalysisMapper analysisMapper;
+
+    /**
+     * 列出批次任务下的 SQL 子任务（优先从 analysis_flow_node 聚合）
+     *
+     * @param batchTaskId 批次任务 ID
+     * @return 子任务列表
+     */
+    public List<AnalysisSubTaskVO> listSubTasks(String batchTaskId) {
+        Map<String, AnalysisSubTaskVO> merged = new HashMap<>();
+
+        List<AnalysisFlowNodeEntity> subNodes = flowNodeService.findSubTaskNodes(batchTaskId);
+        Map<String, List<AnalysisFlowNodeEntity>> grouped = subNodes.stream()
+                .collect(Collectors.groupingBy(AnalysisFlowNodeEntity::getTaskId));
+
+        for (Map.Entry<String, List<AnalysisFlowNodeEntity>> entry : grouped.entrySet()) {
+            String subTaskId = entry.getKey();
+            List<AnalysisFlowNodeEntity> nodes = entry.getValue();
+            Long analysisId = nodes.stream()
+                    .map(AnalysisFlowNodeEntity::getAnalysisId)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+
+            AnalysisSubTaskVO vo = AnalysisSubTaskVO.builder()
+                    .batchTaskId(batchTaskId)
+                    .subTaskId(subTaskId)
+                    .sqlIndex(parseSqlIndex(subTaskId, batchTaskId))
+                    .analysisId(analysisId)
+                    .sqlPreview(extractSqlPreview(nodes))
+                    .status(deriveSubTaskStatus(nodes))
+                    .flowNodeCount(nodes.size())
+                    .createdAt(nodes.stream()
+                            .map(AnalysisFlowNodeEntity::getStartedAt)
+                            .filter(Objects::nonNull)
+                            .min(Comparator.naturalOrder())
+                            .orElse(null))
+                    .build();
+
+            enrichFromAnalysis(vo);
+            merged.put(subTaskId, vo);
+        }
+
+        // 兼容：仅有 analysis 记录、尚无 flow 前缀节点的历史数据
+        List<LineageAnalysisEntity> analyses = analysisMapper.selectList(
+                new LambdaQueryWrapper<LineageAnalysisEntity>()
+                        .eq(LineageAnalysisEntity::getTaskId, batchTaskId)
+                        .orderByAsc(LineageAnalysisEntity::getId));
+        int index = 0;
+        for (LineageAnalysisEntity entity : analyses) {
+            String subTaskId = AnalysisFlowNodeService.buildSubTaskId(batchTaskId, index);
+            if (!merged.containsKey(subTaskId)) {
+                AnalysisSubTaskVO vo = AnalysisSubTaskVO.builder()
+                        .batchTaskId(batchTaskId)
+                        .subTaskId(subTaskId)
+                        .sqlIndex(index)
+                        .analysisId(entity.getId())
+                        .sqlPreview(truncate(entity.getOriginalSql(), 120))
+                        .confidence(entity.getConfidence())
+                        .status("COMPLETED")
+                        .flowNodeCount(0)
+                        .createdAt(entity.getCreatedAt())
+                        .build();
+                merged.put(subTaskId, vo);
+            }
+            index++;
+        }
+
+        // 失败且未出现在 flow 分组中的 SQL
+        List<AnalysisErrorLogEntity> errors = errorLogService.findByTaskId(batchTaskId);
+        for (AnalysisErrorLogEntity error : errors) {
+            if ("RESOLVED".equals(error.getRetryStatus())) {
+                continue;
+            }
+            String errSubTaskId = batchTaskId + "#err-" + error.getId();
+            if (merged.containsKey(errSubTaskId)) {
+                continue;
+            }
+            merged.put(errSubTaskId, AnalysisSubTaskVO.builder()
+                    .batchTaskId(batchTaskId)
+                    .subTaskId(errSubTaskId)
+                    .analysisId(null)
+                    .sqlIndex(null)
+                    .sqlPreview(truncate(error.getSqlText(), 120))
+                    .status("FAILED")
+                    .flowNodeCount(0)
+                    .createdAt(error.getCreatedAt())
+                    .build());
+        }
+
+        return merged.values().stream()
+                .sorted(Comparator
+                        .comparing(AnalysisSubTaskVO::getSqlIndex, Comparator.nullsLast(Integer::compareTo))
+                        .thenComparing(AnalysisSubTaskVO::getSubTaskId, Comparator.nullsLast(String::compareTo)))
+                .collect(Collectors.toList());
+    }
+
+    private void enrichFromAnalysis(AnalysisSubTaskVO vo) {
+        if (vo.getAnalysisId() == null) {
+            return;
+        }
+        LineageAnalysisEntity entity = analysisMapper.selectById(vo.getAnalysisId());
+        if (entity == null) {
+            return;
+        }
+        vo.setConfidence(entity.getConfidence());
+        if (vo.getSqlPreview() == null || vo.getSqlPreview().isBlank()) {
+            vo.setSqlPreview(truncate(entity.getOriginalSql(), 120));
+        }
+    }
+
+    private String deriveSubTaskStatus(List<AnalysisFlowNodeEntity> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return "PENDING";
+        }
+        if (nodes.stream().anyMatch(n -> "FAILED".equals(n.getNodeStatus()))) {
+            return "FAILED";
+        }
+        Optional<AnalysisFlowNodeEntity> endNode = nodes.stream()
+                .filter(n -> NODE_END.equals(n.getNodeName()))
+                .findFirst();
+        if (endNode.isPresent()) {
+            String endStatus = endNode.get().getNodeStatus();
+            if ("FAILED".equals(endStatus)) {
+                return "FAILED";
+            }
+            return "COMPLETED";
+        }
+        if (isInferredEndReached(nodes)) {
+            return "COMPLETED";
+        }
+        if (nodes.stream().anyMatch(n -> "RUNNING".equals(n.getNodeStatus()))) {
+            return "RUNNING";
+        }
+        if (nodes.stream().anyMatch(n -> n.getNodeStatus() != null && !"PENDING".equals(n.getNodeStatus()))) {
+            return "RUNNING";
+        }
+        return "PENDING";
+    }
+
+    /**
+     * 兼容历史数据：无 __end__ 记录时根据末节点推断是否已到达 END
+     */
+    private boolean isInferredEndReached(List<AnalysisFlowNodeEntity> nodes) {
+        boolean persistDone = nodes.stream().anyMatch(n ->
+                NODE_PERSIST.equals(n.getNodeName()) && "COMPLETED".equals(n.getNodeStatus()));
+        if (persistDone) {
+            return true;
+        }
+        boolean dupSkipped = nodes.stream().anyMatch(n ->
+                NODE_CHECK_DUP.equals(n.getNodeName()) && "SKIPPED".equals(n.getNodeStatus()));
+        boolean extractStarted = nodes.stream().anyMatch(n ->
+                NODE_EXTRACT.equals(n.getNodeName())
+                        && n.getNodeStatus() != null
+                        && !"PENDING".equals(n.getNodeStatus()));
+        return dupSkipped && !extractStarted;
+    }
+
+    private String extractSqlPreview(List<AnalysisFlowNodeEntity> nodes) {
+        Optional<String> input = nodes.stream()
+                .map(AnalysisFlowNodeEntity::getInputData)
+                .filter(Objects::nonNull)
+                .filter(s -> !s.isBlank())
+                .findFirst();
+        if (input.isEmpty()) {
+            return "";
+        }
+        String text = input.get();
+        if (text.startsWith("SQL: ")) {
+            text = text.substring(5);
+        }
+        return truncate(text, 120);
+    }
+
+    private Integer parseSqlIndex(String subTaskId, String batchTaskId) {
+        if (subTaskId == null || batchTaskId == null || !subTaskId.startsWith(batchTaskId + "#")) {
+            return null;
+        }
+        String suffix = subTaskId.substring(batchTaskId.length() + 1);
+        if (suffix.startsWith("err-")) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(suffix);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private String truncate(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, max) + "...";
+    }
 
     /**
      * 查询任务详情（含错误日志与流程节点）

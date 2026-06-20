@@ -47,8 +47,14 @@ export interface DatasourceSyncResult {
 
 /** WebSocket 事件信封 */
 export interface WsEventEnvelope<T = unknown> {
-  type: 'health' | 'notification' | 'import-progress'
+  type: 'health' | 'notification' | 'import-progress' | 'flow-node-update'
   payload: T
+}
+
+/** 流程节点 WebSocket 推送载荷 */
+export interface FlowNodeUpdatePayload {
+  taskId: string
+  node: Record<string, unknown>
 }
 
 /** 导入进度推送载荷 */

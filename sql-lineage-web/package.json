@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.0",
+    "@vue-flow/core": "^1.48.2",
     "axios": "^1.7.0",
     "d3": "^7.9.0",
     "dayjs": "^1.11.21",

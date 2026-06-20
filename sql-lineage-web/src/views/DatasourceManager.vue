@@ -139,7 +139,9 @@ async function handleSync(row) {
   syncingId.value = row.id
   try {
     const result = await syncDatasourceMetadata(row.id)
-    ElMessage.success(`同步完成：更新 ${result.syncedTables} 表，耗时 ${result.durationMs}ms`)
+    ElMessage.success(
+      `同步完成：新增/更新 ${result.syncedTables} 表，未变更 ${result.unchangedTables ?? 0} 表，失败 ${result.failedTables ?? 0} 表，耗时 ${result.durationMs}ms`
+    )
     fetchData()
   } catch (e) {
     ElMessage.error(e?.message || '同步失败')

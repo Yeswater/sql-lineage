@@ -51,32 +51,47 @@
 
       <!-- 搜索结果 -->
       <div v-else-if="results" class="search-results">
-        <!-- 表搜索结果 -->
         <div v-if="results.tables?.length > 0" class="result-group">
           <div class="result-group-title">表 ({{ results.tables.length }})</div>
           <div
             v-for="(item, idx) in results.tables"
-            :key="item.id"
+            :key="'t-' + item.id"
             class="result-item"
-            :class="{ active: selectedIndex === idx }"
+            :class="{ active: selectedIndex === flatIndex('table', idx) }"
             @click="selectResult('table', idx)"
           >
             <el-icon :size="16" color="#409eff"><Connection /></el-icon>
             <div class="result-content">
               <div class="result-name">{{ item.name }}</div>
-              <div class="result-desc">{{ item.source }} · {{ item.rowCount }} 行 · {{ item.columnCount }} 列</div>
+              <div class="result-desc">{{ item.source }} · {{ item.columnCount }} 列</div>
             </div>
           </div>
         </div>
 
-        <!-- 分析记录结果 -->
+        <div v-if="results.browseItems?.length > 0" class="result-group">
+          <div class="result-group-title">血缘浏览 ({{ results.browseItems.length }})</div>
+          <div
+            v-for="(item, idx) in results.browseItems"
+            :key="'b-' + item.tableName"
+            class="result-item"
+            :class="{ active: selectedIndex === flatIndex('browse', idx) }"
+            @click="selectResult('browse', idx)"
+          >
+            <el-icon :size="16" color="#e6a23c"><Share /></el-icon>
+            <div class="result-content">
+              <div class="result-name">{{ item.name }}</div>
+              <div class="result-desc">{{ item.source }} · 打开血缘浏览</div>
+            </div>
+          </div>
+        </div>
+
         <div v-if="results.analyses?.length > 0" class="result-group">
           <div class="result-group-title">分析记录 ({{ results.analyses.length }})</div>
           <div
             v-for="(item, idx) in results.analyses"
-            :key="item.id"
+            :key="'a-' + item.id"
             class="result-item"
-            :class="{ active: selectedIndex === (results.tables?.length || 0) + idx }"
+            :class="{ active: selectedIndex === flatIndex('analysis', idx) }"
             @click="selectResult('analysis', idx)"
           >
             <el-icon :size="16" color="#67c23a"><DataAnalysis /></el-icon>
@@ -87,7 +102,6 @@
           </div>
         </div>
 
-        <!-- 无结果 -->
         <el-empty v-if="results.total === 0" description="未找到相关结果" :image-size="80" />
       </div>
     </div>
@@ -97,7 +111,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Search, Connection, DataAnalysis } from '@element-plus/icons-vue'
+import { Search, Connection, DataAnalysis, Share } from '@element-plus/icons-vue'
 import { search } from '../../api/search'
 import { debounce } from 'lodash-es'
 import { formatTime } from '../../shared/utils'
@@ -146,7 +160,7 @@ const debouncedSearch = debounce(async (q) => {
   loading.value = true
   try {
     const res = await search({ q, type: 'all', page: 0, size: 10 })
-    results.value = res || { tables: [], analyses: [], total: 0 }
+    results.value = res || { tables: [], browseItems: [], analyses: [], total: 0 }
     selectedIndex.value = -1
   } catch {
     results.value = { tables: [], analyses: [], total: 0 }
@@ -159,36 +173,47 @@ function handleInput(val) {
   debouncedSearch(val)
 }
 
+function flatIndex(type, idx) {
+  const t = results.value?.tables?.length || 0
+  const b = results.value?.browseItems?.length || 0
+  if (type === 'table') return idx
+  if (type === 'browse') return t + idx
+  return t + b + idx
+}
+
+function totalItems() {
+  if (!results.value) return 0
+  return (results.value.tables?.length || 0)
+    + (results.value.browseItems?.length || 0)
+    + (results.value.analyses?.length || 0)
+}
+
 function navigate(dir) {
-  if (!results.value) return
-  const total = (results.value.tables?.length || 0) + (results.value.analyses?.length || 0)
+  const total = totalItems()
   if (total === 0) return
   selectedIndex.value = (selectedIndex.value + dir + total) % total
 }
 
 function handleEnter() {
-  if (selectedIndex.value < 0) return
-  const tableLen = results.value?.tables?.length || 0
-  if (selectedIndex.value < tableLen) {
+  if (selectedIndex.value < 0 || !results.value) return
+  const tLen = results.value.tables?.length || 0
+  const bLen = results.value.browseItems?.length || 0
+  addHistory(query.value)
+  emit('update:visible', false)
+  if (selectedIndex.value < tLen) {
     const item = results.value.tables[selectedIndex.value]
-    addHistory(query.value)
-    emit('update:visible', false)
-    router.push({ path: `/lineage`, query: { search: item.name } })
+    router.push({ path: '/lineage', query: { search: item.name } })
+  } else if (selectedIndex.value < tLen + bLen) {
+    const item = results.value.browseItems[selectedIndex.value - tLen]
+    router.push({ path: '/data-browser', query: { table: item.tableName, column: item.columnName || undefined } })
   } else {
-    const item = results.value.analyses[selectedIndex.value - tableLen]
-    addHistory(query.value)
-    emit('update:visible', false)
+    const item = results.value.analyses[selectedIndex.value - tLen - bLen]
     router.push({ path: `/lineage/${item.id}` })
   }
 }
 
 function selectResult(type, idx) {
-  const tableLen = results.value?.tables?.length || 0
-  if (type === 'table') {
-    selectedIndex.value = idx
-  } else {
-    selectedIndex.value = tableLen + idx
-  }
+  selectedIndex.value = flatIndex(type, idx)
   handleEnter()
 }
 

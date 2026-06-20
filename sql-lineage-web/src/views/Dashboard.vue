@@ -24,7 +24,7 @@
           <el-input v-model="newSql" type="textarea" :rows="6" placeholder="请输入 SQL 语句..." />
           <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px">
             <el-button @click="$router.push({ path: '/lineage', query: { action: 'import' } })">更多导入方式</el-button>
-            <el-button type="primary" :loading="analyzing" @click="handleAnalyze">开始分析</el-button>
+            <el-button type="primary" :loading="submitting" @click="handleAnalyze">开始分析</el-button>
           </div>
         </el-card>
       </el-col>
@@ -58,14 +58,15 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { listAnalyses, analyzeSql, getDashboardStats } from '../api/lineage'
+import { listAnalyses, batchAnalyze, getDashboardStats } from '../api/lineage'
 import { ElMessage } from 'element-plus'
+import { notifyFlowTrackingSubmitted } from '../shared/flowTrackingHint'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import { formatTime } from '../shared/utils'
 
 const router = useRouter()
 const newSql = ref('')
-const analyzing = ref(false)
+const submitting = ref(false)
 const recentAnalyses = ref([])
 
 const statCards = ref([
@@ -89,14 +90,15 @@ async function handleAnalyze() {
     ElMessage.warning('请输入 SQL 语句')
     return
   }
-  analyzing.value = true
+  submitting.value = true
   try {
-    await analyzeSql(newSql.value)
-    ElMessage.success('分析完成')
+    const res = await batchAnalyze([newSql.value.trim()], '工作台单条分析')
+    notifyFlowTrackingSubmitted(router, res?.taskId)
     newSql.value = ''
-    fetchRecent()
+  } catch (e) {
+    ElMessage.error(e?.message || '提交失败')
   } finally {
-    analyzing.value = false
+    submitting.value = false
   }
 }
 

@@ -22,8 +22,8 @@
     </el-tabs>
     <template #footer>
       <el-button @click="dialogVisible = false">取消</el-button>
-      <el-button v-if="activeTab === 'sql'" type="primary" :loading="analyzing" @click="submitSql">
-        {{ analyzing ? '分析中...' : '开始分析' }}
+      <el-button v-if="activeTab === 'sql'" type="primary" :loading="submitting" @click="submitSql">
+        {{ submitting ? '提交中...' : '开始分析' }}
       </el-button>
       <el-button v-if="activeTab === 'excel'" type="primary" :loading="importing" :disabled="!excelFile" @click="submitExcel">
         {{ importing ? '导入中...' : '开始导入' }}
@@ -37,7 +37,8 @@ import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { analyzeSql, importExcelLineage } from '../../api/lineage'
+import { batchAnalyze, importExcelLineage } from '../../api/lineage'
+import { notifyFlowTrackingSubmitted } from '../../shared/flowTrackingHint'
 
 const props = defineProps({
   visible: { type: Boolean, default: false }
@@ -47,7 +48,7 @@ const emit = defineEmits(['update:visible', 'success', 'open-json'])
 const router = useRouter()
 const activeTab = ref('sql')
 const sqlText = ref('')
-const analyzing = ref(false)
+const submitting = ref(false)
 const excelFile = ref(null)
 const importing = ref(false)
 
@@ -67,14 +68,16 @@ async function submitSql() {
     ElMessage.warning('请输入 SQL')
     return
   }
-  analyzing.value = true
+  submitting.value = true
   try {
-    await analyzeSql(sqlText.value)
-    ElMessage.success('分析完成')
+    const res = await batchAnalyze([sqlText.value.trim()], '单条SQL分析')
+    notifyFlowTrackingSubmitted(router, res?.taskId)
     emit('success')
     dialogVisible.value = false
+  } catch (e) {
+    ElMessage.error(e?.message || '提交失败')
   } finally {
-    analyzing.value = false
+    submitting.value = false
   }
 }
 
@@ -82,10 +85,12 @@ async function submitExcel() {
   if (!excelFile.value) return
   importing.value = true
   try {
-    await importExcelLineage(excelFile.value, 'import_table', '', 0)
-    ElMessage.success('Excel 导入已提交')
+    const res = await importExcelLineage(excelFile.value, 'import_table', '', 0)
+    notifyFlowTrackingSubmitted(router, res?.taskId)
     emit('success')
     dialogVisible.value = false
+  } catch (e) {
+    ElMessage.error(e?.message || '导入失败')
   } finally {
     importing.value = false
   }

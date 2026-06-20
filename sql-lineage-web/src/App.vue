@@ -23,14 +23,20 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import TopBar from './components/layout/TopBar.vue'
 import SidebarNav from './components/layout/SidebarNav.vue'
 import StatusBar from './components/layout/StatusBar.vue'
 import AIChatWidget from './components/AIChatWidget.vue'
+import { useAnalysisStore } from './stores/analysisStore'
 
 const route = useRoute()
+const analysisStore = useAnalysisStore()
+
+onMounted(() => {
+  analysisStore.loadSystemConfig()
+})
 
 // 侧栏折叠状态（从 localStorage 恢复，默认展开）
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') === 'true')

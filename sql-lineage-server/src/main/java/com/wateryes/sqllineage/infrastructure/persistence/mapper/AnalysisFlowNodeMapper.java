@@ -43,4 +43,16 @@ public interface AnalysisFlowNodeMapper extends BaseMapper<AnalysisFlowNodeEntit
     int updateNodeStatus(@Param("id") Long id, @Param("nodeStatus") String nodeStatus,
                          @Param("outputData") String outputData, @Param("errorMessage") String errorMessage,
                          @Param("durationMs") Long durationMs, @Param("completedAt") LocalDateTime completedAt);
+
+    /**
+     * 根据任务 ID 前缀查询流程节点（子任务 taskId#index）
+     *
+     * @param taskIdPrefix 任务 ID 前缀
+     */
+    List<AnalysisFlowNodeEntity> selectByTaskIdPrefix(@Param("taskIdPrefix") String taskIdPrefix);
+
+    /**
+     * 按子任务 task_id 批量写入 analysis_id
+     */
+    int updateAnalysisIdByTaskId(@Param("taskId") String taskId, @Param("analysisId") Long analysisId);
 }

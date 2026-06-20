@@ -97,16 +97,12 @@
         </el-table-column>
       </el-table>
 
-      <div style="margin-top: 12px; text-align: center">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          layout="prev, pager, next"
-          small
-          @current-change="loadConflicts"
-        />
-      </div>
+      <AppPagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        :total="total"
+        @change="loadConflicts"
+      />
     </el-card>
   </div>
 </template>
@@ -116,6 +112,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listConflicts, analyzeConflict, applyConflictFix, rejectConflictFix } from '../api/ai'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
+import AppPagination from '../components/common/AppPagination.vue'
 import { formatTime } from '../shared/utils'
 
 const conflicts = ref([])
@@ -124,7 +121,7 @@ const page = ref(1)
 const size = ref(15)
 const total = ref(0)
 const tableRef = ref(null)
-const fixActionFilter = ref('PENDING')
+const fixActionFilter = ref('ALL')
 
 onMounted(() => loadConflicts())
 
