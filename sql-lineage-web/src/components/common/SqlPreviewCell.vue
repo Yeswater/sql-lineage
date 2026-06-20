@@ -7,7 +7,7 @@
     popper-class="sql-preview-popover"
   >
     <template #reference>
-      <span class="sql-preview-ref">{{ displayText }}</span>
+      <span class="sql-preview-ref" :class="{ multiline: lines > 1 }" :style="lineClampStyle">{{ displayText }}</span>
     </template>
     <div class="sql-preview-panel">
       <div class="sql-preview-toolbar">
@@ -29,11 +29,16 @@ import { formatSqlPreview, truncateSql } from '../../shared/utils'
 
 const props = defineProps({
   sql: { type: String, default: '' },
-  maxLen: { type: Number, default: 48 }
+  maxLen: { type: Number, default: 48 },
+  /** 列表展示行数，>1 时启用 line-clamp */
+  lines: { type: Number, default: 1 }
 })
 
 const displayText = computed(() => truncateSql(props.sql, props.maxLen))
 const formattedSql = computed(() => formatSqlPreview(props.sql))
+const lineClampStyle = computed(() =>
+  props.lines > 1 ? { WebkitLineClamp: String(props.lines) } : {}
+)
 
 async function copySql() {
   if (!props.sql) return
@@ -52,6 +57,17 @@ async function copySql() {
   font-size: 12px;
   color: var(--el-text-color-regular);
   cursor: help;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.sql-preview-ref.multiline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-all;
+  line-height: 1.45;
 }
 .sql-preview-panel {
   max-height: 360px;
