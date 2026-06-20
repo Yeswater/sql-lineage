@@ -73,7 +73,11 @@ public class SelectRule implements LineageRule {
                 // 如果未指定源表，取第一个源表
                 sourceTable = ast.getSourceTables().get(0).getTableName();
             }
-            String targetTable = null; // SELECT 本身没有目标表
+            // 纯 SELECT 无物理目标表，按自引用写入（满足 lineage_relation.target_table NOT NULL）
+            if (sourceTable == null || sourceTable.isBlank()) {
+                continue;
+            }
+            String targetTable = sourceTable;
 
             relations.add(LineageRelation.builder()
                     .sourceTable(sourceTable)

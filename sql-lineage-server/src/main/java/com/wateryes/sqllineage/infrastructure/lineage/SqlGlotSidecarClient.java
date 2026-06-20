@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.infrastructure.lineage;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.ParserPort;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
 import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
@@ -178,13 +179,16 @@ public class SqlGlotSidecarClient implements ParserPort {
             List<Map<String, Object>> columns = (List<Map<String, Object>>) response.get("columns");
             if (columns != null) {
                 for (Map<String, Object> col : columns) {
-                    relations.add(LineageRelation.builder()
-                            .sourceTable((String) col.getOrDefault("sourceTable", ""))
-                            .sourceColumn((String) col.getOrDefault("sourceColumn", ""))
-                            .targetTable((String) col.getOrDefault("targetTable", ""))
-                            .targetColumn((String) col.getOrDefault("targetColumn", ""))
-                            .relationType((String) col.getOrDefault("relationType", "DIRECT"))
-                            .build());
+                    LineageRelation relation = LineageRelation.builder()
+                            .sourceTable(readString(col, "sourceTable"))
+                            .sourceColumn(readString(col, "sourceColumn"))
+                            .targetTable(readString(col, "targetTable"))
+                            .targetColumn(readString(col, "targetColumn"))
+                            .relationType(readString(col, "relationType", "DIRECT"))
+                            .build();
+                    if (LineagePersistenceSupport.isPersistable(relation)) {
+                        relations.add(relation);
+                    }
                 }
             }
         }
@@ -284,5 +288,27 @@ public class SqlGlotSidecarClient implements ParserPort {
         if (trimmed.startsWith("DROP")) return "DROP";
         if (trimmed.startsWith("TRUNCATE")) return "TRUNCATE";
         return "UNKNOWN";
+    }
+
+    /**
+     * 从 Sidecar JSON 字段读取字符串（null / 空串统一为空字符串）
+     */
+    private static String readString(Map<String, Object> map, String key) {
+        return readString(map, key, "");
+    }
+
+    /**
+     * 从 Sidecar JSON 字段读取字符串，缺失或 null 时返回默认值
+     */
+    private static String readString(Map<String, Object> map, String key, String defaultValue) {
+        if (map == null) {
+            return defaultValue;
+        }
+        Object value = map.get(key);
+        if (value == null) {
+            return defaultValue;
+        }
+        String text = value.toString();
+        return text.isBlank() ? defaultValue : text;
     }
 }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
@@ -345,7 +346,7 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             }
 
             if (result.getRelations() != null) {
-                for (LineageRelation relation : result.getRelations()) {
+                for (LineageRelation relation : LineagePersistenceSupport.filterPersistable(result.getRelations())) {
                     LineageRelationEntity entity = LineageRelationEntity.builder()
                             .analysisId(analysisId)
                             .sourceTable(relation.getSourceTable())

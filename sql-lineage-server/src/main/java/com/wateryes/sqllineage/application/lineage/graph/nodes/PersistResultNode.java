@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
@@ -135,7 +136,7 @@ public class PersistResultNode extends AbstractGraphNode {
 
         // 批量保存字段关系
         if (result.getRelations() != null) {
-            for (LineageRelation relation : result.getRelations()) {
+            for (LineageRelation relation : LineagePersistenceSupport.filterPersistable(result.getRelations())) {
                 LineageRelationEntity entity = LineageRelationEntity.builder()
                         .analysisId(analysisId)
                         .sourceTable(relation.getSourceTable())

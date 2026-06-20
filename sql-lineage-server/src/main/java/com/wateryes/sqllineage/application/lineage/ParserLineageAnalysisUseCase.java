@@ -24,6 +24,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 /**
  * 解析器血缘分析用例——供实时 CDC 等低延迟场景使用，不依赖 AI 大模型
  * <p>
@@ -244,7 +246,12 @@ public class ParserLineageAnalysisUseCase {
         if (relations == null) {
             return;
         }
-        for (LineageRelation relation : relations) {
+        List<LineageRelation> persistable = LineagePersistenceSupport.filterPersistable(relations);
+        if (persistable.size() < relations.size()) {
+            log.debug("跳过 {} 条缺少源/目标表的字段关系, analysisId={}",
+                    relations.size() - persistable.size(), analysisId);
+        }
+        for (LineageRelation relation : persistable) {
             LineageRelationEntity entity = LineageRelationEntity.builder()
                     .analysisId(analysisId)
                     .sourceTable(relation.getSourceTable())
