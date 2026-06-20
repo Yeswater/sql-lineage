@@ -43,6 +43,12 @@ public class SystemConfigInitializer {
         seedIfAbsent("lineage_graph_wheel_sensitivity", "1.0", "STRING", "血缘图谱缩放灵敏度",
                 "控制滚轮与工具栏放大/缩小按钮的缩放幅度，范围 0.3～3.0，默认 1.0；数值越大缩放越快。",
                 "appearance");
+        seedIfAbsent("lineage_graph_show_edge_type", "true", "BOOLEAN", "血缘图谱展示边类型",
+                "开启后在图谱边上显示关系类型（如 insert、select）；关闭后仅保留边线与置信度颜色。",
+                "appearance");
+        seedIfAbsent("lineage_graph_node_full_name", "false", "BOOLEAN", "血缘图谱节点全名",
+                "开启后节点默认显示 schema.table 全名（如 ods.fees）；关闭时默认仅显示表名（fees）。",
+                "appearance");
     }
 
     private void seedIfAbsent(String key, String value, String valueType, String label,

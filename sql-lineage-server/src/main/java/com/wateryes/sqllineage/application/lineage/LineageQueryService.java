@@ -1,11 +1,13 @@
 package com.wateryes.sqllineage.application.lineage;
 
+import com.wateryes.sqllineage.application.datasource.MetadataBrowseFilterUseCase;
 import com.wateryes.sqllineage.application.lineage.impact.ImpactAnalysisUseCase;
 import com.wateryes.sqllineage.application.lineage.trace.TraceAnalysisUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.ImpactResult;
 import com.wateryes.sqllineage.domain.lineage.model.TraceResult;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.interfaces.rest.dto.GlobalLineageGraphVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.LineageBrowseVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,13 +40,16 @@ public class LineageQueryService {
     private final ImpactAnalysisUseCase impactAnalysisUseCase;
     private final TraceAnalysisUseCase traceAnalysisUseCase;
     private final LineageRelationMapper relationMapper;
+    private final MetadataBrowseFilterUseCase metadataBrowseFilterUseCase;
 
     public LineageQueryService(ImpactAnalysisUseCase impactAnalysisUseCase,
                                TraceAnalysisUseCase traceAnalysisUseCase,
-                               LineageRelationMapper relationMapper) {
+                               LineageRelationMapper relationMapper,
+                               MetadataBrowseFilterUseCase metadataBrowseFilterUseCase) {
         this.impactAnalysisUseCase = impactAnalysisUseCase;
         this.traceAnalysisUseCase = traceAnalysisUseCase;
         this.relationMapper = relationMapper;
+        this.metadataBrowseFilterUseCase = metadataBrowseFilterUseCase;
     }
 
     /**
@@ -99,6 +104,126 @@ public class LineageQueryService {
                 .columnRelations(columnRelations)
                 .tableEdges(tableEdges)
                 .build();
+    }
+
+    /**
+     * 全局表级血缘图谱（可按数据源元数据范围过滤）
+     *
+     * @param datasourceId 数据源 ID，为空时返回全库表级边
+     * @return 力导向图谱节点与边
+     */
+    public GlobalLineageGraphVO globalGraph(Long datasourceId) {
+        Set<String> scopedTables = loadScopedTableNames(datasourceId);
+        List<LineageRelationEntity> relations = relationMapper.selectAllTableRelations();
+        if (relations == null || relations.isEmpty()) {
+            return GlobalLineageGraphVO.builder()
+                    .nodes(List.of())
+                    .edges(List.of())
+                    .summary("暂无表级血缘关系")
+                    .build();
+        }
+
+        Set<String> edgeKeys = new HashSet<>();
+        Map<String, LineageBrowseVO.TableEdge> edgeMap = new HashMap<>();
+        Map<String, Integer> degreeMap = new HashMap<>();
+
+        for (LineageRelationEntity rel : relations) {
+            if (rel.getSourceTable() == null || rel.getTargetTable() == null) {
+                continue;
+            }
+            if (!scopedTables.isEmpty()
+                    && (!tableInScope(rel.getSourceTable(), scopedTables)
+                    || !tableInScope(rel.getTargetTable(), scopedTables))) {
+                continue;
+            }
+            String type = rel.getRelationType() != null ? rel.getRelationType() : "unknown";
+            String key = rel.getSourceTable() + "->" + rel.getTargetTable() + "@" + type;
+            LineageBrowseVO.TableEdge candidate = LineageBrowseVO.TableEdge.builder()
+                    .sourceTable(rel.getSourceTable())
+                    .targetTable(rel.getTargetTable())
+                    .relationType(type)
+                    .confidence(rel.getConfidence())
+                    .parseSource(rel.getParseSource())
+                    .build();
+            if (!edgeKeys.contains(key)) {
+                edgeKeys.add(key);
+                edgeMap.put(key, candidate);
+            } else {
+                LineageBrowseVO.TableEdge existing = edgeMap.get(key);
+                if (existing != null) {
+                    existing.setConfidence(pickConservativeConfidence(existing.getConfidence(), rel.getConfidence()));
+                    if (existing.getParseSource() == null) {
+                        existing.setParseSource(rel.getParseSource());
+                    }
+                }
+            }
+            degreeMap.merge(rel.getSourceTable(), 1, Integer::sum);
+            degreeMap.merge(rel.getTargetTable(), 1, Integer::sum);
+        }
+
+        List<LineageBrowseVO.TableEdge> edges = new ArrayList<>(edgeMap.values());
+        Set<String> nodeNames = new LinkedHashSet<>();
+        if (!scopedTables.isEmpty()) {
+            nodeNames.addAll(scopedTables);
+        }
+        edges.forEach(e -> {
+            nodeNames.add(e.getSourceTable());
+            nodeNames.add(e.getTargetTable());
+        });
+
+        List<GlobalLineageGraphVO.GraphNode> nodes = nodeNames.stream()
+                .map(name -> GlobalLineageGraphVO.GraphNode.builder()
+                        .tableName(name)
+                        .degree(degreeMap.getOrDefault(name, 0))
+                        .build())
+                .toList();
+
+        String summary = edges.isEmpty()
+                ? "当前范围内暂无表级血缘关系"
+                : "共 " + nodes.size() + " 张表、" + edges.size() + " 条表级边";
+
+        return GlobalLineageGraphVO.builder()
+                .nodes(nodes)
+                .edges(edges)
+                .summary(summary)
+                .build();
+    }
+
+    /** 加载数据源下已同步表名集合；datasourceId 为空时不限制 */
+    private Set<String> loadScopedTableNames(Long datasourceId) {
+        if (datasourceId == null) {
+            return Set.of();
+        }
+        Set<String> names = new LinkedHashSet<>();
+        if (metadataBrowseFilterUseCase.requiresSchemaSelection(datasourceId)) {
+            for (String schema : metadataBrowseFilterUseCase.listSchemas(datasourceId)) {
+                names.addAll(metadataBrowseFilterUseCase.listTables(datasourceId, schema));
+            }
+        } else {
+            names.addAll(metadataBrowseFilterUseCase.listTables(datasourceId, null));
+        }
+        return names;
+    }
+
+    /** 判断表名是否落在元数据范围内（支持 schema.table 与短名匹配） */
+    private boolean tableInScope(String tableName, Set<String> scopedTables) {
+        if (tableName == null || scopedTables.isEmpty()) {
+            return true;
+        }
+        if (scopedTables.contains(tableName)) {
+            return true;
+        }
+        String simple = tableName.contains(".") ? tableName.substring(tableName.lastIndexOf('.') + 1) : tableName;
+        for (String scoped : scopedTables) {
+            if (scoped.equals(tableName) || scoped.endsWith("." + simple) || tableName.endsWith("." + simple)) {
+                return true;
+            }
+            String scopedSimple = scoped.contains(".") ? scoped.substring(scoped.lastIndexOf('.') + 1) : scoped;
+            if (simple.equalsIgnoreCase(scopedSimple)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

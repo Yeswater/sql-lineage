@@ -6,6 +6,11 @@ import {
   clampGraphWheelSensitivity,
   parseGraphWheelSensitivity
 } from '../shared/graphZoomSettings'
+import {
+  LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT,
+  LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT,
+  parseBooleanConfigValue
+} from '../shared/lineageGraphDisplaySettings'
 
 export const useAnalysisStore = defineStore('analysis', () => {
   const analyzeMode = ref('HYBRID')
@@ -16,6 +21,10 @@ export const useAnalysisStore = defineStore('analysis', () => {
   const lineageGraphWheelZoom = ref(false)
   /** 血缘图谱滚轮/按钮缩放灵敏度 */
   const lineageGraphWheelSensitivity = ref(GRAPH_WHEEL_SENSITIVITY_DEFAULT)
+  /** 血缘图谱是否在边上展示关系类型 */
+  const lineageGraphShowEdgeType = ref(LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT)
+  /** 血缘图谱节点是否默认展示 schema.table 全名 */
+  const lineageGraphNodeFullName = ref(LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT)
   const currentAnalysisId = ref<number | string | null>(null)
   const configLoaded = ref(false)
 
@@ -50,6 +59,16 @@ export const useAnalysisStore = defineStore('analysis', () => {
     persistConfig('lineage_graph_wheel_sensitivity', clamped.toFixed(1))
   }
 
+  function setLineageGraphShowEdgeType(value: boolean) {
+    lineageGraphShowEdgeType.value = value
+    persistConfig('lineage_graph_show_edge_type', String(value))
+  }
+
+  function setLineageGraphNodeFullName(value: boolean) {
+    lineageGraphNodeFullName.value = value
+    persistConfig('lineage_graph_node_full_name', String(value))
+  }
+
   function setCurrentAnalysis(id: number | string | null) {
     currentAnalysisId.value = id
   }
@@ -69,6 +88,18 @@ export const useAnalysisStore = defineStore('analysis', () => {
         }
         if (item.configKey === 'lineage_graph_wheel_sensitivity') {
           lineageGraphWheelSensitivity.value = parseGraphWheelSensitivity(item.configValue)
+        }
+        if (item.configKey === 'lineage_graph_show_edge_type') {
+          lineageGraphShowEdgeType.value = parseBooleanConfigValue(
+            item.configValue,
+            LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT
+          )
+        }
+        if (item.configKey === 'lineage_graph_node_full_name') {
+          lineageGraphNodeFullName.value = parseBooleanConfigValue(
+            item.configValue,
+            LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT
+          )
         }
       }
     } catch {
@@ -94,6 +125,8 @@ export const useAnalysisStore = defineStore('analysis', () => {
     flowTrackingAutoRefresh,
     lineageGraphWheelZoom,
     lineageGraphWheelSensitivity,
+    lineageGraphShowEdgeType,
+    lineageGraphNodeFullName,
     currentAnalysisId,
     configLoaded,
     setAnalyzeMode,
@@ -102,6 +135,8 @@ export const useAnalysisStore = defineStore('analysis', () => {
     setFlowTrackingAutoRefresh,
     setLineageGraphWheelZoom,
     setLineageGraphWheelSensitivity,
+    setLineageGraphShowEdgeType,
+    setLineageGraphNodeFullName,
     setCurrentAnalysis,
     loadSystemConfig
   }

@@ -1,45 +1,47 @@
 <template>
   <PageShell layout="fill" class="data-browser-shell">
     <div class="browser-layout">
-      <!-- 左侧：Navicat 风格元数据树 -->
+      <!-- 左侧：全部数据源元数据树 -->
       <aside class="metadata-sidebar">
         <div class="sidebar-header">
-          <label class="field-label">数据源</label>
-          <el-select
-            v-model="store.datasourceId"
-            placeholder="请选择"
-            size="small"
-            style="width: 100%; margin-bottom: 8px"
-            @change="onDatasourceChange"
-          >
-            <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
-          </el-select>
+          <label class="field-label">数据源与对象</label>
           <div class="sidebar-actions">
             <el-button size="small" @click="drawerVisible = true">管理</el-button>
-            <el-button size="small" type="primary" :loading="syncingCurrent" :disabled="!store.datasourceId" @click="syncCurrentDatasource">
+            <el-button
+              size="small"
+              type="primary"
+              :loading="syncingCurrent"
+              :disabled="!store.datasourceId"
+              @click="syncCurrentDatasource"
+            >
               同步
             </el-button>
           </div>
         </div>
-        <MetadataObjectTree
+        <AllDatasourceMetadataTree
           ref="metadataTreeRef"
-          :datasource-id="store.datasourceId"
-          :requires-schema="requiresSchema"
+          :datasources="datasources"
+          :selected-datasource-id="store.datasourceId"
+          :selected-table="store.tableName"
+          :selected-column="store.columnName"
           @select="onTreeSelect"
         />
       </aside>
 
-      <!-- 右侧：查询与结果 -->
+      <!-- 右侧：全局图谱 / 单表血缘 -->
       <main class="browser-main">
         <el-card shadow="never" class="query-card">
           <div class="query-row">
             <div class="query-field selection-display">
               <label class="field-label">当前对象</label>
               <span v-if="store.tableName" class="object-path">{{ displayObjectPath }}</span>
+              <span v-else-if="store.datasourceId" class="object-placeholder">
+                {{ globalSummary || '全局表级血缘 · 点击节点或左侧表进入详情' }}
+              </span>
               <span v-else class="object-placeholder">{{ selectionHint }}</span>
             </div>
-            <el-button type="primary" :loading="store.loading" :disabled="!store.tableName" @click="handleAnalyze">
-              {{ store.loading ? '分析中...' : '开始分析' }}
+            <el-button v-if="store.hasTableFocus" @click="backToGlobal">
+              返回全局
             </el-button>
             <el-button
               :disabled="!store.result || exporting"
@@ -63,133 +65,191 @@
               <label class="field-label">深度</label>
               <el-input-number v-model="store.depth" :min="1" :max="20" size="small" style="width: 120px" />
             </div>
+            <div class="query-field query-field-edge-types">
+              <label class="field-label">边类型</label>
+              <el-select
+                v-model="store.edgeTypeFilter"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                clearable
+                filterable
+                size="small"
+                placeholder="全部类型"
+                style="min-width: 220px"
+              >
+                <el-option
+                  v-for="type in relationTypeOptions"
+                  :key="type"
+                  :label="type"
+                  :value="type"
+                />
+              </el-select>
+            </div>
           </div>
         </el-card>
 
-        <div v-if="store.loading && !store.result" class="loading-state">
-          <el-skeleton :rows="5" animated />
-        </div>
-
-        <el-alert
-          v-else-if="store.error"
-          :title="store.error"
-          type="error"
-          show-icon
-          style="margin-top: 16px"
-        >
-          <template #action>
-            <el-button size="small" type="danger" @click="handleAnalyze">重试</el-button>
-          </template>
-        </el-alert>
-
-        <el-empty
-          v-else-if="!store.result"
-          description="请从左侧元数据树选择表，点击分析查看上下游血缘"
-          class="result-empty"
-        />
-
+        <!-- 全局表级图谱 -->
         <div
-          v-else
-          v-loading="store.loading"
-          class="result-panel"
+          v-if="!store.hasTableFocus"
+          v-loading="store.globalLoading"
+          class="global-panel"
         >
-          <el-tabs v-model="resultTab" class="result-tabs" @tab-change="onResultTabChange">
-            <el-tab-pane label="表级图谱" name="table-graph" class="graph-tab-pane">
-              <LineageGraphG6
-                ref="tableGraphRef"
-                layout-mode="browse"
-                fill
-                :render-key="graphRenderKey"
-                :center-table="store.tableName"
-                :direction="store.direction"
-                :max-depth="store.depth"
-                :upstream="store.result?.upstream || []"
-                :downstream="store.result?.downstream || []"
-                :table-edges="store.result?.tableEdges || []"
-              />
-            </el-tab-pane>
-            <el-tab-pane label="字段级图谱" name="column-graph" :disabled="!hasColumnGraph" class="graph-tab-pane">
-              <LineageGraphG6
-                v-if="hasColumnGraph"
-                ref="columnGraphRef"
-                layout-mode="column"
-                fill
-                :render-key="graphRenderKey"
-                :center-table="store.tableName"
-                :center-column="store.columnName"
-                :direction="store.direction"
-                :max-depth="store.depth"
-                :column-relations="store.columnRelations"
-              />
-              <el-empty v-else description="请从左侧树选择列后再分析" />
-            </el-tab-pane>
-            <el-tab-pane label="上下游列表" name="list" class="list-tab-pane">
-              <div class="stat-cards">
-                <div class="stat-group">
-                  <div class="stat-group-label">上游</div>
-                  <div class="stat-card">
-                    <div class="stat-value">{{ filteredStatUpstream.direct }}</div>
-                    <div class="stat-label">直接上游</div>
-                  </div>
-                  <div class="stat-card">
-                    <div class="stat-value">{{ filteredStatUpstream.indirect }}</div>
-                    <div class="stat-label">间接上游</div>
-                  </div>
-                  <div class="stat-card accent">
-                    <div class="stat-value">{{ filteredStatUpstream.total }}</div>
-                    <div class="stat-label">共计上游</div>
-                  </div>
-                </div>
-                <div class="stat-group">
-                  <div class="stat-group-label">下游</div>
-                  <div class="stat-card">
-                    <div class="stat-value">{{ filteredStatDownstream.direct }}</div>
-                    <div class="stat-label">直接下游</div>
-                  </div>
-                  <div class="stat-card">
-                    <div class="stat-value">{{ filteredStatDownstream.indirect }}</div>
-                    <div class="stat-label">间接下游</div>
-                  </div>
-                  <div class="stat-card accent">
-                    <div class="stat-value">{{ filteredStatDownstream.total }}</div>
-                    <div class="stat-label">共计下游</div>
-                  </div>
-                </div>
-              </div>
-
-              <el-card v-if="filteredColumnRelations.length" shadow="never" class="column-relations-card">
-                <template #header><strong>列级直接关系（{{ store.tableName }}.{{ store.columnName }}）</strong></template>
-                <el-table :data="filteredColumnRelations" stripe size="small">
-                  <el-table-column prop="sourceTable" label="源表" min-width="140" />
-                  <el-table-column prop="sourceColumn" label="源列" width="120" />
-                  <el-table-column prop="targetTable" label="目标表" min-width="140" />
-                  <el-table-column prop="targetColumn" label="目标列" width="120" />
-                  <el-table-column prop="relationType" label="关系类型" width="100" />
-                </el-table>
-              </el-card>
-
-              <el-card shadow="never" class="result-table-card">
-                <el-table :data="filteredResults" stripe style="width: 100%" @sort-change="handleSortChange">
-                  <el-table-column label="方向" width="100" prop="directionText" sortable="custom">
-                    <template #default="{ row }">
-                      <span :class="row.direction === 'upstream' ? 'dir-up' : 'dir-down'">
-                        {{ row.directionText }}
-                      </span>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="表名" prop="tableName" min-width="200" sortable="custom" />
-                  <el-table-column label="距离" width="80" prop="depth" sortable="custom" />
-                  <el-table-column label="关系类型" width="140" prop="relationType" sortable="custom" />
-                  <el-table-column label="操作" width="100" fixed="right">
-                    <template #default="{ row }">
-                      <el-button text size="small" @click="goToDetail(row.tableName)">详情</el-button>
-                    </template>
-                  </el-table-column>
-                </el-table>
-              </el-card>
-            </el-tab-pane>
-          </el-tabs>
+          <el-alert
+            v-if="store.globalError"
+            :title="store.globalError"
+            type="warning"
+            show-icon
+            style="margin-bottom: 8px"
+          />
+          <el-empty
+            v-else-if="!store.datasourceId"
+            description="请从左侧选择数据源，查看全局表级血缘"
+            class="result-empty"
+          />
+          <el-empty
+            v-else-if="!globalGraphHasData && !store.globalLoading"
+            description="当前数据源范围内暂无表级血缘，请同步元数据或导入 SQL 分析"
+            class="result-empty"
+          />
+          <LineageGraphG6
+            v-else
+            ref="globalGraphRef"
+            layout-mode="global"
+            fill
+            :render-key="globalRenderKey"
+            :global-nodes="store.globalGraph?.nodes || []"
+            :global-edges="store.globalGraph?.edges || []"
+            :edge-type-filter="store.edgeTypeFilter"
+            @node-click="onGlobalNodeClick"
+          />
         </div>
+
+        <!-- 单表聚焦视图 -->
+        <template v-else>
+          <div v-if="store.loading && !store.result" class="loading-state">
+            <el-skeleton :rows="5" animated />
+          </div>
+
+          <el-alert
+            v-else-if="store.error"
+            :title="store.error"
+            type="error"
+            show-icon
+            style="margin-top: 16px"
+          >
+            <template #action>
+              <el-button size="small" type="danger" @click="runLineageFetch">重试</el-button>
+            </template>
+          </el-alert>
+
+          <div
+            v-else
+            v-loading="store.loading"
+            class="result-panel"
+          >
+            <el-tabs v-model="resultTab" class="result-tabs" @tab-change="onResultTabChange">
+              <el-tab-pane label="表级图谱" name="table-graph" class="graph-tab-pane">
+                <LineageGraphG6
+                  ref="tableGraphRef"
+                  layout-mode="browse"
+                  fill
+                  :render-key="graphRenderKey"
+                  :center-table="store.tableName"
+                  :direction="store.direction"
+                  :max-depth="store.depth"
+                  :edge-type-filter="store.edgeTypeFilter"
+                  :upstream="store.result?.upstream || []"
+                  :downstream="store.result?.downstream || []"
+                  :table-edges="store.result?.tableEdges || []"
+                  @node-click="onFocusGraphNodeClick"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="字段级图谱" name="column-graph" :disabled="!hasColumnGraph" class="graph-tab-pane">
+                <LineageGraphG6
+                  v-if="hasColumnGraph"
+                  ref="columnGraphRef"
+                  layout-mode="column"
+                  fill
+                  :render-key="graphRenderKey"
+                  :center-table="store.tableName"
+                  :center-column="store.columnName"
+                  :direction="store.direction"
+                  :max-depth="store.depth"
+                  :edge-type-filter="store.edgeTypeFilter"
+                  :column-relations="store.columnRelations"
+                  @node-click="onFocusGraphNodeClick"
+                />
+                <el-empty v-else description="请从左侧树选择列查看字段级血缘" />
+              </el-tab-pane>
+              <el-tab-pane label="上下游列表" name="list" class="list-tab-pane">
+                <div class="stat-cards">
+                  <div class="stat-group">
+                    <div class="stat-group-label">上游</div>
+                    <div class="stat-card">
+                      <div class="stat-value">{{ filteredStatUpstream.direct }}</div>
+                      <div class="stat-label">直接上游</div>
+                    </div>
+                    <div class="stat-card">
+                      <div class="stat-value">{{ filteredStatUpstream.indirect }}</div>
+                      <div class="stat-label">间接上游</div>
+                    </div>
+                    <div class="stat-card accent">
+                      <div class="stat-value">{{ filteredStatUpstream.total }}</div>
+                      <div class="stat-label">共计上游</div>
+                    </div>
+                  </div>
+                  <div class="stat-group">
+                    <div class="stat-group-label">下游</div>
+                    <div class="stat-card">
+                      <div class="stat-value">{{ filteredStatDownstream.direct }}</div>
+                      <div class="stat-label">直接下游</div>
+                    </div>
+                    <div class="stat-card">
+                      <div class="stat-value">{{ filteredStatDownstream.indirect }}</div>
+                      <div class="stat-label">间接下游</div>
+                    </div>
+                    <div class="stat-card accent">
+                      <div class="stat-value">{{ filteredStatDownstream.total }}</div>
+                      <div class="stat-label">共计下游</div>
+                    </div>
+                  </div>
+                </div>
+
+                <el-card v-if="filteredColumnRelations.length" shadow="never" class="column-relations-card">
+                  <template #header><strong>列级直接关系（{{ store.tableName }}.{{ store.columnName }}）</strong></template>
+                  <el-table :data="filteredColumnRelations" stripe size="small">
+                    <el-table-column prop="sourceTable" label="源表" min-width="140" />
+                    <el-table-column prop="sourceColumn" label="源列" width="120" />
+                    <el-table-column prop="targetTable" label="目标表" min-width="140" />
+                    <el-table-column prop="targetColumn" label="目标列" width="120" />
+                    <el-table-column prop="relationType" label="关系类型" width="100" />
+                  </el-table>
+                </el-card>
+
+                <el-card shadow="never" class="result-table-card">
+                  <el-table :data="filteredResults" stripe style="width: 100%" @sort-change="handleSortChange">
+                    <el-table-column label="方向" width="100" prop="directionText" sortable="custom">
+                      <template #default="{ row }">
+                        <span :class="row.direction === 'upstream' ? 'dir-up' : 'dir-down'">
+                          {{ row.directionText }}
+                        </span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="表名" prop="tableName" min-width="200" sortable="custom" />
+                    <el-table-column label="距离" width="80" prop="depth" sortable="custom" />
+                    <el-table-column label="关系类型" width="140" prop="relationType" sortable="custom" />
+                    <el-table-column label="操作" width="100" fixed="right">
+                      <template #default="{ row }">
+                        <el-button text size="small" @click="focusTable(row.tableName)">聚焦</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </el-card>
+              </el-tab-pane>
+            </el-tabs>
+          </div>
+        </template>
       </main>
     </div>
 
@@ -203,22 +263,24 @@
 
 <script setup>
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageShell from '../components/layout/PageShell.vue'
 import { useLineageBrowseStore } from '../stores/lineageBrowse'
 import { listDatasources, syncDatasourceMetadata } from '../api/datasource'
-import MetadataObjectTree from '../components/metadata/MetadataObjectTree.vue'
+import AllDatasourceMetadataTree from '../components/metadata/AllDatasourceMetadataTree.vue'
 import DatasourceManageDrawer from '../components/datasource/DatasourceManageDrawer.vue'
 import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
 import { formatBrowseObjectPath } from '../shared/lineageGraphAdapter'
 import {
   buildBrowseListRows,
-  filterColumnRelationsByDirection
+  collectRelationTypes,
+  filterColumnRelationsByDirection,
+  filterEdgesByRelationTypes,
+  pruneGlobalGraphByEdgeTypes
 } from '../shared/browseLineageFilters'
 import { exportBrowseLineageWorkbook } from '../shared/browseLineageExport'
 
-const router = useRouter()
 const route = useRoute()
 const store = useLineageBrowseStore()
 const sortKey = ref('')
@@ -229,49 +291,62 @@ const drawerVisible = ref(false)
 const syncingCurrent = ref(false)
 const resultTab = ref('table-graph')
 const graphRenderKey = ref(0)
+const globalRenderKey = ref(0)
 const exporting = ref(false)
 const tableGraphRef = ref(null)
 const columnGraphRef = ref(null)
+const globalGraphRef = ref(null)
 
 const displayObjectPath = computed(() =>
   formatBrowseObjectPath(store.schemaName, store.tableName, store.columnName)
+)
+
+const globalSummary = computed(() => store.globalGraph?.summary || '')
+
+const globalGraphHasData = computed(() => {
+  const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
+    store.globalGraph?.nodes || [],
+    store.globalGraph?.edges || [],
+    store.edgeTypeFilter
+  )
+  return nodes.length > 0 && edges.length > 0
+})
+
+const relationTypeOptions = computed(() =>
+  collectRelationTypes(
+    store.globalGraph?.edges,
+    store.result?.tableEdges,
+    store.columnRelations,
+    store.result?.upstream,
+    store.result?.downstream
+  )
 )
 
 const hasColumnGraph = computed(() =>
   !!store.columnName && (store.columnRelations?.length || 0) > 0
 )
 
-const selectedDatasource = computed(() =>
-  datasources.value.find((ds) => ds.id === store.datasourceId) || null
-)
+const selectionHint = computed(() => '请从左侧树选择数据源')
 
-const requiresSchema = computed(() => {
-  const type = (selectedDatasource.value?.type || '').toLowerCase()
-  return type.includes('postgres') || type.includes('clickhouse')
-})
-
-const selectionHint = computed(() => {
-  if (!store.datasourceId) return '请先选择数据源'
-  return '请从左侧树选择表'
-})
-
-const filteredColumnRelations = computed(() =>
-  filterColumnRelationsByDirection(
+const filteredColumnRelations = computed(() => {
+  const relations = filterColumnRelationsByDirection(
     store.columnRelations,
     store.tableName,
     store.columnName,
     store.direction
   )
-)
+  return filterEdgesByRelationTypes(relations, store.edgeTypeFilter)
+})
 
-const exportListRows = computed(() =>
-  buildBrowseListRows(
+const exportListRows = computed(() => {
+  const rows = buildBrowseListRows(
     store.result?.upstream || [],
     store.result?.downstream || [],
     store.direction,
     store.depth
   )
-)
+  return filterEdgesByRelationTypes(rows, store.edgeTypeFilter)
+})
 
 const filteredStatUpstream = computed(() => {
   const rows = exportListRows.value.filter(row => row.direction === 'upstream')
@@ -314,19 +389,64 @@ async function loadDatasources() {
   }
 }
 
-function onDatasourceChange() {
-  store.schemaName = ''
-  store.tableName = ''
-  store.columnName = ''
-  store.result = null
-  store.error = null
-}
-
-/** 元数据树点选表/列 */
-function onTreeSelect({ schema, table, column }) {
+/** 树点选：数据源 / 表 / 列 */
+function onTreeSelect({ datasourceId, schema, table, column }) {
+  const dsChanged = datasourceId && datasourceId !== store.datasourceId
+  if (datasourceId) {
+    store.datasourceId = datasourceId
+  }
+  if (dsChanged && !table) {
+    store.clearTableFocus()
+    refreshGlobalGraph()
+    return
+  }
   store.schemaName = schema || ''
   store.tableName = table || ''
   store.columnName = column || ''
+}
+
+function onGlobalNodeClick(tableName) {
+  if (!tableName) return
+  focusTable(tableName, true)
+}
+
+function onFocusGraphNodeClick(tableName) {
+  if (!tableName || tableName === store.tableName) return
+  focusTable(tableName, true)
+}
+
+function focusTable(tableName, triggerFetch = false) {
+  if (!tableName) return
+  store.columnName = ''
+  store.tableName = tableName
+  if (tableName.includes('.')) {
+    store.schemaName = tableName.split('.')[0]
+  }
+  if (triggerFetch) {
+    runLineageFetch()
+  }
+}
+
+function backToGlobal() {
+  store.clearTableFocus()
+  globalRenderKey.value += 1
+  refreshGlobalGraph()
+}
+
+async function refreshGlobalGraph() {
+  if (!store.datasourceId) return
+  await store.fetchGlobalGraph()
+  globalRenderKey.value += 1
+}
+
+async function runLineageFetch() {
+  await store.fetchLineage()
+  graphRenderKey.value += 1
+  if (hasColumnGraph.value) {
+    resultTab.value = 'column-graph'
+  } else {
+    resultTab.value = 'table-graph'
+  }
 }
 
 async function syncCurrentDatasource() {
@@ -336,6 +456,7 @@ async function syncCurrentDatasource() {
     const result = await syncDatasourceMetadata(store.datasourceId)
     ElMessage.success(`同步完成：新增/更新 ${result.syncedTables} 表`)
     metadataTreeRef.value?.refresh()
+    await refreshGlobalGraph()
   } catch (e) {
     ElMessage.error(e?.message || '同步失败')
   } finally {
@@ -346,10 +467,16 @@ async function syncCurrentDatasource() {
 async function onDatasourceListChanged() {
   await loadDatasources()
   metadataTreeRef.value?.refresh()
+  if (store.datasourceId && !datasources.value.some(ds => ds.id === store.datasourceId)) {
+    store.datasourceId = datasources.value[0]?.id ?? null
+    store.clearTableFocus()
+  }
+  await refreshGlobalGraph()
 }
 
 function onDatasourceSynced() {
   metadataTreeRef.value?.refresh()
+  refreshGlobalGraph()
 }
 
 watch(() => route.query.manage, (v) => {
@@ -359,34 +486,51 @@ watch(() => route.query.manage, (v) => {
 watch(() => route.query, (q) => {
   if (q.table) store.tableName = String(q.table)
   if (q.column) store.columnName = String(q.column)
-  if (q.table && !store.result) store.fetchLineage()
 }, { immediate: true })
 
-/** 视图模式 / 深度变更后自动重新分析并刷新图谱 */
+/** 选中表/列后自动加载血缘 */
 watch(
-  [() => store.direction, () => store.depth],
-  () => {
-    if (!store.tableName || !store.result || store.loading) return
-    store.fetchLineage().then(() => {
-      graphRenderKey.value += 1
-    })
+  () => [store.tableName, store.columnName],
+  ([table, column], [prevTable, prevColumn]) => {
+    if (!table) return
+    if (table === prevTable && column === prevColumn && store.result) return
+    runLineageFetch()
   }
 )
 
-onMounted(loadDatasources)
-
-function handleAnalyze() {
-  store.fetchLineage().then(() => {
+/** 视图模式 / 深度 / 边类型变更：仅前端重绘，不重复请求 */
+watch(
+  [() => store.direction, () => store.depth, () => store.edgeTypeFilter],
+  () => {
     graphRenderKey.value += 1
-    if (hasColumnGraph.value) {
-      resultTab.value = 'column-graph'
-    } else {
-      resultTab.value = 'table-graph'
+    if (!store.hasTableFocus) {
+      globalRenderKey.value += 1
     }
-  })
-}
+  },
+  { deep: true }
+)
 
-/** 切换 Tab 后重新渲染图谱（避免隐藏 Tab 内画布尺寸为 0） */
+watch(
+  () => store.datasourceId,
+  async (id, prev) => {
+    if (!id || id === prev) return
+    await refreshGlobalGraph()
+  }
+)
+
+onMounted(async () => {
+  await loadDatasources()
+  if (!store.datasourceId && datasources.value.length) {
+    store.datasourceId = datasources.value[0].id
+  }
+  if (store.datasourceId) {
+    await refreshGlobalGraph()
+  }
+  if (store.tableName) {
+    await runLineageFetch()
+  }
+})
+
 function onResultTabChange(tabName) {
   nextTick(() => {
     graphRenderKey.value += 1
@@ -403,14 +547,9 @@ function handleSortChange({ prop, order }) {
   sortOrder.value = order || ''
 }
 
-function goToDetail(tableName) {
-  router.push({ path: '/lineage', query: { search: tableName } })
-}
-
-/** 导出当前图谱 PNG + 上下游列表（Excel） */
 async function handleExport() {
   if (!store.result) {
-    ElMessage.warning('请先完成血缘分析')
+    ElMessage.warning('请先选择表并加载血缘')
     return
   }
   exporting.value = true
@@ -451,7 +590,7 @@ async function handleExport() {
 }
 
 .metadata-sidebar {
-  width: 260px;
+  width: 280px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -470,17 +609,11 @@ async function handleExport() {
 .sidebar-actions {
   display: flex;
   gap: 8px;
+  margin-top: 8px;
 }
 
-.metadata-sidebar :deep(.metadata-object-tree) {
+.metadata-sidebar :deep(.all-datasource-tree) {
   flex: 1;
-  min-height: 0;
-}
-
-.result-tabs {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   min-height: 0;
 }
 
@@ -490,6 +623,14 @@ async function handleExport() {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.global-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 8px;
 }
 
 .result-empty {
@@ -502,6 +643,13 @@ async function handleExport() {
   flex-direction: column;
   min-height: 0;
   margin-top: 8px;
+}
+
+.result-tabs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .result-tabs :deep(.el-tabs__content) {
@@ -560,7 +708,7 @@ async function handleExport() {
   font-size: 13px;
   color: var(--el-text-color-secondary, #606266);
   white-space: nowrap;
-  min-width: 60px;
+  min-width: 72px;
 }
 
 .object-path {

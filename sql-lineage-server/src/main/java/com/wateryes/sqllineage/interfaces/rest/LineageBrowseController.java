@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.interfaces.rest;
 
 import com.wateryes.sqllineage.application.lineage.LineageQueryService;
 import com.wateryes.sqllineage.domain.shared.Result;
+import com.wateryes.sqllineage.interfaces.rest.dto.GlobalLineageGraphVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.LineageBrowseVO;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,5 +41,17 @@ public class LineageBrowseController {
             @RequestParam(required = false) String columnName) {
         LineageBrowseVO vo = lineageQueryService.browse(tableName, direction, depth, columnName);
         return Result.success(vo);
+    }
+
+    /**
+     * 全局表级血缘图谱
+     *
+     * @param datasourceId 可选数据源 ID，限定为已同步元数据表范围
+     * @return 图谱节点与边
+     */
+    @GetMapping("/global-graph")
+    public Result<GlobalLineageGraphVO> globalGraph(
+            @RequestParam(required = false) Long datasourceId) {
+        return Result.success(lineageQueryService.globalGraph(datasourceId));
     }
 }

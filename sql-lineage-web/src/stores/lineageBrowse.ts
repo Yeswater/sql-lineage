@@ -1,6 +1,15 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import api from '../api/request'
+import {
+  fetchGlobalLineageGraph,
+  type GlobalLineageGraphResult
+} from '../api/lineageBrowse'
+
+const STORAGE_KEY = 'sqllineage.lineageBrowse.v1'
+
+/** 单次拉取最大深度，视图切换时在前端按 depth 过滤 */
+export const BROWSE_FETCH_MAX_DEPTH = 20
 
 interface BrowseTableNode {
   depth: number
@@ -28,19 +37,54 @@ interface BrowseResult {
   }>
 }
 
+interface PersistedBrowseState {
+  datasourceId?: number | null
+  schemaName?: string
+  tableName?: string
+  columnName?: string
+  direction?: string
+  depth?: number
+  edgeTypeFilter?: string[]
+}
+
+function loadPersisted(): PersistedBrowseState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return {}
+    return JSON.parse(raw) as PersistedBrowseState
+  } catch {
+    return {}
+  }
+}
+
+function savePersisted(state: PersistedBrowseState) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // 忽略存储失败
+  }
+}
+
+const persisted = loadPersisted()
+
 /**
  * 血缘浏览状态管理 Store
  */
 export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
-  const tableName = ref('')
-  const columnName = ref('')
-  const datasourceId = ref<number | null>(null)
-  const schemaName = ref('')
-  const direction = ref('both')
-  const depth = ref(10)
+  const tableName = ref(persisted.tableName || '')
+  const columnName = ref(persisted.columnName || '')
+  const datasourceId = ref<number | null>(persisted.datasourceId ?? null)
+  const schemaName = ref(persisted.schemaName || '')
+  const direction = ref(persisted.direction || 'both')
+  const depth = ref(persisted.depth ?? 10)
+  /** 边类型筛选（空数组表示全部） */
+  const edgeTypeFilter = ref<string[]>(persisted.edgeTypeFilter || [])
   const loading = ref(false)
+  const globalLoading = ref(false)
   const result = ref<BrowseResult | null>(null)
+  const globalGraph = ref<GlobalLineageGraphResult | null>(null)
   const error = ref<string | null>(null)
+  const globalError = ref<string | null>(null)
 
   const upstreamCount = computed(() => result.value?.upstream?.length ?? 0)
   const downstreamCount = computed(() => result.value?.downstream?.length ?? 0)
@@ -53,11 +97,43 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
 
   const columnRelations = computed(() => result.value?.columnRelations ?? [])
 
-  async function fetchLineage() {
+  const hasTableFocus = computed(() => !!tableName.value)
+
+  watch(
+    [datasourceId, schemaName, tableName, columnName, direction, depth, edgeTypeFilter],
+    () => {
+      savePersisted({
+        datasourceId: datasourceId.value,
+        schemaName: schemaName.value,
+        tableName: tableName.value,
+        columnName: columnName.value,
+        direction: direction.value,
+        depth: depth.value,
+        edgeTypeFilter: edgeTypeFilter.value
+      })
+    },
+    { deep: true }
+  )
+
+  async function fetchGlobalGraph() {
     if (!datasourceId.value) {
-      error.value = '请先选择数据源'
+      globalGraph.value = null
+      globalError.value = '请先选择数据源'
       return
     }
+    globalLoading.value = true
+    globalError.value = null
+    try {
+      globalGraph.value = await fetchGlobalLineageGraph(datasourceId.value)
+    } catch (err: unknown) {
+      globalError.value = err instanceof Error ? err.message : '加载全局图谱失败'
+      globalGraph.value = null
+    } finally {
+      globalLoading.value = false
+    }
+  }
+
+  async function fetchLineage() {
     if (!tableName.value) {
       error.value = '请选择或输入表名'
       return
@@ -67,8 +143,8 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
     try {
       const params: Record<string, string | number> = {
         tableName: tableName.value,
-        direction: direction.value,
-        depth: depth.value
+        direction: 'both',
+        depth: BROWSE_FETCH_MAX_DEPTH
       }
       if (columnName.value.trim()) {
         params.columnName = columnName.value.trim()
@@ -83,20 +159,34 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
     }
   }
 
-  function reset() {
+  /** 清除表/列聚焦，回到全局图谱 */
+  function clearTableFocus() {
     tableName.value = ''
     columnName.value = ''
-    direction.value = 'both'
-    depth.value = 10
+    schemaName.value = ''
     result.value = null
     error.value = null
   }
 
+  function reset() {
+    tableName.value = ''
+    columnName.value = ''
+    schemaName.value = ''
+    direction.value = 'both'
+    depth.value = 10
+    edgeTypeFilter.value = []
+    result.value = null
+    globalGraph.value = null
+    error.value = null
+    globalError.value = null
+  }
+
   return {
-    tableName, columnName, datasourceId, schemaName, direction, depth, loading, result, error,
-    upstreamCount, downstreamCount, columnRelations,
+    tableName, columnName, datasourceId, schemaName, direction, depth, edgeTypeFilter,
+    loading, globalLoading, result, globalGraph, error, globalError,
+    upstreamCount, downstreamCount, columnRelations, hasTableFocus,
     directUpstream, indirectUpstream, totalUpstream,
     directDownstream, indirectDownstream, totalDownstream,
-    fetchLineage, reset
+    fetchLineage, fetchGlobalGraph, clearTableFocus, reset
   }
 })

@@ -16,7 +16,7 @@
           filterable
           clearable
           size="small"
-          placeholder="查找节点"
+          placeholder="查找并定位节点"
           @change="handleFindNode"
         >
           <el-option
@@ -74,7 +74,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Graph } from '@antv/g6'
+import { Graph, NodeEvent } from '@antv/g6'
 import { ZoomIn, ZoomOut, FullScreen } from '@element-plus/icons-vue'
 import { useAnalysisStore } from '../../stores/analysisStore'
 import { graphZoomStepBySensitivity } from '../../shared/graphZoomSettings'
@@ -82,13 +82,19 @@ import {
   toG6AnalysisGraph,
   toG6BrowseTableGraph,
   toG6BrowseColumnGraph,
-  browseTableNodeId
+  toG6GlobalTableGraph,
+  globalTableNodeLayoutSize,
+  browseTableNodeId,
+  resolveTableNodeLabel
 } from '../../shared/lineageGraphAdapter'
 import {
   browseDirectionLabel,
   filterBrowseTableEdges,
   filterBrowseTablesForGraph,
-  filterColumnRelationsByDirection
+  filterColumnRelationsByDirection,
+  pruneBrowseTableGraphByEdgeTypes,
+  pruneColumnRelationsByEdgeTypes,
+  pruneGlobalGraphByEdgeTypes
 } from '../../shared/browseLineageFilters'
 import { confidenceLegendItems } from '../../shared/utils'
 
@@ -103,10 +109,14 @@ const props = defineProps({
   direction: { type: String, default: 'both' },
   /** 展示深度 */
   maxDepth: { type: Number, default: 10 },
+  /** 边类型筛选（空数组表示全部，仅前端过滤） */
+  edgeTypeFilter: { type: Array, default: () => [] },
   upstream: { type: Array, default: () => [] },
   downstream: { type: Array, default: () => [] },
   tableEdges: { type: Array, default: () => [] },
   columnRelations: { type: Array, default: () => [] },
+  globalNodes: { type: Array, default: () => [] },
+  globalEdges: { type: Array, default: () => [] },
   height: { type: Number, default: 480 },
   /** 填满父容器高度 */
   fill: { type: Boolean, default: false },
@@ -115,12 +125,20 @@ const props = defineProps({
   renderKey: { type: [Number, String], default: 0 }
 })
 
+const emit = defineEmits(['node-click'])
+
 const analysisStore = useAnalysisStore()
-const { lineageGraphWheelZoom, lineageGraphWheelSensitivity } = storeToRefs(analysisStore)
+const {
+  lineageGraphWheelZoom,
+  lineageGraphWheelSensitivity,
+  lineageGraphShowEdgeType,
+  lineageGraphNodeFullName
+} = storeToRefs(analysisStore)
 
 const zoomStep = computed(() => graphZoomStepBySensitivity(lineageGraphWheelSensitivity.value))
 const confidenceLegend = confidenceLegendItems()
 const viewBadge = computed(() => {
+  if (props.layoutMode === 'global') return '全局表级血缘'
   if (props.layoutMode !== 'browse' && props.layoutMode !== 'column') return ''
   return `${browseDirectionLabel(props.direction)} · 深度 ${props.maxDepth}`
 })
@@ -137,9 +155,15 @@ const focusCenterNodeId = computed(() => {
 })
 const containerRef = ref(null)
 const searchNodeId = ref('')
+const lastSearchNodeId = ref('')
 const nodeSearchOptions = ref([])
 let graph = null
 let resizeObserver = null
+let resizeTimer = null
+
+const isDotLayout = computed(() =>
+  props.layoutMode === 'browse' || props.layoutMode === 'column' || props.layoutMode === 'global'
+)
 
 const containerStyle = computed(() => {
   if (props.fill) {
@@ -157,7 +181,32 @@ function getCanvasSize() {
   return { width: Math.max(width, 320), height: Math.max(height, 360) }
 }
 
+function buildGraphDisplayOptions() {
+  return {
+    showEdgeType: lineageGraphShowEdgeType.value,
+    nodeFullName: lineageGraphNodeFullName.value
+  }
+}
+
 function buildGraphData(width, height) {
+  const edgeFilter = props.edgeTypeFilter || []
+  const hasEdgeFilter = edgeFilter.length > 0
+  const display = buildGraphDisplayOptions()
+  if (props.layoutMode === 'global') {
+    const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
+      props.globalNodes,
+      props.globalEdges,
+      edgeFilter
+    )
+    return toG6GlobalTableGraph(
+      nodes,
+      edges,
+      props.centerTable,
+      width,
+      height,
+      display
+    )
+  }
   if (props.layoutMode === 'browse') {
     const { upstream, downstream } = filterBrowseTablesForGraph(
       props.upstream,
@@ -165,55 +214,99 @@ function buildGraphData(width, height) {
       props.direction,
       props.maxDepth
     )
-    const involved = new Set([props.centerTable])
-    upstream.forEach(item => item.tableName && involved.add(String(item.tableName)))
-    downstream.forEach(item => item.tableName && involved.add(String(item.tableName)))
-    const tableEdges = filterBrowseTableEdges(props.tableEdges, involved)
-    return toG6BrowseTableGraph(
+    const scopeInvolved = new Set([props.centerTable])
+    upstream.forEach(item => item.tableName && scopeInvolved.add(String(item.tableName)))
+    downstream.forEach(item => item.tableName && scopeInvolved.add(String(item.tableName)))
+    const scopedEdges = filterBrowseTableEdges(props.tableEdges, scopeInvolved)
+    const pruned = pruneBrowseTableGraphByEdgeTypes(
       props.centerTable,
       upstream,
       downstream,
-      tableEdges,
+      scopedEdges,
+      edgeFilter
+    )
+    return toG6BrowseTableGraph(
+      pruned.centerTable,
+      pruned.upstream,
+      pruned.downstream,
+      pruned.tableEdges,
       width,
-      height
+      height,
+      { spokeWhenEmpty: !hasEdgeFilter, display }
     )
   }
   if (props.layoutMode === 'column') {
-    const relations = filterColumnRelationsByDirection(
-      props.columnRelations,
-      props.centerTable,
-      props.centerColumn,
-      props.direction
+    const relations = pruneColumnRelationsByEdgeTypes(
+      filterColumnRelationsByDirection(
+        props.columnRelations,
+        props.centerTable,
+        props.centerColumn,
+        props.direction
+      ),
+      edgeFilter
     )
     return toG6BrowseColumnGraph(
       relations,
       props.centerTable,
       props.centerColumn,
       width,
-      height
+      height,
+      display
     )
   }
-  return toG6AnalysisGraph(props.nodes, props.relations, props.baselineNodes)
+  return toG6AnalysisGraph(props.nodes, props.relations, props.baselineNodes, display)
 }
 
 const hasData = computed(() => {
-  if (props.layoutMode === 'browse') return !!props.centerTable
+  const edgeFilter = props.edgeTypeFilter || []
+  if (props.layoutMode === 'global') {
+    const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
+      props.globalNodes,
+      props.globalEdges,
+      edgeFilter
+    )
+    return nodes.length > 0 && edges.length > 0
+  }
+  if (props.layoutMode === 'browse') {
+    if (!props.centerTable) return false
+    if (!edgeFilter.length) return true
+    const { upstream, downstream } = filterBrowseTablesForGraph(
+      props.upstream,
+      props.downstream,
+      props.direction,
+      props.maxDepth
+    )
+    const scopeInvolved = new Set([props.centerTable])
+    upstream.forEach(item => item.tableName && scopeInvolved.add(String(item.tableName)))
+    downstream.forEach(item => item.tableName && scopeInvolved.add(String(item.tableName)))
+    const scopedEdges = filterBrowseTableEdges(props.tableEdges, scopeInvolved)
+    const pruned = pruneBrowseTableGraphByEdgeTypes(
+      props.centerTable,
+      upstream,
+      downstream,
+      scopedEdges,
+      edgeFilter
+    )
+    return !!pruned.centerTable && pruned.tableEdges.length > 0
+  }
   if (props.layoutMode === 'column') {
-    return !!props.centerTable
-      && filterColumnRelationsByDirection(
+    const relations = pruneColumnRelationsByEdgeTypes(
+      filterColumnRelationsByDirection(
         props.columnRelations,
         props.centerTable,
         props.centerColumn,
         props.direction
-      ).length > 0
+      ),
+      edgeFilter
+    )
+    return !!props.centerTable && relations.length > 0
   }
   return (props.nodes?.length || 0) > 0 || (props.relations?.length || 0) > 0
 })
 
 function buildBehaviors() {
-  return [
+  const behaviors = [
     'drag-canvas',
-    'drag-element',
     {
       type: 'zoom-canvas',
       key: 'zoom-canvas',
@@ -221,6 +314,11 @@ function buildBehaviors() {
       sensitivity: lineageGraphWheelSensitivity.value
     }
   ]
+  // 力导向/圆点模式禁止拖拽节点，避免布局持续抖动
+  if (!isDotLayout.value) {
+    behaviors.splice(1, 0, 'drag-element')
+  }
+  return behaviors
 }
 
 function applyWheelZoomSettings() {
@@ -236,38 +334,96 @@ function applyWheelZoomSettings() {
   }
 }
 
+function buildGlobalLayoutOptions(width, height, nodeCount) {
+  const spread = Math.max(140, Math.min(260, 90 + nodeCount * 3))
+  return {
+    type: 'force-atlas2',
+    width,
+    height,
+    preventOverlap: true,
+    nodeSize: (node) => {
+      const size = node?.data?.layoutSize
+      if (Array.isArray(size) && size.length >= 2) {
+        return size
+      }
+      const tableName = node?.data?.tableName || node?.data?.label || ''
+      return globalTableNodeLayoutSize(String(tableName))
+    },
+    nodeSpacing: 20,
+    kr: Math.max(80, Math.min(220, 60 + nodeCount * 2)),
+    kg: 0.08,
+    ks: 0.035,
+    ksmax: 5,
+    mode: 'linlog',
+    barnesHut: nodeCount > 80 ? true : undefined,
+    prune: false,
+    animation: false,
+    maxIteration: Math.max(350, Math.min(800, 220 + nodeCount * 6)),
+    minMovement: 0.35,
+    linkDistance: spread
+  }
+}
+
 function buildGraphOptions(data, width, height) {
   const usePreset = props.layoutMode === 'browse' || props.layoutMode === 'column'
+  const useForce = props.layoutMode === 'global'
+  const useDotNode = usePreset || useForce
+  const nodeCount = data?.nodes?.length || 0
   return {
     container: containerRef.value,
     width,
     height,
     autoFit: false,
-    padding: 32,
+    padding: 48,
     zoomRange: [0.15, 4],
     data,
-    layout: usePreset
-      ? { type: 'preset' }
-      : { type: 'dagre', rankdir: 'LR', nodesep: 40, ranksep: 90 },
+    layout: useForce
+      ? buildGlobalLayoutOptions(width, height, nodeCount)
+      : usePreset
+        ? { type: 'preset' }
+        : { type: 'dagre', rankdir: 'LR', nodesep: 40, ranksep: 90 },
     node: {
-      type: 'rect',
+      type: useDotNode ? 'circle' : 'rect',
       style: {
         port: false,
-        labelPlacement: 'center',
-        labelWordWrap: true
+        labelPlacement: useDotNode ? 'right' : 'center',
+        labelWordWrap: !useDotNode
       },
       state: {
-        active: {
-          stroke: '#fa8c16',
-          lineWidth: 3,
-          shadowBlur: 12,
-          shadowColor: 'rgba(250,140,22,0.45)'
-        }
+        active: useDotNode
+          ? { size: 8, lineWidth: 1 }
+          : {
+              stroke: '#fa8c16',
+              lineWidth: 3,
+              shadowBlur: 12,
+              shadowColor: 'rgba(250,140,22,0.45)'
+            },
+        selected: useDotNode
+          ? {
+              size: 10,
+              lineWidth: 2,
+              fill: '#1677ff',
+              stroke: '#0958d9',
+              shadowBlur: 14,
+              shadowColor: 'rgba(22, 119, 255, 0.55)',
+              labelFill: '#1677ff',
+              labelFontWeight: 700
+            }
+          : {
+              stroke: '#1677ff',
+              lineWidth: 3,
+              shadowBlur: 10,
+              shadowColor: 'rgba(22, 119, 255, 0.45)'
+            }
       }
     },
     edge: {
-      type: usePreset ? 'line' : 'polyline',
-      style: { endArrow: true, lineWidth: 1.2 }
+      type: usePreset || useForce ? 'line' : 'polyline',
+      style: {
+        endArrow: true,
+        lineWidth: 1.2,
+        opacity: useForce ? 0.55 : 1
+      }
     },
     behaviors: buildBehaviors()
   }
@@ -289,21 +445,139 @@ function syncNodeSearchOptions(data) {
 function destroyGraph() {
   resizeObserver?.disconnect()
   resizeObserver = null
+  if (resizeTimer) {
+    clearTimeout(resizeTimer)
+    resizeTimer = null
+  }
   graph?.destroy()
   graph = null
 }
 
+/** 从 G6 点击事件解析表名 */
+function resolveTableNameFromClickEvent(event) {
+  const targetId = event?.target?.id
+  if (!targetId || !graph?.getNodeData) return ''
+  try {
+    const nodeData = graph.getNodeData(targetId)
+    return nodeData?.data?.tableName || nodeData?.data?.label || ''
+  } catch {
+    return ''
+  }
+}
+
+function bindGlobalLabelHover() {
+  if (!graph || props.layoutMode !== 'global' || lineageGraphNodeFullName.value) return
+  graph.off?.(NodeEvent.POINTER_ENTER)
+  graph.off?.(NodeEvent.POINTER_LEAVE)
+  graph.on(NodeEvent.POINTER_ENTER, (event) => {
+    const targetId = event?.target?.id
+    if (!targetId) return
+    const nodeData = graph.getNodeData(targetId)
+    const tableName = nodeData?.data?.tableName
+    if (!tableName) return
+    graph.updateNodeData([{
+      id: targetId,
+      style: {
+        labelText: tableName,
+        labelFontWeight: 600,
+        labelMaxWidth: 220,
+        size: 8
+      }
+    }])
+    graph.draw?.()
+  })
+  graph.on(NodeEvent.POINTER_LEAVE, (event) => {
+    const targetId = event?.target?.id
+    if (!targetId || targetId === lastSearchNodeId.value) return
+    const nodeData = graph.getNodeData(targetId)
+    const tableName = nodeData?.data?.tableName || ''
+    graph.updateNodeData([{
+      id: targetId,
+      style: {
+        labelText: resolveTableNodeLabel(String(tableName), false),
+        labelFontWeight: 400,
+        labelMaxWidth: 160,
+        size: 6
+      }
+    }])
+    graph.draw?.()
+  })
+}
+
+function defaultNodeLabel(tableName) {
+  return resolveTableNodeLabel(String(tableName || ''), lineageGraphNodeFullName.value)
+}
+
+function bindNodeClickHandler() {
+  if (!graph) return
+  graph.off?.(NodeEvent.CLICK)
+  graph.on(NodeEvent.CLICK, (event) => {
+    const table = resolveTableNameFromClickEvent(event)
+    if (table) emit('node-click', table)
+  })
+}
+
+async function clearSearchHighlight() {
+  if (!graph || !lastSearchNodeId.value) return
+  const prevId = lastSearchNodeId.value
+  try {
+    await graph.setElementState(prevId, [], true)
+    if (props.layoutMode === 'global') {
+      const nodeData = graph.getNodeData(prevId)
+      const tableName = nodeData?.data?.tableName || ''
+      graph.updateNodeData([{ id: prevId, style: { labelText: defaultNodeLabel(tableName), labelFontWeight: 400 } }])
+      graph.draw?.()
+    }
+  } catch {
+    // ignore
+  }
+  lastSearchNodeId.value = ''
+}
+
+/** 搜索命中：高亮节点（圆点/矩形均支持 selected 状态） */
+async function highlightSearchNode(nodeId) {
+  if (!graph || !nodeId) return
+  if (lastSearchNodeId.value && lastSearchNodeId.value !== nodeId) {
+    await clearSearchHighlight()
+  }
+  const nodes = graph.getNodeData?.() || []
+  const stateMap = {}
+  nodes.forEach(n => {
+    stateMap[n.id] = n.id === nodeId ? 'selected' : []
+  })
+  await graph.setElementState(stateMap, true)
+
+  if (props.layoutMode === 'global' && !lineageGraphNodeFullName.value) {
+    const nodeData = graph.getNodeData(nodeId)
+    const tableName = nodeData?.data?.tableName
+    if (tableName) {
+      graph.updateNodeData([{
+        id: nodeId,
+        style: { labelText: tableName, labelFontWeight: 700, labelMaxWidth: 240 }
+      }])
+      graph.draw?.()
+    }
+  }
+  lastSearchNodeId.value = nodeId
+}
+
+/** 将视口移动到节点并放大 */
+async function focusAndZoomToNode(nodeId) {
+  if (!graph || !nodeId) return
+  const animation = { duration: 320, easing: 'ease-out' }
+  await graph.focusElement(nodeId, animation)
+  const { width, height } = getCanvasSize()
+  const origin = [width / 2, height / 2]
+  const currentZoom = graph.getZoom?.() || 1
+  const targetZoom = Math.min(3.5, Math.max(1.85, currentZoom * 1.35))
+  if (targetZoom > currentZoom * 1.02) {
+    await graph.zoomTo(targetZoom, animation, origin)
+  }
+}
+
 async function highlightNode(nodeId) {
   if (!graph || !nodeId) return
-  try {
-    if (!graph.setElementState) return
-    const nodes = graph.getNodeData?.() || []
-    nodes.forEach(n => {
-      graph.setElementState(n.id, 'active', n.id === nodeId)
-    })
-  } catch {
-    // ignore state API differences
-  }
+  await highlightSearchNode(nodeId)
 }
 
 async function focusCenterNode(nodeId) {
@@ -335,6 +609,7 @@ async function renderGraph() {
 
   destroyGraph()
   searchNodeId.value = ''
+  lastSearchNodeId.value = ''
 
   if (!data.nodes.length) {
     nodeSearchOptions.value = []
@@ -349,7 +624,10 @@ async function renderGraph() {
     await graph.render()
     await graph.fitView({ padding: 48, animation: false })
 
-    if ((props.layoutMode === 'browse' || props.layoutMode === 'column') && data.centerNodeId) {
+    bindNodeClickHandler()
+    bindGlobalLabelHover()
+
+    if ((props.layoutMode === 'browse' || props.layoutMode === 'column') && data.centerNodeId && !isDotLayout.value) {
       await focusCenterNode(data.centerNodeId)
     }
   } catch (error) {
@@ -361,20 +639,23 @@ async function renderGraph() {
   if (containerRef.value) {
     resizeObserver = new ResizeObserver(() => {
       if (!graph || !containerRef.value) return
-      const size = getCanvasSize()
-      if (size.width <= 320 && containerRef.value.clientWidth === 0) return
-      graph.setSize(size.width, size.height)
-      if (props.layoutMode === 'browse' || props.layoutMode === 'column') {
-        const next = buildGraphData(size.width, size.height)
-        syncNodeSearchOptions(next)
-        graph.setData(next)
-        graph.render().then(async () => {
+      if (resizeTimer) clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(async () => {
+        if (!graph || !containerRef.value) return
+        const size = getCanvasSize()
+        if (size.width <= 320 && containerRef.value.clientWidth === 0) return
+        graph.setSize(size.width, size.height)
+        if (props.layoutMode === 'browse' || props.layoutMode === 'column') {
+          const next = buildGraphData(size.width, size.height)
+          syncNodeSearchOptions(next)
+          graph.setData(next)
+          bindNodeClickHandler()
+          await graph.render()
           await graph.fitView({ padding: 48, animation: false })
-          if (next.centerNodeId) await focusCenterNode(next.centerNodeId)
-        }).catch(err => console.error('血缘图谱缩放刷新失败', err))
-      } else {
-        graph.fitView({ padding: 48, animation: false })
-      }
+        } else if (props.layoutMode !== 'global') {
+          await graph.fitView({ padding: 48, animation: false })
+        }
+      }, 120)
     })
     resizeObserver.observe(containerRef.value)
   }
@@ -402,12 +683,16 @@ async function handleFitView() {
 }
 
 async function handleFindNode(nodeId) {
-  if (!graph || !nodeId) return
+  if (!graph) return
+  if (!nodeId) {
+    await clearSearchHighlight()
+    return
+  }
   try {
-    await graph.focusElement(nodeId, { duration: 280 })
-    await highlightNode(nodeId)
-  } catch {
-    await handleFitView()
+    await focusAndZoomToNode(nodeId)
+    await highlightSearchNode(nodeId)
+  } catch (error) {
+    console.warn('定位节点失败', error)
   }
 }
 
@@ -426,14 +711,19 @@ watch(
     props.centerColumn,
     props.direction,
     props.maxDepth,
+    props.edgeTypeFilter,
     props.upstream,
     props.downstream,
     props.tableEdges,
     props.columnRelations,
+    props.globalNodes,
+    props.globalEdges,
     props.nodes,
     props.relations,
     props.height,
-    props.fill
+    props.fill,
+    lineageGraphShowEdgeType.value,
+    lineageGraphNodeFullName.value
   ],
   () => { nextTick(() => renderGraph()) },
   { deep: true }

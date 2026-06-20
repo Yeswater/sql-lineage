@@ -28,7 +28,9 @@ public class SystemConfigUseCase {
             "parse_engine",
             "flow_tracking_auto_refresh",
             "lineage_graph_wheel_zoom",
-            "lineage_graph_wheel_sensitivity"
+            "lineage_graph_wheel_sensitivity",
+            "lineage_graph_node_full_name",
+            "lineage_graph_show_edge_type"
     );
 
     private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY");
@@ -127,7 +129,8 @@ public class SystemConfigUseCase {
                     throw new BusinessException(BizCode.BAD_REQUEST, "无效的解析引擎: " + value);
                 }
             }
-            case "flow_tracking_auto_refresh", "lineage_graph_wheel_zoom" -> {
+            case "flow_tracking_auto_refresh", "lineage_graph_wheel_zoom",
+                    "lineage_graph_show_edge_type", "lineage_graph_node_full_name" -> {
                 if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
                     throw new BusinessException(BizCode.BAD_REQUEST, key + " 须为 true/false");
                 }

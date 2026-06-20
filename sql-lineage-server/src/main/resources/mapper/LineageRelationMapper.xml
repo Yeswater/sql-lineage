@@ -76,4 +76,15 @@
         ORDER BY analysis_id DESC
     </select>
 
+    <!-- 全局表级图谱：全部非空表到表关系 -->
+    <select id="selectAllTableRelations" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM lineage_relation
+        WHERE source_table IS NOT NULL
+          AND source_table &lt;&gt; ''
+          AND target_table IS NOT NULL
+          AND target_table &lt;&gt; ''
+        ORDER BY id DESC
+    </select>
+
 </mapper>

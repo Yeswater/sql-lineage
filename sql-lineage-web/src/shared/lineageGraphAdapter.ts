@@ -3,6 +3,8 @@
  */
 
 import { CONFIDENCE_COLORS, CONFIDENCE_LINE_WIDTH } from './constants'
+import type { LineageGraphDisplayOptions } from './lineageGraphDisplaySettings'
+import { DEFAULT_LINEAGE_GRAPH_DISPLAY } from './lineageGraphDisplaySettings'
 
 function edgeStyleByConfidence(confidence?: string) {
   const stroke = confidence && CONFIDENCE_COLORS[confidence as keyof typeof CONFIDENCE_COLORS]
@@ -12,6 +14,125 @@ function edgeStyleByConfidence(confidence?: string) {
     ? CONFIDENCE_LINE_WIDTH[confidence]
     : 1.2
   return { stroke, lineWidth }
+}
+
+/** 浏览/全局图谱节点圆点颜色（沿用系统色系，无矩形外框） */
+function browseRoleDotColor(role: string, isCenter = false): string {
+  if (isCenter) return '#fa8c16'
+  if (role === 'upstream') return '#1677ff'
+  if (role === 'downstream') return '#52c41a'
+  return '#8c8c8c'
+}
+
+/** 全局图谱节点短标签（仅表名） */
+export function globalTableShortLabel(tableName: string): string {
+  if (!tableName) return ''
+  return tableName.includes('.') ? tableName.split('.').pop()! : tableName
+}
+
+/** 解析节点展示标签：全名或短名 */
+export function resolveTableNodeLabel(tableName: string, nodeFullName = false): string {
+  if (!tableName) return ''
+  return nodeFullName ? tableName : globalTableShortLabel(tableName)
+}
+
+function resolveDisplayOptions(display?: LineageGraphDisplayOptions): Required<LineageGraphDisplayOptions> {
+  return {
+    showEdgeType: display?.showEdgeType ?? DEFAULT_LINEAGE_GRAPH_DISPLAY.showEdgeType!,
+    nodeFullName: display?.nodeFullName ?? DEFAULT_LINEAGE_GRAPH_DISPLAY.nodeFullName!
+  }
+}
+
+/** 解析边上展示文案：表级为关系类型；字段级可含列映射 */
+function resolveEdgeLabel(
+  relationType?: string,
+  sourceColumn?: string,
+  targetColumn?: string,
+  showEdgeType = true
+): string {
+  const columnLabel = sourceColumn && targetColumn ? `${sourceColumn} → ${targetColumn}` : ''
+  const typeLabel = showEdgeType ? (relationType || '').trim() : ''
+  if (columnLabel && typeLabel) return `${columnLabel} · ${typeLabel}`
+  return columnLabel || typeLabel
+}
+
+/** 布局碰撞盒：圆点 + 右侧文字占位，避免标签堆叠 */
+export function globalTableNodeLayoutSize(
+  tableName: string,
+  nodeFullName = false
+): [number, number] {
+  const label = resolveTableNodeLabel(tableName, nodeFullName)
+  const width = Math.min(Math.max(label.length * 7 + 32, 72), 168)
+  return [width, 28]
+}
+
+/** 全局图谱初始坐标：高度数节点靠中心，其余黄金角螺旋散开 */
+function assignGlobalInitialPositions(
+  tableNames: string[],
+  degreeMap: Map<string, number>,
+  canvasWidth: number,
+  canvasHeight: number
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>()
+  if (!tableNames.length) return positions
+
+  const cx = canvasWidth / 2
+  const cy = canvasHeight / 2
+  const sorted = [...tableNames].sort(
+    (a, b) => (degreeMap.get(b) || 0) - (degreeMap.get(a) || 0)
+  )
+  const maxRadius = Math.min(canvasWidth, canvasHeight) * 0.42
+  const golden = Math.PI * (3 - Math.sqrt(5))
+
+  sorted.forEach((name, index) => {
+    if (index === 0) {
+      positions.set(name, { x: cx, y: cy })
+      return
+    }
+    const ratio = index / sorted.length
+    const radius = maxRadius * Math.sqrt(ratio)
+    const angle = index * golden
+    positions.set(name, {
+      x: cx + radius * Math.cos(angle),
+      y: cy + radius * Math.sin(angle)
+    })
+  })
+  return positions
+}
+
+/** 圆点 + 右侧文字标签样式 */
+function buildBrowseDotNodeStyle(
+  tableName: string,
+  role: 'center' | 'upstream' | 'downstream' | 'default',
+  x?: number,
+  y?: number,
+  nodeFullName = false
+): Record<string, unknown> {
+  const isCenter = role === 'center'
+  const color = browseRoleDotColor(role, isCenter)
+  const label = resolveTableNodeLabel(tableName, nodeFullName)
+  const style: Record<string, unknown> = {
+    size: isCenter ? 8 : 6,
+    fill: color,
+    stroke: color,
+    lineWidth: 1,
+    labelText: label || tableName,
+    labelPlacement: 'right',
+    labelOffsetX: 8,
+    labelFill: '#434343',
+    labelFontSize: isCenter ? 12 : 11,
+    labelFontWeight: isCenter ? 600 : 400
+  }
+  if (x !== undefined && y !== undefined) {
+    style.x = x
+    style.y = y
+  }
+  return style
+}
+
+export interface GlobalGraphNodeInput {
+  tableName?: string
+  degree?: number
 }
 
 export interface G6GraphPayload {
@@ -145,8 +266,10 @@ function classifyBrowseRole(
 export function toG6AnalysisGraph(
   nodes: AnalysisNodeInput[] = [],
   relations: AnalysisRelationInput[] = [],
-  baselineNodes: AnalysisNodeInput[] = []
+  baselineNodes: AnalysisNodeInput[] = [],
+  display: LineageGraphDisplayOptions = DEFAULT_LINEAGE_GRAPH_DISPLAY
 ): G6GraphPayload {
+  const { showEdgeType } = resolveDisplayOptions(display)
   const nodeMap = new Map<string, Record<string, unknown>>()
 
   const upsertNode = (tableName: string, alias: string, nodeType: string, columns: string[] = []) => {
@@ -193,9 +316,7 @@ export function toG6AnalysisGraph(
     if (!nodeMap.has(targetId)) {
       upsertNode(r.targetTable, '', 'target', r.targetColumn ? [r.targetColumn] : [])
     }
-    const label = r.sourceColumn && r.targetColumn
-      ? `${r.sourceColumn} → ${r.targetColumn}`
-      : (r.relationType || '')
+    const label = resolveEdgeLabel(r.relationType, r.sourceColumn, r.targetColumn, showEdgeType)
     const edgeStyle = edgeStyleByConfidence(r.confidence)
     edges.push({
       id: `edge-${idx}-${sourceId}-${targetId}`,
@@ -222,6 +343,100 @@ export function toG6AnalysisGraph(
 }
 
 /**
+ * 血缘浏览·全局表级 → 力导向布局（圆点节点 + 置信度边）
+ */
+export function toG6GlobalTableGraph(
+  nodes: GlobalGraphNodeInput[] = [],
+  tableEdges: BrowseTableEdgeInput[] = [],
+  highlightTable = '',
+  canvasWidth = 960,
+  canvasHeight = 520,
+  display: LineageGraphDisplayOptions = DEFAULT_LINEAGE_GRAPH_DISPLAY
+): G6GraphPayload {
+  const { showEdgeType, nodeFullName } = resolveDisplayOptions(display)
+  const tableNames = new Set<string>()
+  const degreeMap = new Map<string, number>()
+  nodes.forEach(n => {
+    if (n.tableName) {
+      tableNames.add(n.tableName)
+      if (n.degree != null) {
+        degreeMap.set(n.tableName, n.degree)
+      }
+    }
+  })
+  tableEdges.forEach(e => {
+    if (e.sourceTable) {
+      tableNames.add(e.sourceTable)
+      degreeMap.set(e.sourceTable, (degreeMap.get(e.sourceTable) || 0) + 1)
+    }
+    if (e.targetTable) {
+      tableNames.add(e.targetTable)
+      degreeMap.set(e.targetTable, (degreeMap.get(e.targetTable) || 0) + 1)
+    }
+  })
+
+  if (!tableNames.size) {
+    return { nodes: [], edges: [] }
+  }
+
+  const initialPositions = assignGlobalInitialPositions(
+    Array.from(tableNames),
+    degreeMap,
+    canvasWidth,
+    canvasHeight
+  )
+
+  const g6Nodes = Array.from(tableNames).map(name => {
+    const isCenter = highlightTable && name === highlightTable
+    const role = isCenter ? 'center' : 'default'
+    const pos = initialPositions.get(name)
+    const dotStyle = buildBrowseDotNodeStyle(name, role, pos?.x, pos?.y, nodeFullName)
+    return {
+      id: browseTableNodeId(name),
+      data: {
+        label: name,
+        tableName: name,
+        shortLabel: resolveTableNodeLabel(name, nodeFullName),
+        nodeType: role,
+        isCenter,
+        searchText: name,
+        layoutSize: globalTableNodeLayoutSize(name, nodeFullName)
+      },
+      style: dotStyle
+    }
+  })
+
+  const edges: Array<Record<string, unknown>> = []
+  tableEdges.forEach((e, idx) => {
+    if (!e.sourceTable || !e.targetTable) return
+    if (!tableNames.has(e.sourceTable) || !tableNames.has(e.targetTable)) return
+    const edgeStyle = edgeStyleByConfidence(e.confidence)
+    const edgeLabel = resolveEdgeLabel(e.relationType, undefined, undefined, showEdgeType)
+    edges.push({
+      id: `global-edge-${idx}`,
+      source: browseTableNodeId(e.sourceTable),
+      target: browseTableNodeId(e.targetTable),
+      data: {
+        relationType: e.relationType,
+        confidence: e.confidence,
+        parseSource: e.parseSource
+      },
+      style: {
+        labelText: edgeLabel,
+        labelFontSize: 10,
+        labelFill: edgeStyle.stroke,
+        endArrow: true,
+        stroke: edgeStyle.stroke,
+        lineWidth: edgeStyle.lineWidth
+      }
+    })
+  })
+
+  const centerNodeId = highlightTable ? browseTableNodeId(highlightTable) : undefined
+  return { nodes: g6Nodes, edges, centerNodeId }
+}
+
+/**
  * 血缘浏览·表级 → 星型布局（中心表在圆心，上下游沿圆弧分布）
  */
 export function toG6BrowseTableGraph(
@@ -230,8 +445,11 @@ export function toG6BrowseTableGraph(
   downstream: BrowseTableNodeInput[] = [],
   tableEdges: BrowseTableEdgeInput[] = [],
   canvasWidth = 960,
-  canvasHeight = 520
+  canvasHeight = 520,
+  options: { spokeWhenEmpty?: boolean; display?: LineageGraphDisplayOptions } = {}
 ): G6GraphPayload {
+  const { spokeWhenEmpty = true, display = DEFAULT_LINEAGE_GRAPH_DISPLAY } = options
+  const { showEdgeType, nodeFullName } = resolveDisplayOptions(display)
   if (!centerTable) return { nodes: [], edges: [] }
 
   const upstreamNames = new Set(
@@ -266,27 +484,10 @@ export function toG6BrowseTableGraph(
   const upsertBrowseNode = (tableName: string, role: 'center' | 'upstream' | 'downstream', x: number, y: number) => {
     const id = browseTableNodeId(tableName)
     const isCenter = role === 'center'
-    const style = nodeStyleByType(role, isCenter)
-    const shortLabel = tableName.includes('.') ? tableName.split('.').pop() : tableName
     nodeMap.set(id, {
       id,
       data: { label: tableName, tableName, nodeType: role, isCenter, searchText: tableName },
-      style: {
-        x,
-        y,
-        size: isCenter ? [200, 44] : [180, 36],
-        radius: isCenter ? 8 : 6,
-        labelText: isCenter ? `▶ ${shortLabel}` : shortLabel,
-        labelFill: style.stroke,
-        labelFontSize: isCenter ? 12 : 11,
-        labelFontWeight: isCenter ? 600 : 400,
-        labelMaxWidth: isCenter ? 190 : 170,
-        fill: style.fill,
-        stroke: style.stroke,
-        lineWidth: style.lineWidth,
-        shadowBlur: isCenter ? 8 : 0,
-        shadowColor: isCenter ? 'rgba(250,140,22,0.35)' : 'transparent'
-      }
+      style: buildBrowseDotNodeStyle(tableName, role, x, y, nodeFullName)
     })
     return id
   }
@@ -327,6 +528,7 @@ export function toG6BrowseTableGraph(
     const sourceId = browseTableNodeId(e.sourceTable)
     const targetId = browseTableNodeId(e.targetTable)
     const edgeStyle = edgeStyleByConfidence(e.confidence)
+    const edgeLabel = resolveEdgeLabel(e.relationType, undefined, undefined, showEdgeType)
     edges.push({
       id: `browse-edge-${idx}`,
       source: sourceId,
@@ -337,7 +539,7 @@ export function toG6BrowseTableGraph(
         parseSource: e.parseSource
       },
       style: {
-        labelText: e.relationType || '',
+        labelText: edgeLabel,
         labelFontSize: 10,
         labelFill: edgeStyle.stroke,
         endArrow: true,
@@ -347,8 +549,8 @@ export function toG6BrowseTableGraph(
     })
   })
 
-  // 无边时仍连中心到各卫星，呈现星型辐射
-  if (!edges.length) {
+  // 无边时仍连中心到各卫星，呈现星型辐射（边类型筛选等场景下关闭）
+  if (!edges.length && spokeWhenEmpty) {
     Array.from(involved)
       .filter(name => name !== centerTable)
       .forEach((name, idx) => {
@@ -381,8 +583,10 @@ export function toG6BrowseColumnGraph(
   centerTable = '',
   centerColumn = '',
   canvasWidth = 960,
-  canvasHeight = 520
+  canvasHeight = 520,
+  display: LineageGraphDisplayOptions = DEFAULT_LINEAGE_GRAPH_DISPLAY
 ): G6GraphPayload {
+  const { showEdgeType, nodeFullName } = resolveDisplayOptions(display)
   if (!columnRelations.length || !centerTable) {
     return { nodes: [], edges: [] }
   }
@@ -417,8 +621,9 @@ export function toG6BrowseColumnGraph(
   })
 
   if (!tableColumns.has(centerTable)) {
-    tableColumns.set(centerTable, new Set(centerColumn ? [centerColumn] : []))
-  } else if (centerColumn) {
+    return { nodes: [], edges: [] }
+  }
+  if (centerColumn) {
     tableColumns.get(centerTable)!.add(centerColumn)
   }
 
@@ -461,13 +666,13 @@ export function toG6BrowseColumnGraph(
     const id = browseTableNodeId(tableName)
     const columns = Array.from(tableColumns.get(tableName) || [])
     const isCenter = role === 'center'
-    const style = nodeStyleByType(role, isCenter)
-    const shortTable = tableName.includes('.') ? tableName.split('.').pop() : tableName
-    const columnPreview = columns.slice(0, 4).join(', ')
+    const tableLabel = resolveTableNodeLabel(tableName, nodeFullName)
+    const columnPreview = columns.slice(0, 2).join(', ')
     const label = isCenter && centerColumn
-      ? `▶ ${shortTable}\n${centerColumn}${columns.length > 1 ? ` (+${columns.length - 1})` : ''}`
-      : `${shortTable}\n${columnPreview}${columns.length > 4 ? '…' : ''}`
+      ? `${tableLabel}.${centerColumn}`
+      : `${tableLabel}${columnPreview ? `\n${columnPreview}` : ''}`
 
+    const dotStyle = buildBrowseDotNodeStyle(tableName, role, x, y, nodeFullName)
     nodeMap.set(id, {
       id,
       data: {
@@ -475,24 +680,14 @@ export function toG6BrowseColumnGraph(
         tableName,
         nodeType: role,
         isCenter,
-        centerColumn: isCenter ? centerColumn : ''
+        centerColumn: isCenter ? centerColumn : '',
+        searchText: tableName
       },
       style: {
-        x,
-        y,
-        size: isCenter ? [220, 52] : [200, Math.max(44, 28 + Math.min(columns.length, 3) * 12)],
-        radius: isCenter ? 8 : 6,
+        ...dotStyle,
         labelText: label,
-        labelFill: style.stroke,
-        labelFontSize: isCenter ? 12 : 11,
-        labelFontWeight: isCenter ? 600 : 400,
-        labelMaxWidth: isCenter ? 210 : 190,
         labelWordWrap: true,
-        fill: style.fill,
-        stroke: style.stroke,
-        lineWidth: style.lineWidth,
-        shadowBlur: isCenter ? 8 : 0,
-        shadowColor: isCenter ? 'rgba(250,140,22,0.35)' : 'transparent'
+        labelMaxWidth: 160
       }
     })
     return id
@@ -518,9 +713,12 @@ export function toG6BrowseColumnGraph(
     const sourceId = browseTableNodeId(relation.sourceTable)
     const targetId = browseTableNodeId(relation.targetTable)
     if (!nodeMap.has(sourceId) || !nodeMap.has(targetId)) return
-    const label = relation.sourceColumn && relation.targetColumn
-      ? `${relation.sourceColumn} → ${relation.targetColumn}`
-      : (relation.relationType || '')
+    const label = resolveEdgeLabel(
+      relation.relationType,
+      relation.sourceColumn,
+      relation.targetColumn,
+      showEdgeType
+    )
     const edgeStyle = edgeStyleByConfidence(relation.confidence)
     edges.push({
       id: `column-edge-${idx}`,

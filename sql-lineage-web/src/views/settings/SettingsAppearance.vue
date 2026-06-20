@@ -50,6 +50,24 @@
           <p class="config-desc">{{ desc('lineage_graph_wheel_sensitivity') }}</p>
         </el-collapse-item>
       </el-collapse>
+
+      <el-form-item label="展示边类型">
+        <el-switch v-model="lineageGraphShowEdgeType" active-text="开启" inactive-text="关闭" />
+      </el-form-item>
+      <el-collapse v-if="desc('lineage_graph_show_edge_type')" style="margin: -8px 0 0 140px">
+        <el-collapse-item title="查看说明：展示边类型" name="lineage_graph_show_edge_type">
+          <p class="config-desc">{{ desc('lineage_graph_show_edge_type') }}</p>
+        </el-collapse-item>
+      </el-collapse>
+
+      <el-form-item label="节点全名">
+        <el-switch v-model="lineageGraphNodeFullName" active-text="开启" inactive-text="关闭" />
+      </el-form-item>
+      <el-collapse v-if="desc('lineage_graph_node_full_name')" style="margin: -8px 0 0 140px">
+        <el-collapse-item title="查看说明：节点全名" name="lineage_graph_node_full_name">
+          <p class="config-desc">{{ desc('lineage_graph_node_full_name') }}</p>
+        </el-collapse-item>
+      </el-collapse>
     </el-form>
 
     <el-divider />
@@ -104,6 +122,14 @@ const lineageGraphWheelZoom = computed({
 const lineageGraphWheelSensitivity = computed({
   get: () => analysisStore.lineageGraphWheelSensitivity,
   set: (v) => analysisStore.setLineageGraphWheelSensitivity(v)
+})
+const lineageGraphShowEdgeType = computed({
+  get: () => analysisStore.lineageGraphShowEdgeType,
+  set: (v) => analysisStore.setLineageGraphShowEdgeType(v)
+})
+const lineageGraphNodeFullName = computed({
+  get: () => analysisStore.lineageGraphNodeFullName,
+  set: (v) => analysisStore.setLineageGraphNodeFullName(v)
 })
 
 function formatSensitivityTooltip(value) {
