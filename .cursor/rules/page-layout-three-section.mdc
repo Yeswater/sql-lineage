@@ -1,0 +1,38 @@
+---
+description: 项目级页面布局规范——三段式内容区固定高度、表内滚动、面包屑、Settings 多层导航
+alwaysApply: false
+globs:
+  - sql-lineage-web/src/views/**
+  - sql-lineage-web/src/components/layout/**
+  - sql-lineage-web/src/styles/layout.css
+---
+
+# 页面布局规范（US615）
+
+## 壳层（已实现）
+
+- `App.vue`：TopBar + Sidebar + `layout-main` + StatusBar，`100vh` 固定
+- **`layout-main` 禁止 `overflow-y: auto`**，整页不在此滚动
+
+## 页面必须使用
+
+| 场景 | 组件 |
+|------|------|
+| 普通/表格/图谱页 | `PageShell`（prop `layout`: `table` \| `fill` \| `default`） |
+| 系统设置 | `SettingsLayout` + 嵌套路由 `/settings/*` |
+| 表格内滚动 | `TableScrollWrap` 包裹 `el-table`，禁止页面级滚动 |
+| 面包屑 | `AppBreadcrumb`（读 `route.meta.title` / `meta.parent`） |
+
+## 禁止
+
+- View 根节点手写 `min-height: calc(100vh - …)`
+- 列表页让 `el-card` 整体撑出页面滚动
+- 新页面用「返回 xxx」按钮代替面包屑
+- 绕过 `PageShell` 直接裸 `page-container`（Settings 除外）
+
+## 路由 meta
+
+```javascript
+meta: { title: '页面名' }
+meta: { title: '分析详情', parent: { title: '血缘分析', path: '/lineage' } }
+```

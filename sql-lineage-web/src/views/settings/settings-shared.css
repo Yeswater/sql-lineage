@@ -1,0 +1,46 @@
+.settings-section__title {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.config-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.sensitivity-control {
+  width: min(520px, 100%);
+}
+
+.sensitivity-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+.confidence-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.confidence-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.confidence-doc-link {
+  margin-top: 12px;
+}
+
+.dialect-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

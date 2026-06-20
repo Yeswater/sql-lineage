@@ -1,47 +1,47 @@
 <template>
-  <el-card shadow="never">
-    <template #header>
-      <div class="header-row">
-        <span><strong>错误日志管理</strong></span>
-        <div style="display: flex; gap: 8px">
-          <el-select v-model="filterStatus" placeholder="过滤状态" clearable style="width: 140px" @change="fetchData">
-            <el-option label="全部" value="" />
-            <el-option label="待重试" value="PENDING" />
-            <el-option label="重试中" value="RETRYING" />
-            <el-option label="已解决" value="RESOLVED" />
-            <el-option label="已废弃" value="ABANDONED" />
-          </el-select>
-          <el-button type="warning" :loading="batchRetrying" @click="handleBatchRetry">
-            <el-icon><Refresh /></el-icon> 批量重试
-          </el-button>
-        </div>
+  <div class="ops-tab-page">
+    <div class="ops-tab-header">
+      <span><strong>错误日志管理</strong></span>
+      <div class="ops-tab-actions">
+        <el-select v-model="filterStatus" placeholder="过滤状态" clearable style="width: 140px" @change="fetchData">
+          <el-option label="全部" value="" />
+          <el-option label="待重试" value="PENDING" />
+          <el-option label="重试中" value="RETRYING" />
+          <el-option label="已解决" value="RESOLVED" />
+          <el-option label="已废弃" value="ABANDONED" />
+        </el-select>
+        <el-button type="warning" :loading="batchRetrying" @click="handleBatchRetry">
+          <el-icon><Refresh /></el-icon> 批量重试
+        </el-button>
       </div>
-    </template>
+    </div>
 
-    <el-table :data="errorLogs" v-loading="loading" stripe style="width: 100%">
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
-      <el-table-column prop="errorType" label="错误类型" width="120">
-        <template #default="{ row }">
-          <el-tag :type="errorTypeTag(row.errorType)" size="small">{{ row.errorType }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="errorMessage" label="错误信息" min-width="300" show-overflow-tooltip />
-      <el-table-column prop="status" label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag :type="statusTag(row.status)" size="small">{{ row.status }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="createdAt" label="发生时间" width="170" />
-      <el-table-column label="操作" width="120" fixed="right">
-        <template #default="{ row }">
-          <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
-          <el-button text size="small" @click="viewDetail(row)">查看</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <TableScrollWrap ref="tableWrapRef" v-slot="{ tableHeight }">
+      <el-table :data="errorLogs" v-loading="loading" stripe style="width: 100%" :height="tableHeight">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
+        <el-table-column prop="errorType" label="错误类型" width="120">
+          <template #default="{ row }">
+            <el-tag :type="errorTypeTag(row.errorType)" size="small">{{ row.errorType }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="errorMessage" label="错误信息" min-width="300" show-overflow-tooltip />
+        <el-table-column prop="status" label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="statusTag(row.status)" size="small">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="发生时间" width="170" />
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
+            <el-button text size="small" @click="viewDetail(row)">查看</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </TableScrollWrap>
 
-    <div class="pagination-row" v-if="total > 0">
+    <div v-if="total > 0" class="ops-tab-footer">
       <el-pagination
         v-model:page-size="pageSize"
         v-model:current-page="currentPage"
@@ -53,7 +53,7 @@
         small
       />
     </div>
-  </el-card>
+  </div>
 </template>
 
 <script setup>
@@ -61,6 +61,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listErrorLogs, retryErrorLog } from '../../api/system'
+import TableScrollWrap from '../layout/TableScrollWrap.vue'
 
 const loading = ref(false)
 const batchRetrying = ref(false)
@@ -70,6 +71,7 @@ const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
 const filterStatus = ref('')
+const tableWrapRef = ref(null)
 
 function errorTypeTag(type) {
   const map = { PARSE: 'danger', TIMEOUT: 'warning', NETWORK: 'info', EXECUTION: 'warning' }
@@ -138,6 +140,38 @@ onMounted(fetchData)
 </script>
 
 <style scoped>
-.header-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.pagination-row { display: flex; justify-content: flex-end; margin-top: 16px; }
+.ops-tab-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ops-tab-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ops-tab-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ops-tab-page :deep(.table-scroll-wrap) {
+  flex: 1;
+  min-height: 0;
+}
+
+.ops-tab-footer {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
 </style>

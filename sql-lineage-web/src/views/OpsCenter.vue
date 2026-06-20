@@ -1,6 +1,6 @@
 <template>
-  <div class="page-container ops-center">
-    <el-tabs v-model="activeTab" @tab-click="handleTabClick">
+  <PageShell layout="fill">
+    <el-tabs v-model="activeTab" class="ops-tabs" @tab-change="onTabChange">
       <el-tab-pane
         v-for="tab in tabs"
         :key="tab.name"
@@ -11,12 +11,13 @@
         <component :is="tab.component" />
       </el-tab-pane>
     </el-tabs>
-  </div>
+  </PageShell>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import PageShell from '../components/layout/PageShell.vue'
 import ErrorLogTab from '../components/ops/ErrorLogTab.vue'
 import ThreadPoolTab from '../components/ops/ThreadPoolTab.vue'
 import SystemHealthTab from '../components/ops/SystemHealthTab.vue'
@@ -36,13 +37,30 @@ watch(activeTab, (val) => {
   router.replace({ query: { tab: val } })
 })
 
-function handleTabClick() {
-  // tab 切换时 URL 已通过 watch 自动同步
+function onTabChange() {
+  /* URL 已通过 watch 同步 */
 }
 </script>
 
 <style scoped>
-.ops-center {
-  /* 宽度由 .page-container 统一控制 */
+.ops-tabs {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ops-tabs :deep(.el-tabs__header) {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.ops-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+}
+
+.ops-tabs :deep(.el-tab-pane) {
+  height: 100%;
 }
 </style>

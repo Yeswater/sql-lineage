@@ -1,5 +1,5 @@
 <template>
-  <div class="system-health">
+  <div class="ops-tab-page ops-tab-page--scroll system-health">
     <!-- 服务状态 -->
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header><strong>服务状态</strong></template>
@@ -83,6 +83,17 @@ onMounted(fetchData)
 </script>
 
 <style scoped>
+.ops-tab-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ops-tab-page--scroll {
+  overflow-y: auto;
+}
+
 .health-list { display: flex; flex-direction: column; gap: 12px; }
 .health-item { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--el-color-primary-light-9, #f5f7fa); border-radius: 6px; }
 .health-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }

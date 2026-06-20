@@ -1,108 +1,108 @@
 <template>
-  <div class="page-container">
-    <!-- 状态栏 -->
-    <div style="display: flex; gap: 24px; margin-bottom: 16px">
-      <el-card shadow="never" style="flex: 1">
-        <div style="display: flex; align-items: center; gap: 8px">
-          <span :style="{
-            width: '10px', height: '10px', borderRadius: '50%',
-            background: connected ? '#67c23a' : '#bbb',
-            display: 'inline-block'
-          }" />
-          <span>RocketMQ</span>
-          <el-tag :type="connected ? 'success' : 'info'" size="small">
-            {{ connected ? '管道活跃' : (mqOnline ? '待消费' : '未连接') }}
-          </el-tag>
-        </div>
-      </el-card>
-      <el-card shadow="never" style="flex: 1">
-        <div>
-          <span style="color: #909399">平均延迟</span>
-          <span style="margin-left: 8px; font-size: 18px; font-weight: bold; color: #303133">
-            {{ latency }}
-          </span>
-        </div>
-      </el-card>
-      <el-card shadow="never" style="flex: 1">
-        <div>
-          <span style="color: #909399">今日已处理</span>
-          <span style="margin-left: 8px; font-size: 18px; font-weight: bold; color: #303133">
-            {{ todayProcessed }}
-          </span>
-          <span style="margin-left: 4px; color: #909399">条 SQL</span>
-        </div>
-      </el-card>
-    </div>
-
-    <!-- 实时 SQL 流 -->
-    <el-card shadow="never">
-      <template #header><strong>实时 SQL 流</strong></template>
-      <el-table :data="sqlStream" border size="small" style="width: 100%" v-loading="streamLoading">
-        <el-table-column label="时间" width="150">
-          <template #default="{ row }">
-            {{ formatTime(row.captureTime) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="source" label="来源" width="140" />
-        <el-table-column label="SQL 摘要" min-width="400">
-          <template #default="{ row }">
-            <div style="font-family: monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">
-              {{ truncateSql(row.sqlText) }}
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="latencyMs" label="延迟" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.latencyMs < 1000 ? 'success' : row.latencyMs < 5000 ? 'warning' : 'danger'" size="small">
-              {{ row.latencyMs }}ms
+  <PageShell layout="fill">
+    <template #header>
+      <div class="status-cards">
+        <el-card shadow="never" class="status-card">
+          <div class="status-card__inner">
+            <span class="status-dot" :class="{ up: connected }" />
+            <span>RocketMQ</span>
+            <el-tag :type="connected ? 'success' : 'info'" size="small">
+              {{ connected ? '管道活跃' : (mqOnline ? '待消费' : '未连接') }}
             </el-tag>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div style="margin-top: 12px; text-align: center">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          layout="prev, pager, next"
-          small
-          @current-change="loadSqlStream"
-        />
+          </div>
+        </el-card>
+        <el-card shadow="never" class="status-card">
+          <div>
+            <span class="status-label">平均延迟</span>
+            <span class="status-value">{{ latency }}</span>
+          </div>
+        </el-card>
+        <el-card shadow="never" class="status-card">
+          <div>
+            <span class="status-label">今日已处理</span>
+            <span class="status-value">{{ todayProcessed }}</span>
+            <span class="status-unit">条 SQL</span>
+          </div>
+        </el-card>
       </div>
-    </el-card>
+    </template>
 
-    <!-- 实时数据流图 -->
-    <el-card shadow="never" style="margin-top: 16px">
-      <template #header>
-        <div style="display: flex; justify-content: space-between; align-items: center">
+    <div class="realtime-body">
+      <section class="realtime-table-section">
+        <div class="section-title"><strong>实时 SQL 流</strong></div>
+        <TableScrollWrap v-slot="{ tableHeight }">
+          <el-table
+            :data="sqlStream"
+            border
+            size="small"
+            style="width: 100%"
+            v-loading="streamLoading"
+            :height="tableHeight"
+          >
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">
+                {{ formatTime(row.captureTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="source" label="来源" width="140" />
+            <el-table-column label="SQL 摘要" min-width="400">
+              <template #default="{ row }">
+                <div class="sql-snippet">{{ truncateSql(row.sqlText) }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="latencyMs" label="延迟" width="90" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.latencyMs < 1000 ? 'success' : row.latencyMs < 5000 ? 'warning' : 'danger'" size="small">
+                  {{ row.latencyMs }}ms
+                </el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableScrollWrap>
+        <div class="table-pagination">
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="size"
+            :total="total"
+            layout="prev, pager, next"
+            small
+            @current-change="loadSqlStream"
+          />
+        </div>
+      </section>
+
+      <section class="realtime-graph-section">
+        <div class="section-title section-title--row">
           <strong>实时数据流图</strong>
-          <span style="font-size: 12px; color: #909399">
+          <span class="graph-meta">
             基于最近 {{ flowGraph.eventCount || 0 }} 条 SQL · {{ flowGraph.analysisCount || 0 }} 次分析
           </span>
         </div>
-      </template>
-      <div v-if="flowGraph.nodes?.length" class="stream-chart-panel">
-        <LineageGraphG6
-          :nodes="flowGraphNodes"
-          :relations="flowGraphRelations"
-          :height="420"
-        />
-      </div>
-      <div v-else class="stream-chart-placeholder">
-        <div style="text-align: center">
-          <el-icon :size="48"><Connection /></el-icon>
-          <p style="margin-top: 8px">等待 RocketMQ 实时 SQL 数据…</p>
-          <p class="chart-hint">消费并分析后将自动聚合表节点与字段关系</p>
+        <div v-if="flowGraph.nodes?.length" class="stream-chart-panel">
+          <LineageGraphG6
+            :nodes="flowGraphNodes"
+            :relations="flowGraphRelations"
+            :height="graphHeight"
+          />
         </div>
-      </div>
-    </el-card>
-  </div>
+        <div v-else class="stream-chart-placeholder">
+          <div style="text-align: center">
+            <el-icon :size="48"><Connection /></el-icon>
+            <p style="margin-top: 8px">等待 RocketMQ 实时 SQL 数据…</p>
+            <p class="chart-hint">消费并分析后将自动聚合表节点与字段关系</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </PageShell>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Connection } from '@element-plus/icons-vue'
 import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
+import PageShell from '../components/layout/PageShell.vue'
+import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import { getRealtimeStats, getRealtimeSqlStream, getRealtimeFlowGraph } from '../api/ai'
 import { formatTime } from '../shared/utils'
 
@@ -116,8 +116,8 @@ const page = ref(1)
 const size = ref(10)
 const total = ref(0)
 const flowGraph = ref({ nodes: [], relations: [], eventCount: 0, analysisCount: 0 })
+const graphHeight = ref(280)
 
-/** 转为 LineageGraph 所需的 nodes 结构 */
 const flowGraphNodes = computed(() =>
   (flowGraph.value.nodes || []).map(n => ({
     tableName: n.tableName,
@@ -189,14 +189,116 @@ function truncateSql(sql) {
 </script>
 
 <style scoped>
+.status-cards {
+  display: flex;
+  gap: 16px;
+}
+
+.status-card {
+  flex: 1;
+}
+
+.status-card__inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #bbb;
+  display: inline-block;
+}
+
+.status-dot.up {
+  background: #67c23a;
+}
+
+.status-label {
+  color: #909399;
+}
+
+.status-value {
+  margin-left: 8px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.status-unit {
+  margin-left: 4px;
+  color: #909399;
+}
+
+.realtime-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.realtime-table-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.realtime-graph-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.section-title {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
+.section-title--row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.graph-meta {
+  font-size: 12px;
+  color: #909399;
+}
+
+.realtime-table-section :deep(.table-scroll-wrap) {
+  flex: 1;
+  min-height: 0;
+}
+
+.table-pagination {
+  flex-shrink: 0;
+  text-align: center;
+  padding-top: 12px;
+}
+
+.sql-snippet {
+  font-family: monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .stream-chart-panel {
-  width: 100%;
-  min-height: 420px;
+  flex: 1;
+  min-height: 0;
 }
 
 .stream-chart-placeholder {
-  width: 100%;
-  height: 400px;
+  flex: 1;
+  min-height: 200px;
   background: var(--el-fill-color-light, #f5f7fa);
   border-radius: 6px;
   display: flex;

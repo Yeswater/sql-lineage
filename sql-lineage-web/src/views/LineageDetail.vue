@@ -1,15 +1,15 @@
 <template>
-  <div class="page-container">
-    <div style="margin-bottom: 16px; display: flex; gap: 12px">
-      <el-button @click="$router.push('/lineage')">
-        <el-icon><ArrowLeft /></el-icon> 返回列表
-      </el-button>
-      <el-button type="primary" @click="showSchemaDialog = true" v-if="analysisId">
-        <el-icon><DataAnalysis /></el-icon> 智能建模
-      </el-button>
-    </div>
+  <PageShell layout="fill">
+    <template #header>
+      <div class="detail-actions">
+        <el-button type="primary" @click="showSchemaDialog = true" v-if="analysisId">
+          <el-icon><DataAnalysis /></el-icon> 智能建模
+        </el-button>
+      </div>
+    </template>
 
-    <el-row :gutter="16" v-loading="loading">
+    <div class="detail-body" v-loading="loading">
+      <el-row :gutter="16">
       <!-- Left: SQL & Summary -->
       <el-col :span="24" :lg="8">
         <el-card shadow="never" style="margin-bottom: 16px">
@@ -81,7 +81,9 @@
                 <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column prop="parseSource" label="来源" width="80" />
+            <el-table-column prop="parseSource" label="来源" width="100">
+              <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-col>
@@ -114,27 +116,28 @@
             :nodes="detail.nodes || []"
             :relations="detail.relations || []"
             :baseline-nodes="detail.ingestedTables || []"
-            :height="700"
+            :height="graphHeight"
           />
         </el-card>
       </el-col>
     </el-row>
-    <!-- AI 智能建模对话框 -->
     <SchemaSuggestionDialog v-model="showSchemaDialog" :analysis-id="analysisId" />
-  </div>
+    </div>
+  </PageShell>
 </template>
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Right, Picture, Download, Document, DataAnalysis } from '@element-plus/icons-vue'
+import { Right, Picture, Download, Document, DataAnalysis } from '@element-plus/icons-vue'
+import PageShell from '../components/layout/PageShell.vue'
 import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
 import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
 import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
 import { saveAs } from 'file-saver'
-import { confidenceColor, confidenceLabel, formatTime } from '../shared/utils'
+import { confidenceColor, confidenceLabel, formatTime, parseSourceLabel } from '../shared/utils'
 
 const route = useRoute()
 const loading = ref(true)
@@ -145,6 +148,7 @@ const analysisId = ref(null)
 const detail = ref({})
 const graphRef = ref(null)
 const showSchemaDialog = ref(false)
+const graphHeight = ref(560)
 
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
@@ -443,6 +447,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.detail-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .sql-code {
   font-family: 'SF Mono', Monaco, 'Courier New', monospace;
   font-size: 12px;

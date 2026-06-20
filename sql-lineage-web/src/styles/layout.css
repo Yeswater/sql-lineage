@@ -1,6 +1,5 @@
 /* ==========================================
    SQL 血缘分析平台 — 三段式布局样式变量
-   定义侧栏宽度 CSS 变量，供 SidebarNav / App.vue 使用
    ========================================== */
 
 :root {
@@ -10,7 +9,6 @@
   --statusbar-height: 32px;
 }
 
-/* 全局重置 */
 html, body, #app {
   margin: 0;
   padding: 0;
@@ -18,7 +16,6 @@ html, body, #app {
   overflow: hidden;
 }
 
-/* 主题切换过渡（仅壳层与内容区，避免全页闪烁） */
 html,
 .topbar,
 .sidebar-container,
@@ -29,22 +26,115 @@ html,
               border-color var(--transition-normal, 0.3s ease);
 }
 
-/* 内容区样式 */
-.layout-content {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-
 .layout-main {
   flex: 1;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 16px;
   background: var(--color-bg-secondary, #f1f5f9);
 }
 
-/* 页面内容统一容器（全宽，与工作台原 el-main 一致） */
+.layout-main-inner {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .page-container {
   width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell__breadcrumb {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.page-shell__header {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.page-shell__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell__body--scroll {
+  overflow-y: auto;
+}
+
+.page-shell__table-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell__table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-shell__table-footer {
+  flex-shrink: 0;
+  padding-top: 12px;
+}
+
+.settings-layout {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-layout__main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.settings-layout__nav {
+  width: 200px;
+  flex-shrink: 0;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  background: var(--el-bg-color, #fff);
+  padding: 8px 0;
+  overflow-y: auto;
+}
+
+.settings-layout__content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  background: var(--el-bg-color, #fff);
+  padding: 16px;
+}
+
+.settings-layout__menu {
+  border-right: none !important;
 }

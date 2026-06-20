@@ -1,32 +1,39 @@
 <template>
-  <div class="page-container">
-    <el-card shadow="never">
-      <template #header>
-        <div class="header-row">
-          <strong>CONFLICT 审核列表</strong>
-          <el-select v-model="fixActionFilter" style="width: 140px" @change="loadConflicts">
-            <el-option label="全部" value="ALL" />
-            <el-option label="待审核" value="PENDING" />
-            <el-option label="已采纳" value="APPLIED" />
-            <el-option label="已忽略" value="REJECTED" />
-          </el-select>
-        </div>
-      </template>
+  <PageShell layout="table">
+    <template #header>
+      <div class="header-row">
+        <strong>CONFLICT 审核列表</strong>
+        <el-select v-model="fixActionFilter" style="width: 140px" @change="loadConflicts">
+          <el-option label="全部" value="ALL" />
+          <el-option label="待审核" value="PENDING" />
+          <el-option label="已采纳" value="APPLIED" />
+          <el-option label="已忽略" value="REJECTED" />
+        </el-select>
+      </div>
+    </template>
 
-      <el-table ref="tableRef" :data="conflicts" border size="small" v-loading="loading" row-key="id">
+    <TableScrollWrap v-slot="{ tableHeight }">
+      <el-table
+        ref="tableRef"
+        :data="conflicts"
+        border
+        size="small"
+        v-loading="loading"
+        row-key="id"
+        :height="tableHeight"
+      >
         <el-table-column type="expand">
           <template #default="{ row }">
             <div style="padding: 12px">
               <div style="margin-bottom: 8px">
                 <strong>原始 SQL：</strong>
-                <pre style="background: #f5f7fa; padding: 8px; border-radius: 4px; margin-top: 4px; font-size: 12px; white-space: pre-wrap">{{ row.originalSql }}</pre>
+                <pre class="sql-preview">{{ row.originalSql }}</pre>
               </div>
               <div>
                 <el-button size="small" type="primary" :loading="row._analyzing" @click="handleAnalyze(row)">
                   AI 诊断
                 </el-button>
 
-                <!-- AI 调用失败：展示上游原始错误 + 手动重试 -->
                 <div v-if="row._proposal && isAiCallFailed(row._proposal)" style="margin-top: 12px">
                   <el-alert
                     type="error"
@@ -49,10 +56,9 @@
                   </div>
                 </div>
 
-                <!-- AI 诊断成功 -->
                 <div
                   v-else-if="row._proposal"
-                  style="margin-top: 12px; border: 1px solid #e4e7ed; border-radius: 6px; padding: 12px"
+                  class="proposal-panel"
                 >
                   <p><strong>AI 根因：</strong>{{ row._proposal.rootCause }}</p>
                   <p><strong>置信度：</strong>{{ row._proposal.confidence }}%</p>
@@ -66,7 +72,7 @@
                       <el-table-column prop="relationType" label="类型" width="80" />
                     </el-table>
                   </div>
-                  <div style="margin-top: 12px; display: flex; gap: 8px">
+                  <div class="proposal-actions">
                     <el-button size="small" type="success" @click="handleApply(row)">采纳</el-button>
                     <el-button size="small" @click="handleReject(row)">拒绝</el-button>
                     <el-button size="small" @click="handleCollapse(row)">收起</el-button>
@@ -96,15 +102,17 @@
           </template>
         </el-table-column>
       </el-table>
+    </TableScrollWrap>
 
+    <template #footer>
       <AppPagination
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"
         @change="loadConflicts"
       />
-    </el-card>
-  </div>
+    </template>
+  </PageShell>
 </template>
 
 <script setup>
@@ -113,6 +121,8 @@ import { ElMessage } from 'element-plus'
 import { listConflicts, analyzeConflict, applyConflictFix, rejectConflictFix } from '../api/ai'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import AppPagination from '../components/common/AppPagination.vue'
+import PageShell from '../components/layout/PageShell.vue'
+import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import { formatTime } from '../shared/utils'
 
 const conflicts = ref([])
@@ -220,6 +230,16 @@ function handleCollapse(row) {
   align-items: center;
   justify-content: space-between;
 }
+
+.sql-preview {
+  background: #f5f7fa;
+  padding: 8px;
+  border-radius: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
 .upstream-error-body {
   margin: 0;
   padding: 8px;
@@ -228,5 +248,18 @@ function handleCollapse(row) {
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.proposal-panel {
+  margin-top: 12px;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.proposal-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
 }
 </style>

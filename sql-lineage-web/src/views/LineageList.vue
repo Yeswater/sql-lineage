@@ -1,28 +1,28 @@
 <template>
-  <div class="page-container">
-    <el-card shadow="never">
-      <template #header>
-        <div class="header-row">
-          <span><strong>分析历史</strong></span>
-          <el-button type="primary" @click="showUnifiedImport = true">
-            <el-icon><Upload /></el-icon> 导入分析
-          </el-button>
-        </div>
-        <div class="filter-row">
-          <el-input v-model="filterKeyword" placeholder="搜索 SQL / 摘要" clearable style="width: 240px" @keyup.enter="handleSearch" />
-          <el-input v-model="filterTaskId" placeholder="任务 ID" clearable style="width: 180px" @keyup.enter="handleSearch" />
-          <el-select v-model="filterConfidence" placeholder="置信度" clearable style="width: 140px" @change="handleSearch">
-            <el-option label="高置信" value="HIGH" />
-            <el-option label="中置信" value="MEDIUM" />
-            <el-option label="低置信" value="LOW" />
-            <el-option label="冲突待审" value="CONFLICT" />
-          </el-select>
-          <el-button type="primary" @click="handleSearch">筛选</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-        </div>
-      </template>
+  <PageShell layout="table">
+    <template #header>
+      <div class="header-row">
+        <span class="page-title"><strong>分析历史</strong></span>
+        <el-button type="primary" @click="showUnifiedImport = true">
+          <el-icon><Upload /></el-icon> 导入分析
+        </el-button>
+      </div>
+      <div class="filter-row">
+        <el-input v-model="filterKeyword" placeholder="搜索 SQL / 摘要" clearable style="width: 240px" @keyup.enter="handleSearch" />
+        <el-input v-model="filterTaskId" placeholder="任务 ID" clearable style="width: 180px" @keyup.enter="handleSearch" />
+        <el-select v-model="filterConfidence" placeholder="置信度" clearable style="width: 140px" @change="handleSearch">
+          <el-option label="高置信" value="HIGH" />
+          <el-option label="中置信" value="MEDIUM" />
+          <el-option label="低置信" value="LOW" />
+          <el-option label="冲突待审" value="CONFLICT" />
+        </el-select>
+        <el-button type="primary" @click="handleSearch">筛选</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+      </div>
+    </template>
 
-      <el-table :data="analyses" v-loading="loading" stripe style="width: 100%">
+    <TableScrollWrap v-slot="{ tableHeight }">
+      <el-table :data="analyses" v-loading="loading" stripe style="width: 100%" :height="tableHeight">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="SQL 预览" min-width="220">
           <template #default="{ row }">
@@ -54,16 +54,17 @@
           </template>
         </el-table-column>
       </el-table>
+    </TableScrollWrap>
 
+    <template #footer>
       <AppPagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :total="total"
         @change="fetchData"
       />
-
       <el-empty v-if="!total && !loading" description="暂无分析记录，点击「导入分析」开始" />
-    </el-card>
+    </template>
 
     <UnifiedImportDialog
       v-model:visible="showUnifiedImport"
@@ -71,7 +72,7 @@
       @open-json="showJsonImportDialog = true"
     />
     <JsonImportDialog v-model:visible="showJsonImportDialog" @imported="fetchData" />
-  </div>
+  </PageShell>
 </template>
 
 <script setup>
@@ -84,6 +85,8 @@ import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 import UnifiedImportDialog from '../components/list/UnifiedImportDialog.vue'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import AppPagination from '../components/common/AppPagination.vue'
+import PageShell from '../components/layout/PageShell.vue'
+import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import { formatTime, confidenceLabel, relationTagType as confidenceTagType } from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 
@@ -174,15 +177,15 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin-bottom: 12px;
 }
+
+.page-title {
+  font-size: 16px;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-.pagination-row {
-  display: flex;
-  justify-content: center;
-  margin-top: 20px;
 }
 </style>

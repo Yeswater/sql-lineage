@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container">
+  <PageShell layout="default">
     <el-row :gutter="16" style="margin-bottom: 16px">
       <el-col :span="6" v-for="card in statCards" :key="card.label">
         <el-card shadow="hover" class="stat-card" :body-style="{ padding: '20px' }" @click="card.onClick">
@@ -20,7 +20,7 @@
       <el-col :span="14">
         <el-card shadow="never">
           <template #header><strong>快速分析</strong></template>
-          <p class="hint">分析模式与 AI 开关请在「系统设置 → 解析引擎配置」中管理</p>
+          <p class="hint">分析模式与 AI 开关请在「系统设置 → 解析引擎」中管理</p>
           <el-input v-model="newSql" type="textarea" :rows="6" placeholder="请输入 SQL 语句..." />
           <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px">
             <el-button @click="$router.push({ path: '/lineage', query: { action: 'import' } })">更多导入方式</el-button>
@@ -52,7 +52,7 @@
         </el-card>
       </el-col>
     </el-row>
-  </div>
+  </PageShell>
 </template>
 
 <script setup>
@@ -62,6 +62,7 @@ import { listAnalyses, batchAnalyze, getDashboardStats } from '../api/lineage'
 import { ElMessage } from 'element-plus'
 import { notifyFlowTrackingSubmitted } from '../shared/flowTrackingHint'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
+import PageShell from '../components/layout/PageShell.vue'
 import { formatTime } from '../shared/utils'
 
 const router = useRouter()

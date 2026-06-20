@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container data-browser">
+  <PageShell layout="fill" class="data-browser-shell">
     <div class="browser-layout">
       <!-- 左侧：Navicat 风格元数据树 -->
       <aside class="metadata-sidebar">
@@ -198,13 +198,14 @@
       @changed="onDatasourceListChanged"
       @synced="onDatasourceSynced"
     />
-  </div>
+  </PageShell>
 </template>
 
 <script setup>
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import PageShell from '../components/layout/PageShell.vue'
 import { useLineageBrowseStore } from '../stores/lineageBrowse'
 import { listDatasources, syncDatasourceMetadata } from '../api/datasource'
 import MetadataObjectTree from '../components/metadata/MetadataObjectTree.vue'
@@ -442,9 +443,11 @@ async function handleExport() {
 <style scoped>
 .browser-layout {
   display: flex;
+  flex-direction: row;
   gap: 16px;
   align-items: stretch;
-  min-height: calc(100vh - 140px);
+  height: 100%;
+  min-height: 0;
 }
 
 .metadata-sidebar {
@@ -452,6 +455,8 @@ async function handleExport() {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 12px;
   background: var(--el-bg-color, #fff);
   border: 1px solid var(--el-border-color-lighter, #ebeef5);
@@ -465,6 +470,11 @@ async function handleExport() {
 .sidebar-actions {
   display: flex;
   gap: 8px;
+}
+
+.metadata-sidebar :deep(.metadata-object-tree) {
+  flex: 1;
+  min-height: 0;
 }
 
 .result-tabs {

@@ -10,7 +10,9 @@
 
       <!-- 内容区 -->
       <el-main class="layout-main">
-        <router-view />
+        <div class="layout-main-inner">
+          <router-view />
+        </div>
       </el-main>
     </el-container>
 

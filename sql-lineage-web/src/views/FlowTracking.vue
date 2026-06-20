@@ -1,25 +1,32 @@
 <template>
-  <div class="page-container">
-    <el-card shadow="never">
-      <template #header>
-        <div class="header-row">
-          <div class="header-left">
-            <strong>流程跟踪</strong>
-            <el-tag type="info" size="small">一次导入 = 一个任务，每条 SQL = 子任务</el-tag>
-          </div>
-          <div class="header-right">
-            <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small">自动刷新 10s</el-tag>
-            <el-button @click="fetchData" :loading="loading">
-              <el-icon><Refresh /></el-icon> 刷新
-            </el-button>
-            <el-input v-model="searchTaskId" placeholder="任务 ID" clearable style="width: 240px" @keyup.enter="fetchData">
-              <template #prefix><el-icon><Search /></el-icon></template>
-            </el-input>
-          </div>
+  <PageShell layout="table">
+    <template #header>
+      <div class="header-row">
+        <div class="header-left">
+          <strong>流程跟踪</strong>
+          <el-tag type="info" size="small">一次导入 = 一个任务，每条 SQL = 子任务</el-tag>
         </div>
-      </template>
+        <div class="header-right">
+          <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small">自动刷新 10s</el-tag>
+          <el-button @click="fetchData" :loading="loading">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-input v-model="searchTaskId" placeholder="任务 ID" clearable style="width: 240px" @keyup.enter="fetchData">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+        </div>
+      </div>
+    </template>
 
-      <el-table :data="tasks" v-loading="loading" stripe row-key="taskId" @expand-change="onExpandChange">
+    <TableScrollWrap v-slot="{ tableHeight }">
+      <el-table
+        :data="tasks"
+        v-loading="loading"
+        stripe
+        row-key="taskId"
+        :height="tableHeight"
+        @expand-change="onExpandChange"
+      >
         <el-table-column type="expand">
           <template #default="{ row }">
             <div v-loading="row._subLoading" class="sub-task-panel">
@@ -67,14 +74,16 @@
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
       </el-table>
+    </TableScrollWrap>
 
+    <template #footer>
       <AppPagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :total="total"
         @change="fetchData"
       />
-    </el-card>
+    </template>
 
     <FlowGraphDialog
       v-model:visible="graphVisible"
@@ -85,7 +94,7 @@
       :sub-task-status="selectedSubTask.status"
       :sub-task-index="selectedSubTask.sqlIndex"
     />
-  </div>
+  </PageShell>
 </template>
 
 <script setup>
@@ -100,6 +109,8 @@ import { useAnalysisStore } from '../stores/analysisStore'
 import FlowGraphDialog from '../components/ops/FlowGraphDialog.vue'
 import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import AppPagination from '../components/common/AppPagination.vue'
+import PageShell from '../components/layout/PageShell.vue'
+import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import { formatTime } from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 

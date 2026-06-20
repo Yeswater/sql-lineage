@@ -1,6 +1,8 @@
 <template>
-  <el-card shadow="never">
-    <template #header><strong>线程池状态</strong></template>
+  <div class="ops-tab-page ops-tab-page--scroll">
+    <div class="ops-tab-header">
+      <strong>线程池状态</strong>
+    </div>
 
     <div v-if="pools.length === 0 && !loading" class="empty-state">
       <el-empty description="暂无线程池数据" />
@@ -28,7 +30,7 @@
         style="margin-top: 16px"
       />
     </div>
-  </el-card>
+  </div>
 </template>
 
 <script setup>
@@ -80,6 +82,22 @@ onMounted(fetchData)
 </script>
 
 <style scoped>
+.ops-tab-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ops-tab-page--scroll {
+  overflow-y: auto;
+}
+
+.ops-tab-header {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
 .pool-list { display: flex; flex-direction: column; gap: 16px; }
 .pool-card {
   padding: 16px;
