@@ -107,6 +107,25 @@ public class LineageQueryService {
     }
 
     /**
+     * 查询指定表在列级血缘中出现过的列名
+     *
+     * @param tableName 表名
+     * @return 列名列表（去重、有序）
+     */
+    public List<String> listLineageColumnsByTable(String tableName) {
+        if (!StringUtils.hasText(tableName)) {
+            return List.of();
+        }
+        try {
+            List<String> columns = relationMapper.selectLineageColumnsByTable(tableName.trim());
+            return columns != null ? columns : List.of();
+        } catch (Exception e) {
+            log.warn("查询表列级血缘列名失败: table={}, error={}", tableName, e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
      * 全局表级血缘图谱（可按数据源元数据范围过滤）
      *
      * @param datasourceId 数据源 ID，为空时返回全库表级边

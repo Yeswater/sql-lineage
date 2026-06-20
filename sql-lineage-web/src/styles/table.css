@@ -1,0 +1,161 @@
+/* ==========================================
+   SQL 血缘分析平台 — 表格统一样式
+   规范要求：表头居中 · 内容居左 · 列宽自适应
+   ========================================== */
+
+/* ---------- 表头样式：居中、加粗、浅灰底 ---------- */
+.el-table thead th {
+  text-align: center !important;
+  font-weight: 600;
+  font-size: 13px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-primary, #303133);
+  padding: 10px 0;
+}
+
+.el-table thead th .cell {
+  text-align: center !important;
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: keep-all;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* ---------- 表体样式：内容居左、舒适间距 ---------- */
+.el-table tbody td {
+  text-align: left !important;
+  padding: 8px 0;
+}
+
+.el-table tbody td .cell {
+  text-align: left !important;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+  word-break: normal;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* 仅长文本列显式加 class="cell-wrap" 时允许换行 */
+.el-table tbody td .cell.cell-wrap {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 数值类列可在列上单独加 class="text-right" */
+.el-table tbody td.text-right .cell,
+.el-table tbody td .cell.text-right {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.el-table tbody td.text-center .cell,
+.el-table tbody td .cell.text-center {
+  text-align: center !important;
+}
+
+/* ---------- 嵌入面板：按内容收缩，避免宽屏下中间空荡 ---------- */
+.el-table.el-table--content-fit {
+  width: auto !important;
+  max-width: 100%;
+}
+
+.el-table.el-table--content-fit .el-table__body,
+.el-table.el-table--content-fit .el-table__header {
+  width: auto !important;
+}
+
+/* ---------- 边框：仅下边框（极简风格） ---------- */
+.el-table::before {
+  display: none;
+}
+
+.el-table--border {
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* ---------- 斑马条纹：极浅色 ---------- */
+.el-table--striped .el-table__body tr.el-table__row--striped td {
+  background: var(--el-fill-color-lighter, #fafafa);
+}
+
+.el-table__body tr:hover > td {
+  background-color: var(--el-color-primary-light-9, #ecf5ff) !important;
+  transition: background-color 0.15s ease;
+}
+
+/* ---------- 操作列横向按钮组 ---------- */
+.el-table .cell > .el-button-group,
+.el-table .cell > .el-button + .el-button {
+  margin-left: 0;
+}
+
+.el-table .cell .el-button.is-text {
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+/* ---------- 紧凑模式（size="small"） ---------- */
+.el-table--small thead th {
+  padding: 8px 0;
+}
+
+.el-table--small tbody td {
+  padding: 6px 0;
+}
+
+.el-table--small thead th .cell,
+.el-table--small tbody td .cell {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* ---------- 固定列阴影 ---------- */
+.el-table__fixed-right::before,
+.el-table__fixed::before {
+  background-color: var(--el-border-color-lighter, #e4e7ed);
+}
+
+/* ---------- 表内标签和按钮间距 ---------- */
+.el-table .cell .el-tag {
+  margin-right: 2px;
+}
+
+.el-table .cell .el-tag + .el-tag,
+.el-table .cell .el-button + .el-button {
+  margin-left: 4px;
+}
+
+/* ---------- 空状态 ---------- */
+.el-table__empty-block {
+  min-height: 120px;
+}
+
+.el-table__empty-text {
+  font-size: 13px;
+  color: var(--el-text-color-placeholder, #c0c4cc);
+}
+
+/* ---------- 箭头分隔（源→目标） ---------- */
+.el-table .col-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary, #909399);
+  font-size: 14px;
+  user-select: none;
+}
+
+/* ---------- 暗色模式适配 ---------- */
+html.dark .el-table thead th {
+  background: var(--el-fill-color-lighter, #1d1e1f);
+}
+
+html.dark .el-table__body tr:hover > td {
+  background-color: var(--el-color-primary-light-8, #18222c) !important;
+}

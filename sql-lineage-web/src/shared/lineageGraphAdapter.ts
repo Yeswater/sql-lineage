@@ -261,65 +261,141 @@ function classifyBrowseRole(
 }
 
 /**
- * SQL 分析详情 / 实时血缘 → G6 数据
+ * SQL 分析详情 → G6 数据（一表一节点、圆点星型布局，与表级浏览规则一致）
  */
 export function toG6AnalysisGraph(
   nodes: AnalysisNodeInput[] = [],
   relations: AnalysisRelationInput[] = [],
   baselineNodes: AnalysisNodeInput[] = [],
-  display: LineageGraphDisplayOptions = DEFAULT_LINEAGE_GRAPH_DISPLAY
+  display: LineageGraphDisplayOptions = DEFAULT_LINEAGE_GRAPH_DISPLAY,
+  canvasWidth = 960,
+  canvasHeight = 520
 ): G6GraphPayload {
-  const { showEdgeType } = resolveDisplayOptions(display)
+  const { showEdgeType, nodeFullName } = resolveDisplayOptions(display)
+
+  const sourceTables = new Set<string>()
+  const targetTables = new Set<string>()
+  const baselineTables = new Set<string>()
+
+  nodes.forEach(n => {
+    if (!n.tableName) return
+    if (n.nodeType === 'target') targetTables.add(n.tableName)
+    else sourceTables.add(n.tableName)
+  })
+  baselineNodes.forEach(b => {
+    if (b.tableName) baselineTables.add(b.tableName)
+  })
+  relations.forEach(r => {
+    if (r.sourceTable) sourceTables.add(r.sourceTable)
+    if (r.targetTable) targetTables.add(r.targetTable)
+  })
+
+  const involved = new Set<string>([
+    ...sourceTables,
+    ...targetTables,
+    ...baselineTables
+  ])
+  if (!involved.size) return { nodes: [], edges: [] }
+
+  /** 中心表：优先唯一目标表，否则入度最高的目标表 */
+  let centerTable = ''
+  if (targetTables.size === 1) {
+    centerTable = [...targetTables][0]
+  } else if (targetTables.size > 1) {
+    const inDegree = new Map<string, number>()
+    relations.forEach(r => {
+      if (r.targetTable) {
+        inDegree.set(r.targetTable, (inDegree.get(r.targetTable) || 0) + 1)
+      }
+    })
+    centerTable = [...targetTables].sort(
+      (a, b) => (inDegree.get(b) || 0) - (inDegree.get(a) || 0)
+    )[0]
+  } else {
+    centerTable = [...sourceTables][0] || [...involved][0]
+  }
+
+  const upstreamNames = new Set<string>()
+  const downstreamNames = new Set<string>()
+
+  involved.forEach(name => {
+    if (name === centerTable) return
+    const isSource = sourceTables.has(name)
+    const isTarget = targetTables.has(name)
+    if (isSource && !isTarget) upstreamNames.add(name)
+    else if (isTarget && !isSource) downstreamNames.add(name)
+    else if (isSource && isTarget) downstreamNames.add(name)
+    else upstreamNames.add(name)
+  })
+
+  const cx = canvasWidth / 2
+  const cy = canvasHeight / 2
+  const minDim = Math.min(canvasWidth, canvasHeight)
+  const satelliteCount = Math.max(involved.size - 1, 1)
+  const radius = Math.min(minDim * 0.38 + satelliteCount * 2, minDim * 0.44)
+
+  const upList = Array.from(upstreamNames)
+  const downList = Array.from(downstreamNames)
+
+  const arcPositions = (count: number, startRad: number, endRad: number) => {
+    if (count <= 0) return [] as Array<{ x: number; y: number }>
+    if (count === 1) {
+      const mid = (startRad + endRad) / 2
+      return [{ x: cx + radius * Math.cos(mid), y: cy + radius * Math.sin(mid) }]
+    }
+    const step = (endRad - startRad) / (count - 1)
+    return Array.from({ length: count }, (_, i) => {
+      const angle = startRad + step * i
+      return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) }
+    })
+  }
+
   const nodeMap = new Map<string, Record<string, unknown>>()
 
-  const upsertNode = (tableName: string, alias: string, nodeType: string, columns: string[] = []) => {
-    const id = analysisNodeId(tableName, nodeType, alias)
+  const upsertNode = (
+    tableName: string,
+    role: 'center' | 'upstream' | 'downstream',
+    x: number,
+    y: number
+  ) => {
+    const id = browseTableNodeId(tableName)
     if (nodeMap.has(id)) return id
-    const style = nodeStyleByType(nodeType)
     nodeMap.set(id, {
       id,
-      data: { label: buildLabel(tableName, columns), tableName, nodeType },
-      style: {
-        size: [200, Math.max(40, 28 + Math.min(columns.length, 4) * 14)],
-        radius: 6,
-        labelText: buildLabel(tableName, columns),
-        labelFill: style.stroke,
-        labelFontSize: 11,
-        labelMaxWidth: 190,
-        labelWordWrap: true,
-        fill: style.fill,
-        stroke: style.stroke,
-        lineWidth: 1.5
-      }
+      data: { label: tableName, tableName, nodeType: role, isCenter: role === 'center', searchText: tableName },
+      style: buildBrowseDotNodeStyle(tableName, role, x, y, nodeFullName)
     })
     return id
   }
 
-  nodes.forEach(n => {
-    if (!n.tableName) return
-    upsertNode(n.tableName, n.alias || '', n.nodeType || 'source', parseColumns(n.columns))
-  })
+  upsertNode(centerTable, 'center', cx, cy)
+  arcPositions(upList.length, Math.PI * 0.55, Math.PI * 1.45)
+    .forEach((pos, i) => upsertNode(upList[i], 'upstream', pos.x, pos.y))
+  arcPositions(downList.length, -Math.PI * 0.45, Math.PI * 0.45)
+    .forEach((pos, i) => upsertNode(downList[i], 'downstream', pos.x, pos.y))
 
-  baselineNodes.forEach(b => {
-    if (!b.tableName) return
-    upsertNode(b.tableName, b.alias || '', 'baseline', parseColumns(b.columns))
-  })
-
+  const edgeKeys = new Set<string>()
   const edges: Array<Record<string, unknown>> = []
+
   relations.forEach((r, idx) => {
     if (!r.sourceTable || !r.targetTable) return
-    const sourceId = analysisNodeId(r.sourceTable, 'source')
-    const targetId = analysisNodeId(r.targetTable, 'target')
+    const sourceId = browseTableNodeId(r.sourceTable)
+    const targetId = browseTableNodeId(r.targetTable)
     if (!nodeMap.has(sourceId)) {
-      upsertNode(r.sourceTable, '', 'source', r.sourceColumn ? [r.sourceColumn] : [])
+      const role = r.sourceTable === centerTable ? 'center' : upstreamNames.has(r.sourceTable) ? 'upstream' : 'downstream'
+      upsertNode(r.sourceTable, role, cx - radius * 0.5, cy)
     }
     if (!nodeMap.has(targetId)) {
-      upsertNode(r.targetTable, '', 'target', r.targetColumn ? [r.targetColumn] : [])
+      const role = r.targetTable === centerTable ? 'center' : downstreamNames.has(r.targetTable) ? 'downstream' : 'upstream'
+      upsertNode(r.targetTable, role, cx + radius * 0.5, cy)
     }
     const label = resolveEdgeLabel(r.relationType, r.sourceColumn, r.targetColumn, showEdgeType)
+    const edgeKey = `${sourceId}->${targetId}::${r.sourceColumn || ''}->${r.targetColumn || ''}::${r.relationType || ''}`
+    if (edgeKeys.has(edgeKey)) return
+    edgeKeys.add(edgeKey)
     const edgeStyle = edgeStyleByConfidence(r.confidence)
     edges.push({
-      id: `edge-${idx}-${sourceId}-${targetId}`,
+      id: `analysis-edge-${idx}-${edgeKeys.size}`,
       source: sourceId,
       target: targetId,
       data: {
@@ -339,7 +415,11 @@ export function toG6AnalysisGraph(
     })
   })
 
-  return { nodes: Array.from(nodeMap.values()), edges }
+  return {
+    nodes: Array.from(nodeMap.values()),
+    edges,
+    centerNodeId: browseTableNodeId(centerTable)
+  }
 }
 
 /**
@@ -634,7 +714,7 @@ export function toG6BrowseColumnGraph(
   const cy = canvasHeight / 2
   const minDim = Math.min(canvasWidth, canvasHeight)
   const satelliteCount = Math.max(tableColumns.size - 1, 1)
-  const radius = Math.min(minDim * 0.38 + satelliteCount * 2, minDim * 0.44)
+  const radius = Math.min(minDim * 0.42 + satelliteCount * 4, minDim * 0.48)
 
   const upList = Array.from(upstreamTables)
   const downList = Array.from(downstreamTables)
@@ -670,7 +750,9 @@ export function toG6BrowseColumnGraph(
     const columnPreview = columns.slice(0, 2).join(', ')
     const label = isCenter && centerColumn
       ? `${tableLabel}.${centerColumn}`
-      : `${tableLabel}${columnPreview ? `\n${columnPreview}` : ''}`
+      : isCenter
+        ? `${tableLabel}${columnPreview ? `\n${columnPreview}` : ''}`
+        : tableLabel
 
     const dotStyle = buildBrowseDotNodeStyle(tableName, role, x, y, nodeFullName)
     nodeMap.set(id, {
@@ -681,13 +763,15 @@ export function toG6BrowseColumnGraph(
         nodeType: role,
         isCenter,
         centerColumn: isCenter ? centerColumn : '',
+        columnHint: isCenter ? columnPreview : '',
         searchText: tableName
       },
       style: {
         ...dotStyle,
         labelText: label,
-        labelWordWrap: true,
-        labelMaxWidth: 160
+        labelWordWrap: isCenter,
+        labelMaxWidth: isCenter ? 160 : 120,
+        labelOffsetX: isCenter ? 10 : 8
       }
     })
     return id

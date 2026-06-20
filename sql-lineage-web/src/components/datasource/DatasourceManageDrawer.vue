@@ -7,19 +7,19 @@
     </div>
 
     <el-table :data="datasources" v-loading="loading" stripe size="small">
-      <el-table-column prop="name" label="名称" min-width="100" />
-      <el-table-column prop="type" label="类型" width="100" />
-      <el-table-column label="连接" min-width="160">
+      <el-table-column prop="name" label="名称" min-width="80" />
+      <el-table-column prop="type" label="类型" width="80" />
+      <el-table-column label="连接" min-width="120">
         <template #default="{ row }">{{ row.host }}:{{ row.port }}/{{ row.databaseName || '' }}</template>
       </el-table-column>
-      <el-table-column prop="status" label="状态" width="70">
+      <el-table-column prop="status" label="状态" width="64">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ONLINE' ? 'success' : 'danger'" size="small">
             {{ row.status === 'ONLINE' ? '在线' : '离线' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="success" link :loading="syncingId === row.id" @click="handleSync(row)">同步</el-button>
           <el-button size="small" type="primary" link @click="openEditDialog(row)">编辑</el-button>

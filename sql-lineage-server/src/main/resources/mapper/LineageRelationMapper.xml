@@ -76,6 +76,24 @@
         ORDER BY analysis_id DESC
     </select>
 
+    <!-- 指定表参与列级血缘的列名（源列 + 目标列去重） -->
+    <select id="selectLineageColumnsByTable" resultType="java.lang.String">
+        SELECT DISTINCT col_name FROM (
+            SELECT source_column AS col_name
+            FROM lineage_relation
+            WHERE source_table LIKE CONCAT('%', #{tableName}, '%')
+              AND source_column IS NOT NULL
+              AND source_column &lt;&gt; ''
+            UNION
+            SELECT target_column AS col_name
+            FROM lineage_relation
+            WHERE target_table LIKE CONCAT('%', #{tableName}, '%')
+              AND target_column IS NOT NULL
+              AND target_column &lt;&gt; ''
+        ) t
+        ORDER BY col_name
+    </select>
+
     <!-- 全局表级图谱：全部非空表到表关系 -->
     <select id="selectAllTableRelations" resultMap="BaseResultMap">
         SELECT <include refid="BaseColumnList" />

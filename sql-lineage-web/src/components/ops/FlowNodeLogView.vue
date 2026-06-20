@@ -63,12 +63,12 @@
 
     <div v-if="relationRows.length" class="log-section">
       <div class="relation-title">字段关系预览</div>
-      <el-table :data="relationRows" size="small" border stripe>
-        <el-table-column prop="sourceTable" label="源表" min-width="90" />
-        <el-table-column prop="sourceColumn" label="源列" min-width="80" />
-        <el-table-column prop="targetTable" label="目标表" min-width="90" />
-        <el-table-column prop="targetColumn" label="目标列" min-width="80" />
-        <el-table-column prop="relationType" label="类型" width="72" />
+      <el-table :data="relationRows" size="small" stripe>
+        <el-table-column prop="sourceTable" label="源表" :min-width="LINEAGE_REL_COL.sourceTable" show-overflow-tooltip />
+        <el-table-column prop="sourceColumn" label="源列" :min-width="LINEAGE_REL_COL.sourceColumn" show-overflow-tooltip />
+        <el-table-column prop="targetTable" label="目标表" :min-width="LINEAGE_REL_COL.targetTable" show-overflow-tooltip />
+        <el-table-column prop="targetColumn" label="目标列" :min-width="LINEAGE_REL_COL.targetColumn" show-overflow-tooltip />
+        <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType" />
       </el-table>
     </div>
   </div>
@@ -89,6 +89,7 @@ import {
   isParseFailedOutput,
   parseFailedRawText
 } from '../../shared/flowNodeLogDisplay'
+import { LINEAGE_REL_COL } from '../../shared/tableColumns'
 
 const props = defineProps({
   raw: { type: String, default: '' },

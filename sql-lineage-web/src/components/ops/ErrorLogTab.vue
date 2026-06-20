@@ -18,21 +18,21 @@
 
     <TableScrollWrap ref="tableWrapRef" v-slot="{ tableHeight }">
       <el-table :data="errorLogs" v-loading="loading" stripe style="width: 100%" :height="tableHeight">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="taskId" label="任务 ID" width="200" show-overflow-tooltip />
-        <el-table-column prop="errorType" label="错误类型" width="120">
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="taskId" label="任务 ID" width="150" show-overflow-tooltip />
+        <el-table-column prop="errorType" label="错误类型" width="100">
           <template #default="{ row }">
             <el-tag :type="errorTypeTag(row.errorType)" size="small">{{ row.errorType }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="errorMessage" label="错误信息" min-width="300" show-overflow-tooltip />
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column prop="errorMessage" label="错误信息" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="status" label="状态" width="80">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.status)" size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="发生时间" width="170" />
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column prop="createdAt" label="发生时间" width="160" />
+        <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
             <el-button text size="small" @click="viewDetail(row)">查看</el-button>

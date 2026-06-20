@@ -55,12 +55,12 @@
 
       <el-table :data="data.innerSqls || []" stripe size="small" style="width: 100%">
         <el-table-column type="index" label="#" width="50" />
-        <el-table-column label="SQL 片段" min-width="500">
+        <el-table-column label="SQL 片段" min-width="260">
           <template #default="{ row }">
             <div class="sql-preview">{{ row.sqlText }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="源表" min-width="120">
+        <el-table-column label="源表" min-width="100">
           <template #default="{ row }">
             <el-tag
               v-for="t in (row.sourceTables || [])"
@@ -71,7 +71,7 @@
             <span v-if="!row.sourceTables?.length">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="目标表" min-width="120">
+        <el-table-column label="目标表" min-width="100">
           <template #default="{ row }">
             <el-tag
               v-for="t in (row.targetTables || [])"

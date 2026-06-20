@@ -53,4 +53,12 @@ public interface LineageRelationMapper extends BaseMapper<LineageRelationEntity>
      * 全局图谱：查询全部表级关系（源表、目标表均非空）
      */
     List<LineageRelationEntity> selectAllTableRelations();
+
+    /**
+     * 查询指定表在列级血缘中出现过的列名（去重）
+     *
+     * @param tableName 表名（支持 schema.table）
+     * @return 列名列表
+     */
+    List<String> selectLineageColumnsByTable(String tableName);
 }

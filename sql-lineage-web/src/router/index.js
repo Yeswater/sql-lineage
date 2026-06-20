@@ -14,6 +14,15 @@ const routes = [
     meta: { title: '血缘分析' }
   },
   {
+    path: '/lineage/:id/audit',
+    name: 'LineageAuditDetail',
+    component: () => import('../views/LineageAuditDetail.vue'),
+    meta: {
+      title: '冲突审核',
+      parent: { title: '血缘分析', path: '/lineage' }
+    }
+  },
+  {
     path: '/lineage/:id',
     name: 'LineageDetail',
     component: () => import('../views/LineageDetail.vue'),
@@ -36,9 +45,7 @@ const routes = [
   },
   {
     path: '/review',
-    name: 'AutoFixReview',
-    component: () => import('../views/AutoFixReview.vue'),
-    meta: { title: '血缘审核' }
+    redirect: { path: '/lineage' }
   },
   {
     path: '/ops',

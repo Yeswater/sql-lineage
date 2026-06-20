@@ -1,5 +1,5 @@
 <template>
-  <div class="lineage-graph-g6" :class="{ 'graph-fill': fill }">
+  <div class="lineage-graph-g6" :class="{ 'graph-fill': fill, 'layout-column': layoutMode === 'column' }">
     <div v-if="!hasData" class="empty-hint">
       <el-empty description="暂无血缘数据" />
     </div>
@@ -52,6 +52,11 @@
         <el-tag size="small" style="margin-right: 6px">上游</el-tag>
         <el-tag type="warning" size="small" style="margin-right: 6px">当前表/列</el-tag>
         <el-tag type="success" size="small" style="margin-right: 6px">下游</el-tag>
+      </template>
+      <template v-else-if="layoutMode === 'analysis'">
+        <el-tag size="small" style="margin-right: 6px">源表</el-tag>
+        <el-tag type="warning" size="small" style="margin-right: 6px">中心</el-tag>
+        <el-tag type="success" size="small" style="margin-right: 6px">目标</el-tag>
       </template>
       <template v-else>
         <el-tag size="small" style="margin-right: 6px">源表</el-tag>
@@ -162,7 +167,10 @@ let resizeObserver = null
 let resizeTimer = null
 
 const isDotLayout = computed(() =>
-  props.layoutMode === 'browse' || props.layoutMode === 'column' || props.layoutMode === 'global'
+  props.layoutMode === 'browse'
+  || props.layoutMode === 'column'
+  || props.layoutMode === 'global'
+  || props.layoutMode === 'analysis'
 )
 
 const containerStyle = computed(() => {
@@ -254,7 +262,14 @@ function buildGraphData(width, height) {
       display
     )
   }
-  return toG6AnalysisGraph(props.nodes, props.relations, props.baselineNodes, display)
+  return toG6AnalysisGraph(
+    props.nodes,
+    props.relations,
+    props.baselineNodes,
+    display,
+    width,
+    height
+  )
 }
 
 const hasData = computed(() => {
@@ -365,7 +380,9 @@ function buildGlobalLayoutOptions(width, height, nodeCount) {
 }
 
 function buildGraphOptions(data, width, height) {
-  const usePreset = props.layoutMode === 'browse' || props.layoutMode === 'column'
+  const usePreset = props.layoutMode === 'browse'
+    || props.layoutMode === 'column'
+    || props.layoutMode === 'analysis'
   const useForce = props.layoutMode === 'global'
   const useDotNode = usePreset || useForce
   const nodeCount = data?.nodes?.length || 0
@@ -789,6 +806,15 @@ defineExpose({ exportSvg, exportAsImageBlob, renderGraph, fitGraph })
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.lineage-graph-g6.layout-column .graph-container {
+  padding-top: 52px;
+}
+
+.lineage-graph-g6.layout-column .confidence-legend {
+  margin-top: 4px;
+  padding: 4px 0;
 }
 
 .graph-toolbar {

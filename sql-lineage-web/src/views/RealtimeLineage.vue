@@ -33,24 +33,23 @@
         <TableScrollWrap v-slot="{ tableHeight }">
           <el-table
             :data="sqlStream"
-            border
             size="small"
             style="width: 100%"
             v-loading="streamLoading"
             :height="tableHeight"
           >
-            <el-table-column label="时间" width="150">
+            <el-table-column label="时间" width="140">
               <template #default="{ row }">
                 {{ formatTime(row.captureTime) }}
               </template>
             </el-table-column>
-            <el-table-column prop="source" label="来源" width="140" />
-            <el-table-column label="SQL 摘要" min-width="400">
+            <el-table-column prop="source" label="来源" width="120" />
+            <el-table-column label="SQL 摘要" min-width="200">
               <template #default="{ row }">
                 <div class="sql-snippet">{{ truncateSql(row.sqlText) }}</div>
               </template>
             </el-table-column>
-            <el-table-column prop="latencyMs" label="延迟" width="90" align="center">
+            <el-table-column prop="latencyMs" label="延迟" width="80">
               <template #default="{ row }">
                 <el-tag :type="row.latencyMs < 1000 ? 'success' : row.latencyMs < 5000 ? 'warning' : 'danger'" size="small">
                   {{ row.latencyMs }}ms

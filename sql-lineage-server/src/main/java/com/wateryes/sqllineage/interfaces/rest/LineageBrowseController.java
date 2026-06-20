@@ -4,6 +4,7 @@ import com.wateryes.sqllineage.application.lineage.LineageQueryService;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.interfaces.rest.dto.GlobalLineageGraphVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.LineageBrowseVO;
+import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -53,5 +54,16 @@ public class LineageBrowseController {
     public Result<GlobalLineageGraphVO> globalGraph(
             @RequestParam(required = false) Long datasourceId) {
         return Result.success(lineageQueryService.globalGraph(datasourceId));
+    }
+
+    /**
+     * 查询指定表参与列级血缘的列名集合（用于元数据树高亮）
+     *
+     * @param tableName 表名
+     * @return 列名列表
+     */
+    @GetMapping("/lineage-columns")
+    public Result<List<String>> lineageColumns(@RequestParam String tableName) {
+        return Result.success(lineageQueryService.listLineageColumnsByTable(tableName));
     }
 }

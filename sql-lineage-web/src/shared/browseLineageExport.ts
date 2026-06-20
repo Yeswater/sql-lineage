@@ -1,5 +1,5 @@
 /**
- * 血缘浏览结果导出：图谱 PNG + 上下游列表（Excel）
+ * 血缘浏览结果导出：图谱访问链接 + 上下游列表（Excel）
  */
 
 import ExcelJS from 'exceljs'
@@ -11,11 +11,12 @@ export interface BrowseExportMeta {
   direction: string
   depth: number
   graphTabLabel: string
+  /** 在线图谱访问链接 */
+  graphUrl?: string
 }
 
-/** 导出 Excel：嵌入图谱 PNG + 上下游列表 + 列级关系（如有） */
+/** 导出 Excel：图谱链接 + 上下游列表 + 列级关系（如有） */
 export async function exportBrowseLineageWorkbook(options: {
-  pngBlob: Blob | null
   listRows: BrowseListRow[]
   columnRelations?: Array<Record<string, string>>
   meta: BrowseExportMeta
@@ -42,16 +43,25 @@ export async function exportBrowseLineageWorkbook(options: {
   const graphSheet = workbook.addWorksheet('血缘图谱', {
     properties: { tabColor: { argb: 'FF1565C0' } }
   })
-  if (options.pngBlob) {
-    const buffer = await options.pngBlob.arrayBuffer()
-    const imageId = workbook.addImage({ buffer, extension: 'png' })
-    graphSheet.addImage(imageId, {
-      tl: { col: 0, row: 0 },
-      ext: { width: 960, height: 540 }
-    })
-    graphSheet.getRow(1).height = 400
-  } else {
-    graphSheet.addRow(['图谱未渲染或无数据'])
+  graphSheet.columns = [
+    { header: '说明', key: 'desc', width: 24 },
+    { header: '访问链接', key: 'url', width: 72 }
+  ]
+  graphSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+  graphSheet.getRow(1).fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FF1565C0' }
+  }
+  const graphUrl = options.meta.graphUrl || ''
+  graphSheet.addRow({
+    desc: '在线血缘图谱（浏览器打开）',
+    url: graphUrl || '（当前环境无法生成链接）'
+  })
+  if (graphUrl) {
+    const linkCell = graphSheet.getCell('B2')
+    linkCell.value = { text: graphUrl, hyperlink: graphUrl }
+    linkCell.font = { color: { argb: 'FF1565C0' }, underline: true }
   }
 
   const listSheet = workbook.addWorksheet('上下游列表', {
@@ -106,4 +116,19 @@ export async function exportBrowseLineageWorkbook(options: {
   anchor.download = fileName
   anchor.click()
   URL.revokeObjectURL(url)
+}
+
+/** 构建血缘浏览页图谱访问链接 */
+export function buildBrowseGraphUrl(options: {
+  tableName?: string
+  columnName?: string
+  tab?: 'table-graph' | 'column-graph'
+}): string {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams()
+  if (options.tableName) params.set('table', options.tableName)
+  if (options.columnName) params.set('column', options.columnName)
+  if (options.tab) params.set('tab', options.tab)
+  const qs = params.toString()
+  return `${window.location.origin}/data-browser${qs ? `?${qs}` : ''}`
 }

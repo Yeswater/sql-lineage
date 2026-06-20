@@ -2,11 +2,12 @@
   <PageShell layout="table">
     <template #header>
       <div class="header-row">
-        <span class="page-title"><strong>分析历史</strong></span>
+        <span class="page-title"><strong>血缘分析</strong></span>
         <el-button type="primary" @click="showUnifiedImport = true">
           <el-icon><Upload /></el-icon> 导入分析
         </el-button>
       </div>
+
       <div class="filter-row">
         <el-input v-model="filterKeyword" placeholder="搜索 SQL / 摘要" clearable style="width: 240px" @keyup.enter="handleSearch" />
         <el-input v-model="filterTaskId" placeholder="任务 ID" clearable style="width: 180px" @keyup.enter="handleSearch" />
@@ -22,15 +23,19 @@
     </template>
 
     <TableScrollWrap v-slot="{ tableHeight }">
-      <el-table :data="analyses" v-loading="loading" stripe style="width: 100%" :height="tableHeight">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column label="SQL 预览" min-width="220">
-          <template #default="{ row }">
-            <SqlPreviewCell :sql="row.originalSql" :max-len="48" />
-          </template>
+      <el-table
+        :data="analyses"
+        v-loading="loading"
+        stripe
+        style="width: 100%"
+        :height="tableHeight"
+        :default-sort="{ prop: 'createdAt', order: 'descending' }"
+      >
+        <el-table-column label="序号" width="60">
+          <template #default="{ $index }">{{ rowIndex($index) }}</template>
         </el-table-column>
-        <el-table-column prop="sqlType" label="类型" width="80" />
-        <el-table-column prop="confidence" label="置信度" width="100">
+        <el-table-column prop="sqlType" label="类型" width="76" />
+        <el-table-column prop="confidence" label="置信度" width="96">
           <template #default="{ row }">
             <el-tag v-if="row.confidence" size="small" :type="confidenceTagType(row.confidence)">
               {{ confidenceLabel(row.confidence) }}
@@ -38,14 +43,45 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="taskId" label="任务 ID" width="120" show-overflow-tooltip />
-        <el-table-column prop="summary" label="摘要" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="createdAt" label="时间" width="180">
+        <el-table-column prop="parseSource" label="解析来源" width="90">
+          <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
+        </el-table-column>
+        <el-table-column label="冲突信息" :width="COL.conflict" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatConflictInfo(row) }}</template>
+        </el-table-column>
+        <el-table-column prop="fixAction" label="审核状态" :width="COL.status">
+          <template #default="{ row }">
+            <el-tag v-if="row.fixAction" size="small" :type="fixActionTag(row.fixAction)">
+              {{ fixActionLabel(row.fixAction) }}
+            </el-tag>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="taskId" label="任务 ID" :width="COL.taskId" show-overflow-tooltip />
+        <el-table-column prop="summary" label="摘要" :min-width="COL_MIN.summary" show-overflow-tooltip />
+        <el-table-column prop="createdAt" label="时间" :width="COL.time" sortable="custom">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="primary" link @click="$router.push(`/lineage/${row.id}`)">查看</el-button>
+            <el-button
+              size="small"
+              type="primary"
+              link
+              :disabled="row.reviewRequired"
+              @click="goDetail(row.id)"
+            >
+              查看
+            </el-button>
+            <el-button
+              size="small"
+              type="warning"
+              link
+              :disabled="!canAudit(row)"
+              @click="goAudit(row.id)"
+            >
+              审核
+            </el-button>
             <el-popconfirm title="确认删除此分析记录？" @confirm="handleDelete(row.id)">
               <template #reference>
                 <el-button size="small" type="danger" link>删除</el-button>
@@ -84,12 +120,17 @@ import { listAnalyses, deleteAnalysis } from '../api/lineage'
 import { ElMessage } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 import UnifiedImportDialog from '../components/list/UnifiedImportDialog.vue'
-import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import AppPagination from '../components/common/AppPagination.vue'
 import PageShell from '../components/layout/PageShell.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
-import { formatTime, confidenceLabel, relationTagType as confidenceTagType } from '../shared/utils'
+import {
+  formatTime,
+  confidenceLabel,
+  parseSourceLabel,
+  relationTagType as confidenceTagType
+} from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
+import { COL, COL_MIN } from '../shared/tableColumns'
 import { useNotificationStore } from '../stores/notificationStore'
 
 const route = useRoute()
@@ -118,6 +159,40 @@ watch(() => route.query, (q) => {
   if (q.action === 'import') showUnifiedImport.value = true
   filterToday.value = q.today === '1' || q.today === 'true'
 }, { immediate: true })
+
+/** 分页序号：始终从 1 递增，不随排序变化 */
+function rowIndex(index) {
+  return (currentPage.value - 1) * pageSize.value + index + 1
+}
+
+function formatConflictInfo(row) {
+  if (row.conflictCount > 0) return `${row.conflictCount}处冲突`
+  if (row.confidence === 'CONFLICT') return row.conflictSummary || '暂无冲突明细'
+  if (row.fixAction && row.fixAction !== 'PENDING') return '已处理冲突'
+  return '-'
+}
+
+function canAudit(row) {
+  return row.confidence === 'CONFLICT'
+    || row.reviewRequired
+    || !!row.fixAction
+    || (row.conflictCount != null && row.conflictCount > 0)
+}
+
+function fixActionLabel(action) {
+  return { PENDING: '待审核', APPLIED: '已采纳', REJECTED: '已忽略' }[action] || action
+}
+function fixActionTag(action) {
+  return { PENDING: 'warning', APPLIED: 'success', REJECTED: 'info' }[action] || 'info'
+}
+
+function goDetail(id) {
+  router.push(`/lineage/${id}`)
+}
+
+function goAudit(id) {
+  router.push(`/lineage/${id}/audit`)
+}
 
 function handleSearch() {
   currentPage.value = 1
@@ -169,7 +244,6 @@ async function handleDelete(id) {
   }
 }
 
-/** 防抖刷新，避免 WebSocket 高频推送导致重复请求 */
 function scheduleListRefresh() {
   if (listRefreshTimer) clearTimeout(listRefreshTimer)
   listRefreshTimer = setTimeout(() => {

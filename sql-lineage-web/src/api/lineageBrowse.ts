@@ -25,3 +25,10 @@ export function fetchGlobalLineageGraph(datasourceId?: number | null) {
     params: datasourceId ? { datasourceId } : {}
   })
 }
+
+/** 查询指定表参与列级血缘的列名（元数据树高亮） */
+export function fetchLineageColumnsByTable(tableName: string) {
+  return api.get<string[]>('/sqllineage/browse/lineage-columns', {
+    params: { tableName }
+  })
+}

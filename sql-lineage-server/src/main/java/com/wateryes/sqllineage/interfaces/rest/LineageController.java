@@ -4,12 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
 import com.wateryes.sqllineage.application.lineage.AuditReportService;
 import com.wateryes.sqllineage.application.lineage.BatchAnalyzeUseCase;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.lineage.procedure.ProcedureAnalysisUseCase;
 import com.wateryes.sqllineage.interfaces.rest.dto.BatchAnalyzeRequest;
 import com.wateryes.sqllineage.interfaces.rest.dto.BatchAnalyzeResponse;
+import com.wateryes.sqllineage.interfaces.rest.dto.LineageAnalysisListVO;
 import com.wateryes.sqllineage.domain.lineage.model.ProcedureAnalysisResult;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageRequest;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -79,6 +81,9 @@ public class LineageController {
 
     @Autowired
     private BatchAnalyzeUseCase batchAnalyzeUseCase;
+
+    @Autowired
+    private AutoFixUseCase autoFixUseCase;
 
     // ---------- 分析 API ----------
 
@@ -158,7 +163,7 @@ public class LineageController {
      * 分页查询分析历史列表（page 为 1-indexed，前端 1 表示第一页）
      */
     @GetMapping("/analyses")
-    public Result<IPage<LineageAnalysisEntity>> listAnalyses(
+    public Result<IPage<LineageAnalysisListVO>> listAnalyses(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String keyword,
@@ -182,7 +187,12 @@ public class LineageController {
         }
         wrapper.orderByDesc(LineageAnalysisEntity::getCreatedAt);
         IPage<LineageAnalysisEntity> result = analysisMapper.selectPage(pageParam, wrapper);
-        return Result.success(result);
+
+        Page<LineageAnalysisListVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        voPage.setRecords(result.getRecords().stream()
+                .map(autoFixUseCase::toAnalysisListVO)
+                .toList());
+        return Result.success(voPage);
     }
 
     /**
@@ -217,6 +227,7 @@ public class LineageController {
         detail.put("nodes", nodes);
         detail.put("relations", relations);
         detail.put("ingestedTables", ingestedTables);
+        detail.put("conflictReview", autoFixUseCase.getConflictReview(id));
         return Result.success(detail);
     }
 

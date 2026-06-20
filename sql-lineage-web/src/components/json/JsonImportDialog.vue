@@ -59,7 +59,7 @@
             <span style="color: #409eff; font-weight: bold">{{ selectedNode.path }}</span>
             · 共 {{ selectedNode.itemCount }} 条记录 · 字段：{{ selectedNode.sampleKeys?.join(', ') || '无' }}
           </div>
-          <el-table v-if="previewRows.length" :data="previewRows" max-height="320" stripe size="small" border style="width: 100%">
+          <el-table v-if="previewRows.length" :data="previewRows" max-height="320" stripe size="small" style="width: 100%">
             <el-table-column v-for="col in previewColumns" :key="col" :prop="col" :label="col" min-width="100" show-overflow-tooltip />
           </el-table>
           <el-empty v-if="!previewRows.length && selectedPath" description="该路径没有可预览的数据" />
@@ -283,5 +283,4 @@ function resetDialog() {
 .selectable-array { color: #409eff; font-weight: 600; cursor: pointer; }
 .non-selectable { color: #909399; }
 .loading-overlay { padding: 40px; text-align: center; color: #409eff; }
-:deep(.el-table__header-wrapper th) { font-weight: 600; background: #f5f7fa; }
 </style>

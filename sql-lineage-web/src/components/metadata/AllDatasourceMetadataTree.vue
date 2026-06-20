@@ -33,7 +33,13 @@
       @node-click="handleNodeClick"
     >
       <template #default="{ node, data }">
-        <span class="tree-node" :class="'tree-node--' + data.nodeType">
+        <span
+          class="tree-node"
+          :class="[
+            'tree-node--' + data.nodeType,
+            { 'tree-node--has-lineage': data.hasLineage }
+          ]"
+        >
           <el-icon class="node-icon">
             <Connection v-if="data.nodeType === 'datasource'" />
             <Folder v-else-if="data.nodeType === 'schema'" />
@@ -51,6 +57,7 @@
 import { ref, watch, computed } from 'vue'
 import { Search, Folder, Grid, Coin, Connection } from '@element-plus/icons-vue'
 import { listDatasourceSchemas, listDatasourceTables, listDatasourceColumns } from '../../api/datasource'
+import { fetchLineageColumnsByTable } from '../../api/lineageBrowse'
 
 const props = defineProps({
   /** 全部数据源列表 */
@@ -155,6 +162,13 @@ async function loadNode(node, resolve) {
         data.table,
         data.schema || undefined
       ) || []
+      let lineageColumnSet = new Set()
+      try {
+        const lineageCols = await fetchLineageColumnsByTable(data.table) || []
+        lineageColumnSet = new Set(lineageCols.map(c => String(c).toLowerCase()))
+      } catch {
+        lineageColumnSet = new Set()
+      }
       resolve(columns.map((col) => ({
         id: `column:${data.datasourceId}:${data.schema || ''}.${data.table}.${col}`,
         label: col,
@@ -163,6 +177,7 @@ async function loadNode(node, resolve) {
         schema: data.schema || '',
         table: data.table,
         column: col,
+        hasLineage: lineageColumnSet.has(String(col).toLowerCase()),
         isLeaf: true
       })))
       return
@@ -283,6 +298,14 @@ defineExpose({ refresh })
 
 .tree-node--column .node-icon {
   color: #67c23a;
+}
+
+.navicat-tree :deep(.el-tree-node__content:has(.tree-node--has-lineage)) {
+  background: var(--el-color-success-light-9, #f0f9eb);
+}
+
+.navicat-tree :deep(.el-tree-node.is-current > .el-tree-node__content:has(.tree-node--has-lineage)) {
+  background: var(--el-color-success-light-7, #e1f3d8);
 }
 
 .node-label {

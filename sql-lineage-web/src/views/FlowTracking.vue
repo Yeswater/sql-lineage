@@ -53,7 +53,7 @@
                   :height="tableHeight"
                   @row-click="onBatchRowClick"
                 >
-              <el-table-column label="任务 ID" width="120">
+              <el-table-column label="任务 ID" width="110">
                 <template #default="{ row }">
                   <div class="task-id-cell">
                     <span class="task-id-short" :title="row.taskId">{{ shortTaskId(row.taskId) }}</span>
@@ -63,8 +63,8 @@
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column prop="taskName" label="任务名称" min-width="140" show-overflow-tooltip />
-              <el-table-column label="进度" min-width="150">
+              <el-table-column prop="taskName" label="任务名称" min-width="120" show-overflow-tooltip />
+              <el-table-column label="进度" min-width="120">
                 <template #default="{ row }">
                   <div class="progress-cell">
                     <el-progress
@@ -77,12 +77,12 @@
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column prop="taskStatus" label="状态" width="110">
+              <el-table-column prop="taskStatus" label="状态" width="90">
                 <template #default="{ row }">
                   <el-tag :type="statusType(row.taskStatus)" size="small">{{ taskStatusLabel(row.taskStatus) }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="createdAt" label="创建时间" width="168">
+              <el-table-column prop="createdAt" label="创建时间" width="160">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
                 </el-table>

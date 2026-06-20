@@ -17,11 +17,71 @@ alwaysApply: true
 - 默认 `page-sizes`：`[10, 20, 50, 100]`，文案为 Element Plus 中文 locale
 - 禁止各页自定义 `layout="prev, pager, next"` 等不一致写法
 
-## 3. 表格展示
+## 3. 表格展示（强制统一）
 
-- 长文本列：使用 `show-overflow-tooltip` 或 `SqlPreviewCell`（SQL）
-- 必须展示有业务意义的字段（ID、类型、状态、时间、任务 ID 等），避免仅展示技术字段
+### 3.1 全局样式
+
+所有 `el-table` 统一由 `src/styles/table.css` 控制全局样式：
+
+| 部位 | 对齐 | 字体 | 底色 |
+|------|------|------|------|
+| 表头 (`thead th`) | **居中** | 600 字重 / 13px | `--el-fill-color-light` |
+| 表体 (`tbody td`) | **居左** | 13px | 白底 / 斑马纹 `--el-fill-color-lighter` |
+| 悬浮行 | — | — | `--el-color-primary-light-9`（浅蓝） |
+
+### 3.2 表格属性（强制）
+
+- **必须**使用 `stripe`（斑马纹）+ `size="small"`（紧凑）
+- **禁止**使用 `border` 属性（全局 CSS 已提供极简边框）
+- **禁止**在 `<el-table-column` 上使用 `align="center"` 或 `align="right"`（对齐由 CSS 统一控制）
+- 数值列如需右对齐，用 `class="text-right"` 替代 `align` 属性
+- 逻辑居中列（如状态图标、开关），用 `class="text-center"` 替代
+
+### 3.3 列宽规范（分层策略）
+
+Element Plus 在 `width: 100%` 下先分配固定 `width` 列，**剩余空间全部分给仅含 `min-width` 的列**。因此：
+
+| 列类型 | 属性 | 示例 | 禁止 |
+|--------|------|------|------|
+| 序号、状态 tag、开关、箭头、时间 | **`width` 固定** | 序号 60、时间 160 | 不要用 `min-width` |
+| 表名、列名、摘要、描述 | **`min-width` + `show-overflow-tooltip`** | 摘要 min 220 | 不要用固定 `width` |
+| 低信息密度（冲突信息、主键图标） | **`width` 固定（窄）** | 冲突信息 100 | **禁止 `min-width`** |
+| 主弹性列（每表仅 1 列） | **`min-width` 最大** | 摘要 220、描述 240 | 不要多个 `min-width` 竞争 |
+
+**每表最多 1 个主弹性列**；其余可变列用适中 `min-width`，短语义列用 `width`。
+
+列宽常量见 [`src/shared/tableColumns.ts`](sql-lineage-web/src/shared/tableColumns.ts)（`COL` / `COL_MIN` / `LINEAGE_REL_COL`）。
+
+| 列类型 | 参考宽度 | 示例 |
+|-------|------|------|
+| 序号 / ID | `COL.seq` (60) | |
+| 状态 / 类型 | `COL.status` (88) | 审核状态、置信度 |
+| 时间戳 | `COL.time` (160) | 创建时间 |
+| 名称 / 摘要 | `COL_MIN.summary` (220) | 主弹性列 |
+| 操作列 | `COL.actions` 或按按钮数 | 查看、编辑、删除 |
+| 箭头列 | `COL.arrow` (24) + `class="col-arrow"` | 源 → 目标 |
+
+### 3.4 表格容器与 fit
+
+| 场景 | 配置 |
+|------|------|
+| 全宽列表页（LineageList 等） | `style="width:100%"`，`:fit="true"`（默认），一个主弹性列 |
+| 嵌入窄面板（审核对比等） | `class="el-table--content-fit"` + `:fit="false"`，或 `AppTable` 的 `content-fit` |
+| 新页面推荐 | 使用 [`AppTable.vue`](sql-lineage-web/src/components/common/AppTable.vue)，默认 `stripe` + `size="small"` |
+
+### 3.5 列内容规范
+
+- **长文本**：必须加 `show-overflow-tooltip` 属性
+- **固定列**：仅操作列可 `fixed="right"`，其他列禁止固定
+- **自定义模板列**：标签、按钮、置信度 badge 等统一用 `<el-tag size="small">` 或 `<el-button text>`
+- **箭头分隔**：使用 `<span class="col-arrow">→</span>`（该 class 定义在 `table.css` 中，自动居中）
+- **空状态**：表格高度不足时自动展示 `el-empty`，无需额外处理
+
+### 3.6 列表页特殊要求
+
 - 列表页须提供筛选区（关键词 / 状态下拉等），筛选变更重置 `currentPage` 为 1
+- 大数据量表格使用 `TableScrollWrap` 包裹以实现表内滚动
+- 表格须展示有业务意义的字段（类型、状态、时间、任务 ID 等），避免仅展示技术字段
 
 ## 4. SQL 展示
 

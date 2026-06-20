@@ -37,10 +37,6 @@
           <el-icon><Monitor /></el-icon>
           <template #title>实时血缘</template>
         </el-menu-item>
-        <el-menu-item index="/review">
-          <el-icon><Edit /></el-icon>
-          <template #title>血缘审核</template>
-        </el-menu-item>
       </div>
 
       <el-divider class="menu-divider" />
@@ -69,7 +65,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { DataAnalysis, List, Share, Monitor, Edit, Tools, Setting, Operation } from '@element-plus/icons-vue'
+import { DataAnalysis, List, Share, Monitor, Tools, Setting, Operation } from '@element-plus/icons-vue'
 
 defineProps({
   collapsed: {

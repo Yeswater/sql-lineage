@@ -15,14 +15,14 @@
     </div>
 
     <template v-else>
-      <el-table :data="tools" border style="width: 100%">
-        <el-table-column prop="toolName" label="Tool 名称" width="180">
+      <el-table :data="tools" stripe size="small" style="width: 100%">
+        <el-table-column prop="toolName" label="Tool 名称" :min-width="COL_MIN.toolName">
           <template #default="{ row }">
             <code style="background: #f5f7fa; padding: 2px 6px; border-radius: 4px">{{ row.toolName }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="description" label="描述" min-width="200" />
-        <el-table-column label="启用" width="80" align="center">
+        <el-table-column prop="description" label="描述" :min-width="COL_MIN.desc" show-overflow-tooltip />
+        <el-table-column label="启用" :width="COL.switch">
           <template #default="{ row }">
             <el-switch
               :model-value="row.enabled"
@@ -31,7 +31,7 @@
             />
           </template>
         </el-table-column>
-        <el-table-column prop="todayCallCount" label="今日调用" width="100" align="center">
+        <el-table-column prop="todayCallCount" label="今日调用" :width="COL.callCount">
           <template #default="{ row }">
             <el-tag size="small" effect="plain">{{ row.todayCallCount }} 次</el-tag>
           </template>
@@ -52,6 +52,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { getMcpStatus, updateMcpConfig } from '../api/ai'
+import { COL, COL_MIN } from '../shared/tableColumns'
 
 const tools = ref([])
 const serverRunning = ref(false)

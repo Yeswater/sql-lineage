@@ -32,15 +32,15 @@
           <span style="font-size: 12px; color: #909399">{{ suggestion.inferredPurpose }}</span>
         </div>
 
-        <el-table :data="suggestion.columns" size="small" border style="width: 100%">
-          <el-table-column prop="columnName" label="列名" width="160" />
-          <el-table-column prop="inferredType" label="推断类型" width="160" />
-          <el-table-column label="主键" width="70" align="center">
+        <el-table :data="suggestion.columns" size="small" style="width: 100%">
+          <el-table-column prop="columnName" label="列名" width="140" />
+          <el-table-column prop="inferredType" label="推断类型" width="140" />
+          <el-table-column label="主键" width="64">
             <template #default="{ row }">
               <el-tag v-if="row.primaryKey" size="small" type="danger">PK</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="foreignKeyRef" label="外键引用" min-width="160" />
+          <el-table-column prop="foreignKeyRef" label="外键引用" min-width="140" />
         </el-table>
 
         <div style="margin-top: 10px; display: flex; gap: 8px; justify-content: flex-end">

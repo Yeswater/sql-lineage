@@ -9,6 +9,7 @@ import App from './App.vue'
 import router from './router'
 import './styles/variables.css'
 import './styles/dark.css'
+import './styles/table.css'
 
 const app = createApp(App)
 

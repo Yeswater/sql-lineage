@@ -46,4 +46,16 @@ public class ConflictReviewVO {
 
     /** AI 识别的关系数 */
     private Integer aiRelationCount;
+
+    /** 解析引擎摘要 */
+    private String parserSummary;
+
+    /** AI 分析摘要 */
+    private String aiSummary;
+
+    /** 解析引擎字段关系列表 */
+    private List<ConflictReviewRelationVO> parserRelations;
+
+    /** AI 分析字段关系列表 */
+    private List<ConflictReviewRelationVO> aiRelations;
 }

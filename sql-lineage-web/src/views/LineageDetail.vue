@@ -42,15 +42,15 @@
                 </template>
                 <el-table :data="detail.nodes || []" size="small" stripe>
                   <el-table-column prop="tableName" label="表名" min-width="120" />
-                  <el-table-column prop="alias" label="别名" width="72" />
-                  <el-table-column prop="nodeType" label="类型" width="72">
+                  <el-table-column prop="alias" label="别名" width="64" />
+                  <el-table-column prop="nodeType" label="类型" width="64">
                     <template #default="{ row }">
                       <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
                         {{ row.nodeType }}
                       </el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column label="置信度" width="88">
+                  <el-table-column label="置信度" width="80">
                     <template #default="{ row }">
                       <el-tag
                         v-if="row.confidence"
@@ -72,27 +72,27 @@
                   <strong>字段关系 ({{ detail.relations?.length || 0 }})</strong>
                 </template>
                 <el-table :data="detail.relations || []" size="small" stripe>
-                  <el-table-column prop="sourceTable" label="源表" width="100" />
-                  <el-table-column prop="sourceColumn" label="源列" width="88" />
-                  <el-table-column label="" width="28">
-                    <template #default><el-icon><Right /></el-icon></template>
+                  <el-table-column prop="sourceTable" label="源表" :min-width="LINEAGE_REL_COL.sourceTable" show-overflow-tooltip />
+                  <el-table-column prop="sourceColumn" label="源列" :min-width="LINEAGE_REL_COL.sourceColumn" show-overflow-tooltip />
+                  <el-table-column label="" :width="LINEAGE_REL_COL.arrow">
+                    <template #default><span class="col-arrow">→</span></template>
                   </el-table-column>
-                  <el-table-column prop="targetTable" label="目标表" width="100" />
-                  <el-table-column prop="targetColumn" label="目标列" width="88" />
-                  <el-table-column prop="relationType" label="类型" width="72">
+                  <el-table-column prop="targetTable" label="目标表" :min-width="LINEAGE_REL_COL.targetTable" show-overflow-tooltip />
+                  <el-table-column prop="targetColumn" label="目标列" :min-width="LINEAGE_REL_COL.targetColumn" show-overflow-tooltip />
+                  <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType">
                     <template #default="{ row }">
                       <el-tag :type="relationTagType(row.relationType)" size="small">
                         {{ row.relationType }}
                       </el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column label="置信度" width="88">
+                  <el-table-column label="置信度" :width="LINEAGE_REL_COL.confidence">
                     <template #default="{ row }">
                       <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
                       <span v-else>-</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="parseSource" label="来源" width="80">
+                  <el-table-column prop="parseSource" label="来源" :width="LINEAGE_REL_COL.parseSource">
                     <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
                   </el-table-column>
                 </el-table>
@@ -101,7 +101,7 @@
           </div>
         </template>
 
-        <!-- 右侧：摘要 + 血缘图谱 -->
+        <!-- 右侧：摘要 + 审核 + 血缘图谱 -->
         <template #right>
           <div class="detail-right-panel">
             <el-card shadow="never" class="summary-card">
@@ -110,9 +110,25 @@
               <p class="summary-meta">
                 分析时间：{{ formatTime(detail.analysis?.createdAt) }}
               </p>
+              <p v-if="detail.analysis?.confidence" class="summary-meta">
+                置信度：{{ confidenceLabel(detail.analysis.confidence) }}
+                · 来源：{{ parseSourceLabel(detail.analysis.parseSource) }}
+              </p>
             </el-card>
 
-            <el-card shadow="never" class="graph-card">
+            <el-card v-if="reviewBlocked" shadow="never" class="review-card">
+              <el-alert
+                type="warning"
+                show-icon
+                :closable="false"
+                title="存在解析冲突，请先完成审核后再查看血缘图谱"
+              />
+              <el-button type="warning" style="margin-top: 12px" @click="goAuditPage">
+                前往审核
+              </el-button>
+            </el-card>
+
+            <el-card v-if="!reviewBlocked" shadow="never" class="graph-card">
               <template #header>
                 <div class="graph-header">
                   <strong>血缘图谱</strong>
@@ -149,6 +165,13 @@
                 />
               </div>
             </el-card>
+
+            <el-collapse v-if="!reviewBlocked && detail.conflictReview" v-model="reviewSections" class="review-collapse">
+              <el-collapse-item name="review" title="冲突审核记录">
+                <p class="review-link-hint">如需修改审核结果，请进入审核详情页。</p>
+                <el-button size="small" type="warning" @click="goAuditPage">打开审核详情</el-button>
+              </el-collapse-item>
+            </el-collapse>
           </div>
         </template>
       </HorizontalSplitPane>
@@ -159,10 +182,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
-  Right,
   Picture,
   Download,
   Document,
@@ -180,8 +202,10 @@ import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'
 import { saveAs } from 'file-saver'
 import { confidenceColor, confidenceLabel, formatTime, parseSourceLabel } from '../shared/utils'
+import { LINEAGE_REL_COL } from '../shared/tableColumns'
 
 const route = useRoute()
+const router = useRouter()
 const loading = ref(true)
 const loadingTimeout = ref(null)
 const exportingExcel = ref(false)
@@ -192,6 +216,27 @@ const graphRef = ref(null)
 const showSchemaDialog = ref(false)
 /** 左侧折叠面板默认全部展开 */
 const leftSections = ref(['sql', 'nodes', 'relations'])
+const reviewSections = ref([])
+
+/** CONFLICT 且待审：禁止查看血缘图谱 */
+const reviewBlocked = computed(() => {
+  const review = detail.value?.conflictReview
+  const confidence = detail.value?.analysis?.confidence
+  return confidence === 'CONFLICT' && review?.fixAction === 'PENDING'
+})
+
+async function reloadDetail() {
+  try {
+    const res = await getAnalysisDetail(route.params.id)
+    detail.value = res || {}
+  } catch (e) {
+    console.error('[reloadDetail] 刷新失败:', e)
+  }
+}
+
+function goAuditPage() {
+  router.push(`/lineage/${route.params.id}/audit`)
+}
 
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
@@ -246,26 +291,21 @@ async function handleExportExcel() {
     workbook.creator = 'SQL Lineage Analyzer'
     workbook.created = new Date()
 
-    // ---------- Sheet 1: 嵌入血缘图谱 PNG ----------
-    const imageSheet = workbook.addWorksheet('血缘图谱', {
+    // ---------- Sheet 1: 血缘图谱访问链接 ----------
+    const graphSheet = workbook.addWorksheet('血缘图谱', {
       properties: { tabColor: { argb: 'FF1565C0' } }
     })
-
-    try {
-      const pngBlob = await graphRef.value.exportAsImageBlob()
-      const imageId = workbook.addImage({
-        buffer: await pngBlob.arrayBuffer(),
-        extension: 'png'
-      })
-      imageSheet.addImage(imageId, {
-        tl: { col: 0, row: 0 },
-        ext: { width: 800, height: 500 }
-      })
-    } catch {
-      imageSheet.addRow(['图谱未渲染或无数据'])
-    }
-    imageSheet.getColumn('A').width = 60
-    imageSheet.getRow(1).height = 20
+    graphSheet.columns = [
+      { header: '说明', key: 'desc', width: 24 },
+      { header: '访问链接', key: 'url', width: 72 }
+    ]
+    graphSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    graphSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565C0' } }
+    const graphUrl = `${window.location.origin}/lineage/${route.params.id}`
+    graphSheet.addRow({ desc: '在线血缘图谱（浏览器打开）', url: graphUrl })
+    const linkCell = graphSheet.getCell('B2')
+    linkCell.value = { text: graphUrl, hyperlink: graphUrl }
+    linkCell.font = { color: { argb: 'FF1565C0' }, underline: true }
 
     // ---------- Sheet 2: 表节点 ----------
     const nodeSheet = workbook.addWorksheet('表节点', {
@@ -575,6 +615,28 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.review-card {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.review-collapse {
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+
+.review-collapse :deep(.el-collapse-item__header) {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.review-link-hint {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .graph-card :deep(.el-card__body) {

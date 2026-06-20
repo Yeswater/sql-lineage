@@ -16,6 +16,8 @@ import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AutoFixLogEntity;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AutoFixLogMapper;
 import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewRelationVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.LineageAnalysisListVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
@@ -31,7 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -72,6 +76,9 @@ public class AutoFixUseCase {
 
     /**
      * 分页查询 CONFLICT 审核列表（含最新审核状态）
+     * <p>
+     * 范围：当前仍为 CONFLICT 的分析，或曾在 {@code ai_auto_fix_log} 中留下审核记录的分析
+     * （人工采纳后置信度已变更，仍可在「已采纳」等筛选项中追溯）。
      *
      * @param page      页码
      * @param size      每页条数
@@ -79,10 +86,7 @@ public class AutoFixUseCase {
      * @return 分页结果
      */
     public IPage<ConflictReviewVO> listConflictReviews(int page, int size, String fixAction) {
-        List<LineageAnalysisEntity> allConflicts = analysisMapper.selectList(
-                new LambdaQueryWrapper<LineageAnalysisEntity>()
-                        .eq(LineageAnalysisEntity::getConfidence, ConfidenceLevel.CONFLICT.name())
-                        .orderByDesc(LineageAnalysisEntity::getCreatedAt));
+        List<LineageAnalysisEntity> allConflicts = loadReviewableAnalyses();
 
         List<ConflictReviewVO> filtered = allConflicts.stream()
                 .map(this::toConflictReviewVO)
@@ -102,6 +106,31 @@ public class AutoFixUseCase {
     }
 
     /**
+     * 加载审核列表候选分析：CONFLICT 或已有审核日志
+     */
+    private List<LineageAnalysisEntity> loadReviewableAnalyses() {
+        List<Long> reviewedAnalysisIds = autoFixLogMapper.selectList(
+                        new LambdaQueryWrapper<AutoFixLogEntity>()
+                                .select(AutoFixLogEntity::getConflictAnalysisId))
+                .stream()
+                .map(AutoFixLogEntity::getConflictAnalysisId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        LambdaQueryWrapper<LineageAnalysisEntity> wrapper = new LambdaQueryWrapper<LineageAnalysisEntity>()
+                .and(w -> {
+                    w.eq(LineageAnalysisEntity::getConfidence, ConfidenceLevel.CONFLICT.name());
+                    if (!reviewedAnalysisIds.isEmpty()) {
+                        w.or().in(LineageAnalysisEntity::getId, reviewedAnalysisIds);
+                    }
+                })
+                .orderByDesc(LineageAnalysisEntity::getCreatedAt);
+
+        return analysisMapper.selectList(wrapper);
+    }
+
+    /**
      * 分页查询 CONFLICT 状态的分析记录（兼容旧接口）
      */
     public IPage<LineageAnalysisEntity> listConflicts(int page, int size) {
@@ -110,6 +139,49 @@ public class AutoFixUseCase {
                 new LambdaQueryWrapper<LineageAnalysisEntity>()
                         .eq(LineageAnalysisEntity::getConfidence, ConfidenceLevel.CONFLICT.name())
                         .orderByDesc(LineageAnalysisEntity::getCreatedAt));
+    }
+
+    /**
+     * 查询单条分析的冲突审核信息（详情页与列表 enrichment 复用）
+     *
+     * @param analysisId 分析记录 ID
+     * @return 审核 VO；记录不存在时返回 null
+     */
+    public ConflictReviewVO getConflictReview(Long analysisId) {
+        if (analysisId == null) {
+            return null;
+        }
+        LineageAnalysisEntity analysis = analysisMapper.selectById(analysisId);
+        if (analysis == null) {
+            return null;
+        }
+        return toConflictReviewVO(analysis);
+    }
+
+    /**
+     * 构建分析历史列表项（含审核状态）
+     *
+     * @param analysis 分析实体
+     * @return 列表 VO
+     */
+    public LineageAnalysisListVO toAnalysisListVO(LineageAnalysisEntity analysis) {
+        LineageAnalysisListVO vo = new LineageAnalysisListVO();
+        vo.setId(analysis.getId());
+        vo.setOriginalSql(analysis.getOriginalSql());
+        vo.setSummary(analysis.getSummary());
+        vo.setConfidence(analysis.getConfidence());
+        vo.setParseSource(analysis.getParseSource());
+        vo.setSqlType(analysis.getSqlType());
+        vo.setTaskId(analysis.getTaskId());
+        vo.setCreatedAt(analysis.getCreatedAt());
+
+        ConflictReviewVO review = toConflictReviewVO(analysis);
+        vo.setFixAction(review.getFixAction());
+        vo.setConflictSummary(review.getConflictSummary());
+        vo.setConflictCount(review.getConflictDetails() != null ? review.getConflictDetails().size() : 0);
+        vo.setReviewRequired(ConfidenceLevel.CONFLICT.name().equals(analysis.getConfidence())
+                && "PENDING".equals(review.getFixAction()));
+        return vo;
     }
 
     private ConflictReviewVO toConflictReviewVO(LineageAnalysisEntity analysis) {
@@ -128,6 +200,21 @@ public class AutoFixUseCase {
         vo.setAiRelationCount(snapshot.aiRelationCount());
         vo.setConflictSummary(conflictReviewSupport.buildConflictSummary(snapshot.safeDetails()));
 
+        SqlLineageResult parserResult = snapshot.parserResult();
+        SqlLineageResult aiResult = snapshot.aiResult();
+        if (parserResult != null) {
+            vo.setParserSummary(parserResult.getSummary());
+            vo.setParserRelations(mapReviewRelations(parserResult.getRelations()));
+        } else {
+            vo.setParserRelations(Collections.emptyList());
+        }
+        if (aiResult != null) {
+            vo.setAiSummary(aiResult.getSummary());
+            vo.setAiRelations(mapReviewRelations(aiResult.getRelations()));
+        } else {
+            vo.setAiRelations(Collections.emptyList());
+        }
+
         List<AutoFixLogEntity> logs = autoFixLogMapper.selectList(
                 new LambdaQueryWrapper<AutoFixLogEntity>()
                         .eq(AutoFixLogEntity::getConflictAnalysisId, analysis.getId())
@@ -135,6 +222,26 @@ public class AutoFixUseCase {
                         .last("LIMIT 1"));
         vo.setFixAction(logs.isEmpty() ? "PENDING" : logs.get(0).getFixAction());
         return vo;
+    }
+
+    /**
+     * 将字段关系映射为审核对比 VO
+     */
+    private List<ConflictReviewRelationVO> mapReviewRelations(List<LineageRelation> relations) {
+        if (relations == null || relations.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return relations.stream().map(rel -> {
+            ConflictReviewRelationVO item = new ConflictReviewRelationVO();
+            item.setSourceTable(rel.getSourceTable());
+            item.setSourceColumn(rel.getSourceColumn());
+            item.setTargetTable(rel.getTargetTable());
+            item.setTargetColumn(rel.getTargetColumn());
+            item.setRelationType(rel.getRelationType());
+            item.setConfidence(rel.getConfidence());
+            item.setParseSource(rel.getParseSource());
+            return item;
+        }).collect(Collectors.toList());
     }
 
     private boolean matchesFixAction(ConflictReviewVO vo, String fixAction) {

@@ -219,27 +219,27 @@
                 <el-card v-if="filteredColumnRelations.length" shadow="never" class="column-relations-card">
                   <template #header><strong>列级直接关系（{{ store.tableName }}.{{ store.columnName }}）</strong></template>
                   <el-table :data="filteredColumnRelations" stripe size="small">
-                    <el-table-column prop="sourceTable" label="源表" min-width="140" />
-                    <el-table-column prop="sourceColumn" label="源列" width="120" />
-                    <el-table-column prop="targetTable" label="目标表" min-width="140" />
-                    <el-table-column prop="targetColumn" label="目标列" width="120" />
-                    <el-table-column prop="relationType" label="关系类型" width="100" />
+                    <el-table-column prop="sourceTable" label="源表" :min-width="LINEAGE_REL_COL.sourceTable" show-overflow-tooltip />
+                    <el-table-column prop="sourceColumn" label="源列" :min-width="LINEAGE_REL_COL.sourceColumn" show-overflow-tooltip />
+                    <el-table-column prop="targetTable" label="目标表" :min-width="LINEAGE_REL_COL.targetTable" show-overflow-tooltip />
+                    <el-table-column prop="targetColumn" label="目标列" :min-width="LINEAGE_REL_COL.targetColumn" show-overflow-tooltip />
+                    <el-table-column prop="relationType" label="关系类型" :width="LINEAGE_REL_COL.relationType" />
                   </el-table>
                 </el-card>
 
                 <el-card shadow="never" class="result-table-card">
                   <el-table :data="filteredResults" stripe style="width: 100%" @sort-change="handleSortChange">
-                    <el-table-column label="方向" width="100" prop="directionText" sortable="custom">
+                    <el-table-column label="方向" width="80" prop="directionText" sortable="custom">
                       <template #default="{ row }">
                         <span :class="row.direction === 'upstream' ? 'dir-up' : 'dir-down'">
                           {{ row.directionText }}
                         </span>
                       </template>
                     </el-table-column>
-                    <el-table-column label="表名" prop="tableName" min-width="200" sortable="custom" />
-                    <el-table-column label="距离" width="80" prop="depth" sortable="custom" />
-                    <el-table-column label="关系类型" width="140" prop="relationType" sortable="custom" />
-                    <el-table-column label="操作" width="100" fixed="right">
+                    <el-table-column label="表名" prop="tableName" min-width="160" sortable="custom" />
+                    <el-table-column label="距离" width="72" prop="depth" sortable="custom" />
+                    <el-table-column label="关系类型" width="120" prop="relationType" sortable="custom" />
+                    <el-table-column label="操作" width="90" fixed="right">
                       <template #default="{ row }">
                         <el-button text size="small" @click="focusTable(row.tableName)">聚焦</el-button>
                       </template>
@@ -279,7 +279,8 @@ import {
   filterEdgesByRelationTypes,
   pruneGlobalGraphByEdgeTypes
 } from '../shared/browseLineageFilters'
-import { exportBrowseLineageWorkbook } from '../shared/browseLineageExport'
+import { exportBrowseLineageWorkbook, buildBrowseGraphUrl } from '../shared/browseLineageExport'
+import { LINEAGE_REL_COL } from '../shared/tableColumns'
 
 const route = useRoute()
 const store = useLineageBrowseStore()
@@ -486,6 +487,9 @@ watch(() => route.query.manage, (v) => {
 watch(() => route.query, (q) => {
   if (q.table) store.tableName = String(q.table)
   if (q.column) store.columnName = String(q.column)
+  if (q.tab === 'column-graph' || q.tab === 'table-graph') {
+    resultTab.value = String(q.tab)
+  }
 }, { immediate: true })
 
 /** 选中表/列后自动加载血缘 */
@@ -554,20 +558,21 @@ async function handleExport() {
   }
   exporting.value = true
   try {
-    const graphRef = resultTab.value === 'column-graph' ? columnGraphRef.value : tableGraphRef.value
-    const pngBlob = graphRef?.exportAsImageBlob
-      ? await graphRef.exportAsImageBlob()
-      : null
-    const graphTabLabel = resultTab.value === 'column-graph' ? '字段级图谱' : '表级图谱'
+    const graphTab = resultTab.value === 'column-graph' ? 'column-graph' : 'table-graph'
+    const graphTabLabel = graphTab === 'column-graph' ? '字段级图谱' : '表级图谱'
     await exportBrowseLineageWorkbook({
-      pngBlob,
       listRows: exportListRows.value,
       columnRelations: filteredColumnRelations.value,
       meta: {
         objectPath: displayObjectPath.value,
         direction: store.direction,
         depth: store.depth,
-        graphTabLabel
+        graphTabLabel,
+        graphUrl: buildBrowseGraphUrl({
+          tableName: store.tableName,
+          columnName: store.columnName,
+          tab: graphTab
+        })
       }
     })
     ElMessage.success('导出成功')
