@@ -1,3 +1,6 @@
+<!--
+  @deprecated 请使用 LineageGraphG6（AntV G6）。本组件保留供参考，不再新增引用。
+-->
 <template>
   <div>
     <div ref="container" class="lineage-graph" :style="{ width: '100%', height: height + 'px' }">

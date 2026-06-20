@@ -20,6 +20,42 @@
             <p class="config-desc">{{ desc('flow_tracking_auto_refresh') }}</p>
           </el-collapse-item>
         </el-collapse>
+
+        <el-divider content-position="left">血缘图谱</el-divider>
+
+        <el-form-item label="滚轮缩放">
+          <el-switch
+            v-model="lineageGraphWheelZoom"
+            active-text="开启"
+            inactive-text="关闭"
+          />
+        </el-form-item>
+        <el-collapse v-if="desc('lineage_graph_wheel_zoom')" style="margin: -8px 0 0 140px">
+          <el-collapse-item title="查看说明：滚轮缩放" name="lineage_graph_wheel_zoom">
+            <p class="config-desc">{{ desc('lineage_graph_wheel_zoom') }}</p>
+          </el-collapse-item>
+        </el-collapse>
+
+        <el-form-item label="缩放灵敏度">
+          <div class="sensitivity-control">
+            <el-slider
+              v-model="lineageGraphWheelSensitivity"
+              :min="sensitivityMin"
+              :max="sensitivityMax"
+              :step="0.1"
+              show-input
+              :format-tooltip="formatSensitivityTooltip"
+            />
+            <p class="sensitivity-hint">
+              控制滚轮与工具栏 +/- 的缩放幅度；关闭滚轮缩放时仍作用于放大/缩小按钮
+            </p>
+          </div>
+        </el-form-item>
+        <el-collapse v-if="desc('lineage_graph_wheel_sensitivity')" style="margin: -8px 0 0 140px">
+          <el-collapse-item title="查看说明：缩放灵敏度" name="lineage_graph_wheel_sensitivity">
+            <p class="config-desc">{{ desc('lineage_graph_wheel_sensitivity') }}</p>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
     </el-card>
 
@@ -194,6 +230,13 @@ import { listSystemConfig } from '../api/systemConfig'
 import { useTheme } from '../composables/useTheme'
 import McpSettings from '../components/McpSettings.vue'
 import { confidenceLegendItems } from '../shared/utils'
+import {
+  GRAPH_WHEEL_SENSITIVITY_MIN,
+  GRAPH_WHEEL_SENSITIVITY_MAX
+} from '../shared/graphZoomSettings'
+
+const sensitivityMin = GRAPH_WHEEL_SENSITIVITY_MIN
+const sensitivityMax = GRAPH_WHEEL_SENSITIVITY_MAX
 
 const analysisStore = useAnalysisStore()
 const { isDark, setTheme } = useTheme()
@@ -215,6 +258,18 @@ const flowTrackingAutoRefresh = computed({
   get: () => analysisStore.flowTrackingAutoRefresh,
   set: (v) => analysisStore.setFlowTrackingAutoRefresh(v)
 })
+const lineageGraphWheelZoom = computed({
+  get: () => analysisStore.lineageGraphWheelZoom,
+  set: (v) => analysisStore.setLineageGraphWheelZoom(v)
+})
+const lineageGraphWheelSensitivity = computed({
+  get: () => analysisStore.lineageGraphWheelSensitivity,
+  set: (v) => analysisStore.setLineageGraphWheelSensitivity(v)
+})
+
+function formatSensitivityTooltip(value) {
+  return `${Number(value).toFixed(1)}×`
+}
 
 function desc(key) {
   return configItems.value.find(c => c.configKey === key)?.description || ''
@@ -308,6 +363,17 @@ const confidenceColors = confidenceLegendItems()
   margin: 0;
   font-size: 13px;
   line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.sensitivity-control {
+  width: min(520px, 100%);
+}
+
+.sensitivity-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--el-text-color-secondary);
 }
 </style>

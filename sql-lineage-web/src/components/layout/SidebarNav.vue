@@ -22,14 +22,6 @@
           <el-icon><Share /></el-icon>
           <template #title>血缘浏览</template>
         </el-menu-item>
-        <el-menu-item index="/datasources">
-          <el-icon><Connection /></el-icon>
-          <template #title>数据源</template>
-        </el-menu-item>
-        <el-menu-item index="/import">
-          <el-icon><Upload /></el-icon>
-          <template #title>批量导入</template>
-        </el-menu-item>
         <el-menu-item index="/flow-tracking">
           <el-icon><Operation /></el-icon>
           <template #title>流程跟踪</template>
@@ -77,7 +69,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { DataAnalysis, List, Share, Connection, Upload, Monitor, Edit, Tools, Setting, Operation } from '@element-plus/icons-vue'
+import { DataAnalysis, List, Share, Monitor, Edit, Tools, Setting, Operation } from '@element-plus/icons-vue'
 
 defineProps({
   collapsed: {

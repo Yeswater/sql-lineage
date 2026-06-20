@@ -1,12 +1,21 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listSystemConfig, updateSystemConfig } from '../api/systemConfig'
+import {
+  GRAPH_WHEEL_SENSITIVITY_DEFAULT,
+  clampGraphWheelSensitivity,
+  parseGraphWheelSensitivity
+} from '../shared/graphZoomSettings'
 
 export const useAnalysisStore = defineStore('analysis', () => {
   const analyzeMode = ref('HYBRID')
   const enableAiEnhance = ref(true)
   const parseEngine = ref('auto')
   const flowTrackingAutoRefresh = ref(false)
+  /** 血缘图谱是否启用滚轮缩放 */
+  const lineageGraphWheelZoom = ref(false)
+  /** 血缘图谱滚轮/按钮缩放灵敏度 */
+  const lineageGraphWheelSensitivity = ref(GRAPH_WHEEL_SENSITIVITY_DEFAULT)
   const currentAnalysisId = ref<number | string | null>(null)
   const configLoaded = ref(false)
 
@@ -30,6 +39,17 @@ export const useAnalysisStore = defineStore('analysis', () => {
     persistConfig('flow_tracking_auto_refresh', String(value))
   }
 
+  function setLineageGraphWheelZoom(value: boolean) {
+    lineageGraphWheelZoom.value = value
+    persistConfig('lineage_graph_wheel_zoom', String(value))
+  }
+
+  function setLineageGraphWheelSensitivity(value: number) {
+    const clamped = clampGraphWheelSensitivity(value)
+    lineageGraphWheelSensitivity.value = clamped
+    persistConfig('lineage_graph_wheel_sensitivity', clamped.toFixed(1))
+  }
+
   function setCurrentAnalysis(id: number | string | null) {
     currentAnalysisId.value = id
   }
@@ -43,6 +63,12 @@ export const useAnalysisStore = defineStore('analysis', () => {
         if (item.configKey === 'parse_engine') parseEngine.value = item.configValue
         if (item.configKey === 'flow_tracking_auto_refresh') {
           flowTrackingAutoRefresh.value = item.configValue === 'true'
+        }
+        if (item.configKey === 'lineage_graph_wheel_zoom') {
+          lineageGraphWheelZoom.value = item.configValue === 'true'
+        }
+        if (item.configKey === 'lineage_graph_wheel_sensitivity') {
+          lineageGraphWheelSensitivity.value = parseGraphWheelSensitivity(item.configValue)
         }
       }
     } catch {
@@ -66,12 +92,16 @@ export const useAnalysisStore = defineStore('analysis', () => {
     enableAiEnhance,
     parseEngine,
     flowTrackingAutoRefresh,
+    lineageGraphWheelZoom,
+    lineageGraphWheelSensitivity,
     currentAnalysisId,
     configLoaded,
     setAnalyzeMode,
     setEnableAiEnhance,
     setParseEngine,
     setFlowTrackingAutoRefresh,
+    setLineageGraphWheelZoom,
+    setLineageGraphWheelSensitivity,
     setCurrentAnalysis,
     loadSystemConfig
   }

@@ -361,7 +361,7 @@ test_frontend() {
   echo ""
   echo "【2.2】前端路由页面"
 
-  for route_info in "/:工作台" "/analyses:分析列表" "/datasources:数据源管理" "/settings:系统设置"; do
+  for route_info in "/:工作台" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings:系统设置"; do
     local route="${route_info%%:*}"
     local name="${route_info##*:}"
     local rc
@@ -485,21 +485,19 @@ test_e2e_scenarios() {
   fi
 
   echo ""
-  echo "【3.5】用户场景：前端数据源管理集成"
+  echo "【3.5】用户场景：前端血缘浏览集成数据源 API"
 
-  # 验证前端 DatasourceManager 页面能正确加载并从后端获取数据
   local fe_ds
   fe_ds=$(curl -s "${FRONTEND_URL}/api/v1/datasources" -H "Accept: application/json")
   assert_contains "前端代理获取数据源列表" '"name"' "$fe_ds"
   assert_contains "前端获取的数据源包含 databaseName 字段" '"databaseName"' "$fe_ds"
   assert_contains "前端数据源包含内置演示数据源" "内置-演示数据源" "$fe_ds"
 
-  # 验证前端 DatasourceManager 页面可访问（SPA 路由）
-  local fe_ds_page
-  fe_ds_page=$(curl -s "${FRONTEND_URL}/datasources")
-  local ds_page_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/datasources")
-  assert_http_code "前端数据源管理页面可访问 HTTP 200" 200 "$ds_page_code"
-  assert_contains "数据源管理页面含 Vue 入口" '<div id="app"' "$fe_ds_page"
+  local fe_browser_page
+  fe_browser_page=$(curl -s "${FRONTEND_URL}/data-browser")
+  local browser_page_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/data-browser")
+  assert_http_code "前端血缘浏览页面可访问 HTTP 200" 200 "$browser_page_code"
+  assert_contains "血缘浏览页面含 Vue 入口" '<div id="app"' "$fe_browser_page"
 }
 
 # ============================================================================

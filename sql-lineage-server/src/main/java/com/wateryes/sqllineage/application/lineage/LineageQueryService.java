@@ -13,7 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -84,13 +87,81 @@ public class LineageQueryService {
             columnRelations = loadColumnRelations(tableName, columnName);
         }
 
+        List<LineageBrowseVO.TableEdge> tableEdges = buildTableEdges(tableName, upstream, downstream);
+
         return LineageBrowseVO.builder()
                 .upstream(upstream)
                 .downstream(downstream)
                 .upstreamSummary(upstreamSummary)
                 .downstreamSummary(downstreamSummary)
                 .columnRelations(columnRelations)
+                .tableEdges(tableEdges)
                 .build();
+    }
+
+    /**
+     * 在 browse 子图内收集表级边（两端均在 involved 集合中）
+     */
+    private List<LineageBrowseVO.TableEdge> buildTableEdges(
+            String centerTable,
+            List<LineageBrowseVO.TableNode> upstream,
+            List<LineageBrowseVO.TableNode> downstream) {
+        Set<String> involved = new LinkedHashSet<>();
+        if (StringUtils.hasText(centerTable)) {
+            involved.add(centerTable);
+        }
+        if (upstream != null) {
+            upstream.forEach(t -> {
+                if (t.getTableName() != null) {
+                    involved.add(t.getTableName());
+                }
+            });
+        }
+        if (downstream != null) {
+            downstream.forEach(t -> {
+                if (t.getTableName() != null) {
+                    involved.add(t.getTableName());
+                }
+            });
+        }
+        if (involved.size() < 2) {
+            return List.of();
+        }
+
+        Set<String> edgeKeys = new HashSet<>();
+        List<LineageBrowseVO.TableEdge> edges = new ArrayList<>();
+        for (String table : involved) {
+            appendTableEdgesFromRelations(edges, edgeKeys, involved, relationMapper.selectBySourceTable(table));
+        }
+        return edges;
+    }
+
+    private void appendTableEdgesFromRelations(
+            List<LineageBrowseVO.TableEdge> edges,
+            Set<String> edgeKeys,
+            Set<String> involved,
+            List<LineageRelationEntity> relations) {
+        if (relations == null) {
+            return;
+        }
+        for (LineageRelationEntity rel : relations) {
+            if (rel.getSourceTable() == null || rel.getTargetTable() == null) {
+                continue;
+            }
+            if (!involved.contains(rel.getSourceTable()) || !involved.contains(rel.getTargetTable())) {
+                continue;
+            }
+            String type = rel.getRelationType() != null ? rel.getRelationType() : "unknown";
+            String key = rel.getSourceTable() + "->" + rel.getTargetTable() + "@" + type;
+            if (!edgeKeys.add(key)) {
+                continue;
+            }
+            edges.add(LineageBrowseVO.TableEdge.builder()
+                    .sourceTable(rel.getSourceTable())
+                    .targetTable(rel.getTargetTable())
+                    .relationType(type)
+                    .build());
+        }
     }
 
     /**

@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@antv/g6": "^5.1.1",
     "@element-plus/icons-vue": "^2.3.0",
     "@vue-flow/core": "^1.48.2",
     "axios": "^1.7.0",

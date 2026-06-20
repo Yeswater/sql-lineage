@@ -64,8 +64,8 @@ public class MetadataSyncService {
                 ds.getName(), ds.getType(), ds.getHost(), ds.getPort());
 
         DataSource dataSource = buildDataSource(ds);
-        String schemaPattern = ds.getDatabaseName() != null ? ds.getDatabaseName() : "public";
-        Map<String, TableMeta> tableMetas = metadataCollector.collectTableMetadata(dataSource, schemaPattern);
+        // null 表示扫描所有非系统 schema（PG）；MySQL 由 catalog + collector 补全 schema
+        Map<String, TableMeta> tableMetas = metadataCollector.collectTableMetadata(dataSource, null);
 
         int synced = 0;
         int unchanged = 0;

@@ -28,6 +28,7 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('element-plus') || id.includes('@element-plus')) return 'vendor-ui'
             if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router')) return 'vendor-vue'
+            if (id.includes('@antv/g6') || id.includes('@antv/')) return 'vendor-graph'
             if (id.includes('d3')) return 'vendor-chart'
             if (id.includes('xlsx') || id.includes('exceljs') || id.includes('file-saver')) return 'vendor-excel'
             if (id.includes('axios') || id.includes('dayjs') || id.includes('lodash-es')) return 'vendor-util'

@@ -35,6 +35,28 @@ public class LineageBrowseVO {
     /** 列级直接关系（指定 columnName 时填充） */
     private List<ColumnRelationNode> columnRelations;
 
+    /** 表级血缘边（browse 子图内 dedupe，供 G6 拓扑渲染） */
+    private List<TableEdge> tableEdges;
+
+    /**
+     * 表级边
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TableEdge {
+
+        /** 源表 */
+        private String sourceTable;
+
+        /** 目标表 */
+        private String targetTable;
+
+        /** 关系类型 */
+        private String relationType;
+    }
+
     /**
      * 列级关系节点
      */

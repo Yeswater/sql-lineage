@@ -56,6 +56,16 @@
         LIMIT 1
     </select>
 
+    <!-- 按数据源 ID 与表名精确查询（无 schema 或 schema 不参与唯一键时） -->
+    <select id="selectByDatasourceAndTableName" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumnList" />
+        FROM table_metadata
+        WHERE datasource_id = #{datasourceId}
+          AND table_name = #{tableName}
+        ORDER BY updated_at DESC
+        LIMIT 1
+    </select>
+
     <!-- 按表名模糊查询 -->
     <select id="selectByTableNameContaining" resultMap="BaseResultMap">
         SELECT <include refid="BaseColumnList" />

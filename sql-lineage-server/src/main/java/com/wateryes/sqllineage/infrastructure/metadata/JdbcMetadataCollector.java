@@ -54,8 +54,12 @@ public class JdbcMetadataCollector {
                     String tableType = tables.getString("TABLE_TYPE");
                     String remarks = tables.getString("REMARKS");
 
+                    // MySQL 等库 TABLE_SCHEM 常为空，用 catalog（库名）作为逻辑 schema
+                    if (schema == null || schema.isBlank()) {
+                        schema = catalog != null && !catalog.isBlank() ? catalog : "default";
+                    }
                     // 跳过系统 Schema
-                    if (schema == null || SYSTEM_SCHEMAS.contains(schema.toLowerCase())) {
+                    if (SYSTEM_SCHEMAS.contains(schema.toLowerCase())) {
                         continue;
                     }
                     // 跳过系统表类型

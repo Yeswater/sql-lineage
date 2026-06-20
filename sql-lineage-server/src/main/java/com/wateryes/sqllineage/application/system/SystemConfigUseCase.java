@@ -23,11 +23,20 @@ import java.util.Set;
 public class SystemConfigUseCase {
 
     private static final Set<String> ALLOWED_KEYS = Set.of(
-            "analyze_mode", "enable_ai_enhance", "parse_engine"
+            "analyze_mode",
+            "enable_ai_enhance",
+            "parse_engine",
+            "flow_tracking_auto_refresh",
+            "lineage_graph_wheel_zoom",
+            "lineage_graph_wheel_sensitivity"
     );
 
     private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY");
     private static final Set<String> PARSE_ENGINES = Set.of("jSqlParser", "sqlGlot", "auto");
+    /** 血缘图谱缩放灵敏度下限 */
+    private static final double GRAPH_WHEEL_SENSITIVITY_MIN = 0.3;
+    /** 血缘图谱缩放灵敏度上限 */
+    private static final double GRAPH_WHEEL_SENSITIVITY_MAX = 3.0;
 
     private final SystemConfigMapper systemConfigMapper;
 
@@ -118,8 +127,29 @@ public class SystemConfigUseCase {
                     throw new BusinessException(BizCode.BAD_REQUEST, "无效的解析引擎: " + value);
                 }
             }
+            case "flow_tracking_auto_refresh", "lineage_graph_wheel_zoom" -> {
+                if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+                    throw new BusinessException(BizCode.BAD_REQUEST, key + " 须为 true/false");
+                }
+            }
+            case "lineage_graph_wheel_sensitivity" -> validateGraphWheelSensitivity(value);
             default -> {
             }
+        }
+    }
+
+    /** 校验血缘图谱缩放灵敏度（0.3～3.0） */
+    private void validateGraphWheelSensitivity(String value) {
+        double sensitivity;
+        try {
+            sensitivity = Double.parseDouble(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "lineage_graph_wheel_sensitivity 须为数字");
+        }
+        if (sensitivity < GRAPH_WHEEL_SENSITIVITY_MIN || sensitivity > GRAPH_WHEEL_SENSITIVITY_MAX) {
+            throw new BusinessException(BizCode.BAD_REQUEST,
+                    "lineage_graph_wheel_sensitivity 须在 "
+                            + GRAPH_WHEEL_SENSITIVITY_MIN + "～" + GRAPH_WHEEL_SENSITIVITY_MAX + " 之间");
         }
     }
 

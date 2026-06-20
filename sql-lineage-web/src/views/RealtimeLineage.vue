@@ -82,7 +82,7 @@
         </div>
       </template>
       <div v-if="flowGraph.nodes?.length" class="stream-chart-panel">
-        <LineageGraph
+        <LineageGraphG6
           :nodes="flowGraphNodes"
           :relations="flowGraphRelations"
           :height="420"
@@ -102,7 +102,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Connection } from '@element-plus/icons-vue'
-import LineageGraph from '../components/LineageGraph.vue'
+import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
 import { getRealtimeStats, getRealtimeSqlStream, getRealtimeFlowGraph } from '../api/ai'
 import { formatTime } from '../shared/utils'
 

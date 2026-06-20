@@ -1,7 +1,7 @@
 <template>
   <div class="page-container">
     <div style="margin-bottom: 16px; display: flex; gap: 12px">
-      <el-button @click="$router.push('/analyses')">
+      <el-button @click="$router.push('/lineage')">
         <el-icon><ArrowLeft /></el-icon> 返回列表
       </el-button>
       <el-button type="primary" @click="showSchemaDialog = true" v-if="analysisId">
@@ -109,7 +109,7 @@
               </div>
             </div>
           </template>
-          <LineageGraph
+          <LineageGraphG6
             ref="graphRef"
             :nodes="detail.nodes || []"
             :relations="detail.relations || []"
@@ -129,7 +129,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, Right, Picture, Download, Document, DataAnalysis } from '@element-plus/icons-vue'
 import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
-import LineageGraph from '../components/LineageGraph.vue'
+import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
 import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
 import { ElMessage } from 'element-plus'
 import ExcelJS from 'exceljs'

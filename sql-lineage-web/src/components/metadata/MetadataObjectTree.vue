@@ -1,0 +1,281 @@
+<template>
+  <div class="metadata-object-tree">
+    <el-input
+      v-model="filterText"
+      placeholder="搜索表或列..."
+      clearable
+      size="small"
+      class="tree-filter"
+    >
+      <template #prefix>
+        <el-icon><Search /></el-icon>
+      </template>
+    </el-input>
+
+    <div v-if="!datasourceId" class="tree-empty">
+      <el-empty description="请先选择数据源" :image-size="64" />
+    </div>
+    <div v-else-if="loadError" class="tree-empty">
+      <el-alert :title="loadError" type="warning" show-icon :closable="false" />
+      <p class="tree-hint">请先在「数据源管理」中同步元数据</p>
+    </div>
+    <el-tree
+      v-else
+      ref="treeRef"
+      :key="treeKey"
+      class="navicat-tree"
+      node-key="id"
+      lazy
+      :load="loadNode"
+      :props="treeProps"
+      :filter-node-method="filterNode"
+      highlight-current
+      :expand-on-click-node="false"
+      @node-click="handleNodeClick"
+    >
+      <template #default="{ node, data }">
+        <span class="tree-node" :class="'tree-node--' + data.nodeType">
+          <el-icon class="node-icon">
+            <Folder v-if="data.nodeType === 'schema'" />
+            <Grid v-else-if="data.nodeType === 'table'" />
+            <Coin v-else />
+          </el-icon>
+          <span class="node-label" :title="node.label">{{ node.label }}</span>
+        </span>
+      </template>
+    </el-tree>
+  </div>
+</template>
+
+<script setup>
+import { ref, watch } from 'vue'
+import { Search, Folder, Grid, Coin } from '@element-plus/icons-vue'
+import { listDatasourceSchemas, listDatasourceTables, listDatasourceColumns } from '../../api/datasource'
+
+const props = defineProps({
+  /** 当前数据源 ID */
+  datasourceId: { type: [Number, String], default: null },
+  /** 是否需 Schema 层（PostgreSQL / ClickHouse） */
+  requiresSchema: { type: Boolean, default: false }
+})
+
+const emit = defineEmits(['select'])
+
+const treeRef = ref(null)
+const filterText = ref('')
+const treeKey = ref(0)
+const loadError = ref('')
+
+const treeProps = {
+  label: 'label',
+  isLeaf: 'isLeaf'
+}
+
+watch(() => props.datasourceId, () => {
+  filterText.value = ''
+  loadError.value = ''
+  treeKey.value += 1
+})
+
+watch(filterText, (val) => {
+  treeRef.value?.filter(val)
+})
+
+/** 树节点过滤（表名 / 列名） */
+function filterNode(value, data) {
+  if (!value) return true
+  return (data.label || '').toLowerCase().includes(value.toLowerCase())
+}
+
+/** 懒加载：Schema → 表 → 列 */
+async function loadNode(node, resolve) {
+  if (!props.datasourceId) {
+    resolve([])
+    return
+  }
+  try {
+    if (node.level === 0) {
+      if (props.requiresSchema) {
+        const schemas = await listDatasourceSchemas(props.datasourceId) || []
+        if (!schemas.length) {
+          loadError.value = '暂无 Schema，请先同步元数据'
+          resolve([])
+          return
+        }
+        loadError.value = ''
+        resolve(schemas.map((schema) => ({
+          id: `schema:${schema}`,
+          label: schema,
+          nodeType: 'schema',
+          schema,
+          isLeaf: false
+        })))
+      } else {
+        const tables = await listDatasourceTables(props.datasourceId) || []
+        if (!tables.length) {
+          loadError.value = '暂无表，请先同步元数据'
+          resolve([])
+          return
+        }
+        loadError.value = ''
+        resolve(tables.map((table) => buildTableNode(null, table)))
+      }
+      return
+    }
+
+    const data = node.data
+    if (data.nodeType === 'schema') {
+      const tables = await listDatasourceTables(props.datasourceId, data.schema) || []
+      resolve(tables.map((table) => buildTableNode(data.schema, table)))
+      return
+    }
+
+    if (data.nodeType === 'table') {
+      const columns = await listDatasourceColumns(
+        props.datasourceId,
+        data.table,
+        data.schema || undefined
+      ) || []
+      resolve(columns.map((col) => ({
+        id: `column:${data.schema || ''}.${data.table}.${col}`,
+        label: col,
+        nodeType: 'column',
+        schema: data.schema || '',
+        table: data.table,
+        column: col,
+        isLeaf: true
+      })))
+      return
+    }
+
+    resolve([])
+  } catch {
+    loadError.value = '加载元数据失败'
+    resolve([])
+  }
+}
+
+/** 构建表节点（统一 schema.table 展示） */
+function buildTableNode(schema, table) {
+  const simpleName = table.includes('.') ? table.split('.').pop() : table
+  const schemaName = schema || (table.includes('.') ? table.split('.')[0] : '')
+  const fullTable = table.includes('.') ? table : (schemaName ? `${schemaName}.${simpleName}` : simpleName)
+  return {
+    id: `table:${fullTable}`,
+    label: simpleName,
+    nodeType: 'table',
+    schema: schemaName,
+    table: fullTable,
+    isLeaf: false
+  }
+}
+
+/** 点击表或列时同步筛选条件 */
+function handleNodeClick(data) {
+  if (data.nodeType === 'table') {
+    emit('select', {
+      schema: data.schema || '',
+      table: data.table,
+      column: ''
+    })
+  } else if (data.nodeType === 'column') {
+    emit('select', {
+      schema: data.schema || '',
+      table: data.table,
+      column: data.column
+    })
+  }
+}
+
+/** 外部刷新树（如同步元数据后） */
+function refresh() {
+  loadError.value = ''
+  treeKey.value += 1
+}
+
+defineExpose({ refresh })
+</script>
+
+<style scoped>
+.metadata-object-tree {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 320px;
+}
+
+.tree-filter {
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.navicat-tree {
+  flex: 1;
+  overflow: auto;
+  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 4px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.navicat-tree :deep(.el-tree-node__content) {
+  height: 28px;
+  border-radius: 3px;
+}
+
+.navicat-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--el-color-primary-light-9, #ecf5ff);
+}
+
+.navicat-tree :deep(.el-tree-node__content:hover) {
+  background: var(--el-fill-color-light, #f5f7fa);
+}
+
+.tree-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+}
+
+.node-icon {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--el-text-color-secondary, #909399);
+}
+
+.tree-node--schema .node-icon {
+  color: #e6a23c;
+}
+
+.tree-node--table .node-icon {
+  color: #409eff;
+}
+
+.tree-node--column .node-icon {
+  color: #67c23a;
+}
+
+.node-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 8px;
+}
+
+.tree-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #909399);
+  text-align: center;
+}
+</style>

@@ -37,6 +37,12 @@ public class SystemConfigInitializer {
         seedIfAbsent("flow_tracking_auto_refresh", "false", "BOOLEAN", "流程跟踪自动刷新",
                 "开启后流程跟踪页每 10 秒自动拉取任务列表；关闭时需手动刷新。默认关闭。",
                 "appearance");
+        seedIfAbsent("lineage_graph_wheel_zoom", "false", "BOOLEAN", "血缘图谱滚轮缩放",
+                "开启后可在血缘图谱上使用鼠标滚轮缩放；关闭时仅能通过工具栏 +/- 按钮缩放。默认关闭。",
+                "appearance");
+        seedIfAbsent("lineage_graph_wheel_sensitivity", "1.0", "STRING", "血缘图谱缩放灵敏度",
+                "控制滚轮与工具栏放大/缩小按钮的缩放幅度，范围 0.3～3.0，默认 1.0；数值越大缩放越快。",
+                "appearance");
     }
 
     private void seedIfAbsent(String key, String value, String valueType, String label,

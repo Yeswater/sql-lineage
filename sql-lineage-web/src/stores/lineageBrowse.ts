@@ -10,6 +10,7 @@ interface BrowseTableNode {
 interface BrowseResult {
   upstream?: BrowseTableNode[]
   downstream?: BrowseTableNode[]
+  tableEdges?: Array<{ sourceTable: string; targetTable: string; relationType: string }>
   columnRelations?: Array<{
     sourceTable: string
     sourceColumn: string
@@ -45,8 +46,12 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const columnRelations = computed(() => result.value?.columnRelations ?? [])
 
   async function fetchLineage() {
+    if (!datasourceId.value) {
+      error.value = '请先选择数据源'
+      return
+    }
     if (!tableName.value) {
-      error.value = '请输入表名'
+      error.value = '请选择或输入表名'
       return
     }
     loading.value = true

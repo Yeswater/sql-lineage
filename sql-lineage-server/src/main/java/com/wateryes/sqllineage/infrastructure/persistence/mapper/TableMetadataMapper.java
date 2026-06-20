@@ -39,6 +39,13 @@ public interface TableMetadataMapper extends BaseMapper<TableMetadataEntity> {
             @Param("tableName") String tableName);
 
     /**
+     * 按数据源 ID 与表名精确查询（MySQL 等无 schema 场景）
+     */
+    Optional<TableMetadataEntity> selectByDatasourceAndTableName(
+            @Param("datasourceId") Long datasourceId,
+            @Param("tableName") String tableName);
+
+    /**
      * 按表名模糊查询
      */
     List<TableMetadataEntity> selectByTableNameContaining(@Param("tableName") String tableName);

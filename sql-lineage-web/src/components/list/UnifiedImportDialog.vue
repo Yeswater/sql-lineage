@@ -16,8 +16,26 @@
         <el-button type="primary" style="margin-top: 12px" @click="openJsonWizard">打开 JSON 导入向导</el-button>
       </el-tab-pane>
       <el-tab-pane label="批量 SQL 文件" name="batch">
-        <el-alert type="info" :closable="false" show-icon title="批量 .sql 文件导入请前往「批量导入」页面，支持多文件队列与进度跟踪" />
-        <el-button type="primary" style="margin-top: 12px" @click="goBatchImport">前往批量导入</el-button>
+        <el-upload
+          drag
+          multiple
+          :auto-upload="false"
+          :limit="10"
+          accept=".sql"
+          :on-change="onBatchChange"
+          :on-remove="onBatchRemove"
+          :on-exceed="onBatchExceed"
+          :file-list="batchFileList"
+        >
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">拖拽 <strong>.sql</strong> 到此处，或 <em>点击选择</em>（最多 10 个）</div>
+        </el-upload>
+        <el-form label-width="120px" style="margin-top: 12px">
+          <el-form-item label="AI 增强解析">
+            <el-switch v-model="enableAi" active-text="启用" inactive-text="禁用" />
+          </el-form-item>
+        </el-form>
+        <el-alert type="info" :closable="false" show-icon title="提交后请在侧栏「流程跟踪」查看各文件的分析进度与子任务详情" />
       </el-tab-pane>
     </el-tabs>
     <template #footer>
@@ -28,6 +46,15 @@
       <el-button v-if="activeTab === 'excel'" type="primary" :loading="importing" :disabled="!excelFile" @click="submitExcel">
         {{ importing ? '导入中...' : '开始导入' }}
       </el-button>
+      <el-button
+        v-if="activeTab === 'batch'"
+        type="primary"
+        :loading="batchImporting"
+        :disabled="!batchFileList.length"
+        @click="submitBatch"
+      >
+        {{ batchImporting ? '提交中...' : '开始导入' }}
+      </el-button>
     </template>
   </el-dialog>
 </template>
@@ -37,7 +64,7 @@ import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { batchAnalyze, importExcelLineage } from '../../api/lineage'
+import { batchAnalyze, importExcelLineage, importSqlFile } from '../../api/lineage'
 import { notifyFlowTrackingSubmitted } from '../../shared/flowTrackingHint'
 
 const props = defineProps({
@@ -51,6 +78,9 @@ const sqlText = ref('')
 const submitting = ref(false)
 const excelFile = ref(null)
 const importing = ref(false)
+const batchFileList = ref([])
+const batchImporting = ref(false)
+const enableAi = ref(true)
 
 const dialogVisible = computed({
   get: () => props.visible,
@@ -61,6 +91,18 @@ watch(() => props.visible, (v) => { if (v) activeTab.value = 'sql' })
 
 function onExcelChange(file) {
   excelFile.value = file?.raw || null
+}
+
+function onBatchChange(_file, files) {
+  batchFileList.value = files
+}
+
+function onBatchRemove(_file, files) {
+  batchFileList.value = files
+}
+
+function onBatchExceed() {
+  ElMessage.warning('最多同时上传 10 个文件')
 }
 
 async function submitSql() {
@@ -96,19 +138,42 @@ async function submitExcel() {
   }
 }
 
+async function submitBatch() {
+  if (!batchFileList.value.length) return
+  batchImporting.value = true
+  let lastTaskId = ''
+  let successCount = 0
+  try {
+    for (const file of batchFileList.value) {
+      const res = await importSqlFile(file.raw, enableAi.value)
+      if (res?.taskId) {
+        lastTaskId = res.taskId
+        successCount++
+      }
+    }
+    if (successCount > 0) {
+      ElMessage.success(`已提交 ${successCount} 个文件，请在流程跟踪查看进度`)
+      notifyFlowTrackingSubmitted(router, lastTaskId)
+      emit('success')
+      dialogVisible.value = false
+    }
+  } catch (e) {
+    ElMessage.error(e?.message || '批量导入失败')
+  } finally {
+    batchImporting.value = false
+  }
+}
+
 function openJsonWizard() {
   dialogVisible.value = false
   emit('open-json')
 }
 
-function goBatchImport() {
-  dialogVisible.value = false
-  router.push('/import')
-}
-
 function resetAll() {
   sqlText.value = ''
   excelFile.value = null
+  batchFileList.value = []
+  enableAi.value = true
   activeTab.value = 'sql'
 }
 </script>
