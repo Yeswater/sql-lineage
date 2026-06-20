@@ -57,6 +57,16 @@
         <el-tag size="small" style="margin-right: 6px">源表</el-tag>
         <el-tag type="success" size="small" style="margin-right: 6px">目标表</el-tag>
       </template>
+      <span class="legend-divider">|</span>
+      <span class="legend-subtitle">边颜色=置信度</span>
+      <el-tag
+        v-for="c in confidenceLegend"
+        :key="c.key"
+        size="small"
+        :style="{ backgroundColor: c.color, color: '#fff', border: 'none' }"
+      >
+        {{ c.label }}
+      </el-tag>
     </div>
   </div>
 </template>
@@ -80,6 +90,7 @@ import {
   filterBrowseTablesForGraph,
   filterColumnRelationsByDirection
 } from '../../shared/browseLineageFilters'
+import { confidenceLegendItems } from '../../shared/utils'
 
 const props = defineProps({
   layoutMode: { type: String, default: 'analysis' },
@@ -108,6 +119,7 @@ const analysisStore = useAnalysisStore()
 const { lineageGraphWheelZoom, lineageGraphWheelSensitivity } = storeToRefs(analysisStore)
 
 const zoomStep = computed(() => graphZoomStepBySensitivity(lineageGraphWheelSensitivity.value))
+const confidenceLegend = confidenceLegendItems()
 const viewBadge = computed(() => {
   if (props.layoutMode !== 'browse' && props.layoutMode !== 'column') return ''
   return `${browseDirectionLabel(props.direction)} · 深度 ${props.maxDepth}`
@@ -544,5 +556,17 @@ defineExpose({ exportSvg, exportAsImageBlob, renderGraph })
   font-size: 11px;
   color: #909399;
   margin-right: 4px;
+}
+
+.legend-divider {
+  margin: 0 8px;
+  color: var(--el-border-color, #dcdfe6);
+  font-size: 11px;
+}
+
+.legend-subtitle {
+  font-size: 11px;
+  color: #909399;
+  margin-right: 6px;
 }
 </style>

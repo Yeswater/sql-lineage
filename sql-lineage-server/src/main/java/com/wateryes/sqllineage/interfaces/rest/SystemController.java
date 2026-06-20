@@ -183,6 +183,20 @@ public class SystemController {
         }
     }
 
+    /**
+     * 获取置信度与解析来源说明 Markdown 文档
+     */
+    @GetMapping("/docs/confidence-scoring")
+    public Result<String> getConfidenceScoringDoc() {
+        try {
+            ClassPathResource resource = new ClassPathResource("docs/confidence-scoring.md");
+            String content = StreamUtils.copyToString(resource.getInputStream(), StandardCharsets.UTF_8);
+            return Result.success(content);
+        } catch (Exception e) {
+            return Result.error(404, "文档不存在");
+        }
+    }
+
     // ========== 错误日志管理 ==========
 
     /**

@@ -18,7 +18,7 @@ describe('置信度颜色映射', () => {
   })
 
   it('F-008: CONFLICT 应为红色', () => {
-    expect(CONFIDENCE_COLORS.CONFLICT).toBe('#f44336')
+    expect(CONFIDENCE_COLORS.CONFLICT).toBe('#e53935')
   })
 
   it('标签类型应与七档枚举对齐', () => {
@@ -28,8 +28,8 @@ describe('置信度颜色映射', () => {
 
   it('中文标签应覆盖七档枚举', () => {
     expect(Object.keys(CONFIDENCE_LABELS)).toHaveLength(7)
-    expect(CONFIDENCE_LABELS.HYBRID).toBe('交叉验证')
-    expect(CONFIDENCE_LABELS.CONFLICT).toBe('冲突待审')
+    expect(CONFIDENCE_LABELS.HYBRID).toBe('混合·一致')
+    expect(CONFIDENCE_LABELS.CONFLICT).toBe('冲突·待审')
   })
 })
 

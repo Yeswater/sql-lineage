@@ -10,13 +10,21 @@ interface BrowseTableNode {
 interface BrowseResult {
   upstream?: BrowseTableNode[]
   downstream?: BrowseTableNode[]
-  tableEdges?: Array<{ sourceTable: string; targetTable: string; relationType: string }>
+  tableEdges?: Array<{
+    sourceTable: string
+    targetTable: string
+    relationType: string
+    confidence?: string
+    parseSource?: string
+  }>
   columnRelations?: Array<{
     sourceTable: string
     sourceColumn: string
     targetTable: string
     targetColumn: string
     relationType: string
+    confidence?: string
+    parseSource?: string
   }>
 }
 

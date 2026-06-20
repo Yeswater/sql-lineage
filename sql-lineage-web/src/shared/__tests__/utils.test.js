@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatTime, formatSize, relationTagType, confidenceColor, confidenceLabel, confidenceLegendItems } from '../utils'
+import { formatTime, formatSize, relationTagType, confidenceColor, confidenceLabel, confidenceLegendItems, parseSourceLabel, formatConfidenceHint } from '../utils'
 
 describe('formatTime', () => {
   it('F-009: 应正确格式化正常时间', () => {
@@ -34,19 +34,19 @@ describe('formatSize', () => {
 
 describe('relationTagType', () => {
   it('F-012: 应返回正确的 tag type', () => {
-    expect(relationTagType('PARSER_HIGH')).toBe('success')
+    expect(relationTagType('PARSER_HIGH')).toBe('primary')
     expect(relationTagType('HYBRID')).toBe('warning')
-    expect(relationTagType('AI_MEDIUM')).toBe('info')
+    expect(relationTagType('AI_MEDIUM')).toBe('success')
     expect(relationTagType('CONFLICT')).toBe('danger')
     expect(relationTagType('INVALID')).toBe('info')
   })
 })
 
 describe('confidenceLabel', () => {
-  it('应将枚举名转为中文', () => {
-    expect(confidenceLabel('HYBRID')).toBe('交叉验证')
-    expect(confidenceLabel('PARSER_HIGH')).toBe('引擎解析（高）')
-    expect(confidenceLabel('CONFLICT')).toBe('冲突待审')
+  it('应将枚举名转为中文（来源+等级）', () => {
+    expect(confidenceLabel('HYBRID')).toBe('混合·一致')
+    expect(confidenceLabel('PARSER_HIGH')).toBe('引擎·高')
+    expect(confidenceLabel('CONFLICT')).toBe('冲突·待审')
   })
 
   it('空值应返回短横线', () => {
@@ -59,22 +59,36 @@ describe('confidenceLabel', () => {
   })
 })
 
+describe('parseSourceLabel', () => {
+  it('应映射解析来源', () => {
+    expect(parseSourceLabel('parser')).toBe('解析引擎')
+    expect(parseSourceLabel('hybrid')).toBe('混合验证')
+    expect(parseSourceLabel(null)).toBe('-')
+  })
+})
+
+describe('formatConfidenceHint', () => {
+  it('应组合来源与置信度', () => {
+    expect(formatConfidenceHint('PARSER_HIGH', 'parser')).toBe('解析引擎 · 引擎·高')
+  })
+})
+
 describe('confidenceLegendItems', () => {
   it('应返回 7 项且含中文标签', () => {
     const items = confidenceLegendItems()
     expect(items).toHaveLength(7)
-    expect(items[0].label).toBe('交叉验证')
+    expect(items[0].label).toBe('混合·一致')
     expect(items[0].color).toBe('#673ab7')
   })
 })
 
 describe('confidenceColor', () => {
-  it('应返回正确的颜色值', () => {
+  it('应返回按来源分色系的色值', () => {
     expect(confidenceColor('HYBRID')).toBe('#673ab7')
-    expect(confidenceColor('PARSER_HIGH')).toBe('#4caf50')
-    expect(confidenceColor('PARSER_MEDIUM')).toBe('#8bc34a')
-    expect(confidenceColor('AI_MEDIUM')).toBe('#03a9f4')
-    expect(confidenceColor('CONFLICT')).toBe('#f44336')
+    expect(confidenceColor('PARSER_HIGH')).toBe('#1565c0')
+    expect(confidenceColor('PARSER_MEDIUM')).toBe('#42a5f5')
+    expect(confidenceColor('AI_MEDIUM')).toBe('#66bb6a')
+    expect(confidenceColor('CONFLICT')).toBe('#e53935')
     expect(confidenceColor('INVALID')).toBe('#78909c')
   })
 })

@@ -2,6 +2,18 @@
  * 血缘图谱数据适配：业务结构 → AntV G6 GraphData
  */
 
+import { CONFIDENCE_COLORS, CONFIDENCE_LINE_WIDTH } from './constants'
+
+function edgeStyleByConfidence(confidence?: string) {
+  const stroke = confidence && CONFIDENCE_COLORS[confidence as keyof typeof CONFIDENCE_COLORS]
+    ? CONFIDENCE_COLORS[confidence as keyof typeof CONFIDENCE_COLORS]
+    : '#8c8c8c'
+  const lineWidth = confidence && CONFIDENCE_LINE_WIDTH[confidence]
+    ? CONFIDENCE_LINE_WIDTH[confidence]
+    : 1.2
+  return { stroke, lineWidth }
+}
+
 export interface G6GraphPayload {
   nodes: Array<Record<string, unknown>>
   edges: Array<Record<string, unknown>>
@@ -37,6 +49,8 @@ export interface BrowseTableEdgeInput {
   sourceTable?: string
   targetTable?: string
   relationType?: string
+  confidence?: string
+  parseSource?: string
 }
 
 export interface BrowseColumnRelationInput {
@@ -45,6 +59,8 @@ export interface BrowseColumnRelationInput {
   targetTable?: string
   targetColumn?: string
   relationType?: string
+  confidence?: string
+  parseSource?: string
 }
 
 /** 表名转 G6 节点 ID（一表一节点） */
@@ -180,12 +196,25 @@ export function toG6AnalysisGraph(
     const label = r.sourceColumn && r.targetColumn
       ? `${r.sourceColumn} → ${r.targetColumn}`
       : (r.relationType || '')
+    const edgeStyle = edgeStyleByConfidence(r.confidence)
     edges.push({
       id: `edge-${idx}-${sourceId}-${targetId}`,
       source: sourceId,
       target: targetId,
-      data: { relationType: r.relationType, label },
-      style: { labelText: label, labelFontSize: 10, endArrow: true, stroke: '#8c8c8c' }
+      data: {
+        relationType: r.relationType,
+        label,
+        confidence: r.confidence,
+        parseSource: r.parseSource
+      },
+      style: {
+        labelText: label,
+        labelFontSize: 10,
+        labelFill: edgeStyle.stroke,
+        endArrow: true,
+        stroke: edgeStyle.stroke,
+        lineWidth: edgeStyle.lineWidth
+      }
     })
   })
 
@@ -297,17 +326,23 @@ export function toG6BrowseTableGraph(
     if (!involved.has(e.sourceTable) || !involved.has(e.targetTable)) return
     const sourceId = browseTableNodeId(e.sourceTable)
     const targetId = browseTableNodeId(e.targetTable)
+    const edgeStyle = edgeStyleByConfidence(e.confidence)
     edges.push({
       id: `browse-edge-${idx}`,
       source: sourceId,
       target: targetId,
-      data: { relationType: e.relationType },
+      data: {
+        relationType: e.relationType,
+        confidence: e.confidence,
+        parseSource: e.parseSource
+      },
       style: {
         labelText: e.relationType || '',
         labelFontSize: 10,
+        labelFill: edgeStyle.stroke,
         endArrow: true,
-        stroke: '#595959',
-        lineWidth: 1.5
+        stroke: edgeStyle.stroke,
+        lineWidth: edgeStyle.lineWidth
       }
     })
   })
@@ -486,17 +521,24 @@ export function toG6BrowseColumnGraph(
     const label = relation.sourceColumn && relation.targetColumn
       ? `${relation.sourceColumn} → ${relation.targetColumn}`
       : (relation.relationType || '')
+    const edgeStyle = edgeStyleByConfidence(relation.confidence)
     edges.push({
       id: `column-edge-${idx}`,
       source: sourceId,
       target: targetId,
-      data: { relationType: relation.relationType, label },
+      data: {
+        relationType: relation.relationType,
+        label,
+        confidence: relation.confidence,
+        parseSource: relation.parseSource
+      },
       style: {
         labelText: label,
         labelFontSize: 10,
+        labelFill: edgeStyle.stroke,
         endArrow: true,
-        stroke: '#595959',
-        lineWidth: 1.5
+        stroke: edgeStyle.stroke,
+        lineWidth: edgeStyle.lineWidth
       }
     })
   })

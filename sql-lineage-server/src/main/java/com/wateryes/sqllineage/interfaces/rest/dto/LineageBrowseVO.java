@@ -55,6 +55,12 @@ public class LineageBrowseVO {
 
         /** 关系类型 */
         private String relationType;
+
+        /** 置信度（ConfidenceLevel 枚举名） */
+        private String confidence;
+
+        /** 解析来源：parser / ai / hybrid */
+        private String parseSource;
     }
 
     /**
@@ -80,11 +86,13 @@ public class LineageBrowseVO {
 
         /** 关系类型 */
         private String relationType;
-    }
 
-    /**
-     * 表节点信息
-     */
+        /** 置信度（ConfidenceLevel 枚举名） */
+        private String confidence;
+
+        /** 解析来源：parser / ai / hybrid */
+        private String parseSource;
+    }
     @Data
     @Builder
     @NoArgsConstructor

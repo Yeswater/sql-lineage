@@ -1,5 +1,11 @@
 import dayjs from 'dayjs'
-import { CONFIDENCE_COLORS, CONFIDENCE_LABELS, CONFIDENCE_TAG_TYPES } from './constants'
+import {
+  CONFIDENCE_COLORS,
+  CONFIDENCE_LABELS,
+  CONFIDENCE_LINE_WIDTH,
+  CONFIDENCE_TAG_TYPES,
+  PARSE_SOURCE_LABELS
+} from './constants'
 
 /**
  * 共享工具函数
@@ -88,4 +94,31 @@ export function relationTagType(confidence: string) {
 
 export function confidenceColor(confidence: string) {
   return CONFIDENCE_COLORS[confidence as ConfidenceKey] || '#78909c'
+}
+
+/** 图谱边线宽 */
+export function confidenceLineWidth(confidence: string | null | undefined) {
+  if (!confidence) return 1.2
+  return CONFIDENCE_LINE_WIDTH[confidence as ConfidenceKey] || 1.2
+}
+
+/** 解析来源中文 */
+export function parseSourceLabel(parseSource: string | null | undefined) {
+  if (!parseSource) return '-'
+  return PARSE_SOURCE_LABELS[parseSource.toLowerCase()] || parseSource
+}
+
+/**
+ * 图谱/Tooltip 用：来源 + 置信度组合文案
+ */
+export function formatConfidenceHint(
+  confidence: string | null | undefined,
+  parseSource: string | null | undefined
+) {
+  const parts = []
+  const src = parseSourceLabel(parseSource)
+  if (src !== '-') parts.push(src)
+  const level = confidenceLabel(confidence)
+  if (level !== '-') parts.push(level)
+  return parts.length ? parts.join(' · ') : '-'
 }

@@ -24,6 +24,11 @@ export function getMcpIntegrationDoc() {
   return api.get<string>('/system/docs/mcp-integration')
 }
 
+/** 获取置信度打分说明 Markdown */
+export function getConfidenceScoringDoc() {
+  return api.get<string>('/system/docs/confidence-scoring')
+}
+
 /** 列出批次任务下的 SQL 子任务 */
 export function listSubTasks(taskId: string) {
   return api.get(`/system/tasks/${taskId}/sub-tasks`)

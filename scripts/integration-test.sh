@@ -361,7 +361,7 @@ test_frontend() {
   echo ""
   echo "【2.2】前端路由页面"
 
-  for route_info in "/:工作台" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings:系统设置"; do
+  for route_info in "/:工作台" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings/appearance:外观设置" "/settings/parser:解析引擎" "/settings/ai:AI模型" "/settings/mcp:MCP配置"; do
     local route="${route_info%%:*}"
     local name="${route_info##*:}"
     local rc
@@ -745,10 +745,14 @@ print(len(sqls))
   echo "【5.3】前端设置页面"
 
   local settings_page
-  settings_page=$(curl -s "${FRONTEND_URL}/settings")
-  local settings_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/settings")
+  settings_page=$(curl -s "${FRONTEND_URL}/settings/appearance")
+  local settings_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/settings/appearance")
   assert_http_code "设置页面可访问 HTTP 200" 200 "$settings_code"
   assert_contains "设置页面含 Vue 入口" '<div id="app"' "$settings_page"
+
+  local settings_redirect_code
+  settings_redirect_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/settings")
+  assert_http_code "/settings 重定向可访问 HTTP 200" 200 "$settings_redirect_code"
 
   # -------------------------------------------------------
   # 5.4 审计报告前端按钮（LineageDetail 页面）

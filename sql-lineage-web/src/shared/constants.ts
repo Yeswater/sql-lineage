@@ -5,37 +5,59 @@
  * 避免在各组件中重复定义。
  */
 
-/** 置信度中文标签（与后端 ConfidenceLevel 枚举 key 对应，仅用于展示） */
+/** 置信度中文标签（来源 + 等级，与后端 ConfidenceLevel 枚举 key 对应） */
 export const CONFIDENCE_LABELS = {
-  HYBRID: '交叉验证',
-  PARSER_HIGH: '引擎解析（高）',
-  PARSER_MEDIUM: '引擎解析（中）',
-  AI_HIGH: 'AI 分析（高）',
-  AI_MEDIUM: 'AI 分析（中）',
-  AI_LOW: 'AI 分析（低）',
-  CONFLICT: '冲突待审'
+  HYBRID: '混合·一致',
+  PARSER_HIGH: '引擎·高',
+  PARSER_MEDIUM: '引擎·中',
+  AI_HIGH: 'AI·高',
+  AI_MEDIUM: 'AI·中',
+  AI_LOW: 'AI·低',
+  CONFLICT: '冲突·待审'
 }
 
-/** 置信度颜色映射（与后端 ConfidenceLevel 七档对齐） */
+/**
+ * 置信度颜色（按解析来源分色系：引擎蓝 / AI 绿 / 混合紫 / 冲突红）
+ * 与 docs/置信度与解析来源说明.md 一致
+ */
 export const CONFIDENCE_COLORS = {
   HYBRID: '#673ab7',
-  PARSER_HIGH: '#4caf50',
-  PARSER_MEDIUM: '#8bc34a',
-  AI_HIGH: '#2196f3',
-  AI_MEDIUM: '#03a9f4',
+  PARSER_HIGH: '#1565c0',
+  PARSER_MEDIUM: '#42a5f5',
+  AI_HIGH: '#2e7d32',
+  AI_MEDIUM: '#66bb6a',
   AI_LOW: '#ff9800',
-  CONFLICT: '#f44336'
+  CONFLICT: '#e53935'
+}
+
+/** 图谱边线宽（按可靠程度） */
+export const CONFIDENCE_LINE_WIDTH: Record<string, number> = {
+  HYBRID: 2,
+  PARSER_HIGH: 2,
+  PARSER_MEDIUM: 1.5,
+  AI_HIGH: 2,
+  AI_MEDIUM: 1.5,
+  AI_LOW: 1.2,
+  CONFLICT: 1.2
 }
 
 /** 置信度标签类型映射（Element Plus Tag type） */
 export const CONFIDENCE_TAG_TYPES = {
   HYBRID: 'warning',
-  PARSER_HIGH: 'success',
-  PARSER_MEDIUM: 'success',
-  AI_HIGH: 'primary',
-  AI_MEDIUM: 'info',
+  PARSER_HIGH: 'primary',
+  PARSER_MEDIUM: '',
+  AI_HIGH: 'success',
+  AI_MEDIUM: 'success',
   AI_LOW: 'warning',
   CONFLICT: 'danger'
+}
+
+/** 解析来源中文（与后端 parseSource 字段对应） */
+export const PARSE_SOURCE_LABELS: Record<string, string> = {
+  parser: '解析引擎',
+  ai: 'AI 推理',
+  hybrid: '混合验证',
+  unknown: '未知'
 }
 
 /** 血缘关系类型映射 */

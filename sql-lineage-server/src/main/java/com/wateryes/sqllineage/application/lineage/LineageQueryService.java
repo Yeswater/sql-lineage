@@ -13,9 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -129,15 +131,17 @@ public class LineageQueryService {
         }
 
         Set<String> edgeKeys = new HashSet<>();
+        Map<String, LineageBrowseVO.TableEdge> edgeMap = new HashMap<>();
         List<LineageBrowseVO.TableEdge> edges = new ArrayList<>();
         for (String table : involved) {
-            appendTableEdgesFromRelations(edges, edgeKeys, involved, relationMapper.selectBySourceTable(table));
+            appendTableEdgesFromRelations(edgeMap, edgeKeys, involved, relationMapper.selectBySourceTable(table));
         }
+        edges.addAll(edgeMap.values());
         return edges;
     }
 
     private void appendTableEdgesFromRelations(
-            List<LineageBrowseVO.TableEdge> edges,
+            Map<String, LineageBrowseVO.TableEdge> edgeMap,
             Set<String> edgeKeys,
             Set<String> involved,
             List<LineageRelationEntity> relations) {
@@ -153,20 +157,57 @@ public class LineageQueryService {
             }
             String type = rel.getRelationType() != null ? rel.getRelationType() : "unknown";
             String key = rel.getSourceTable() + "->" + rel.getTargetTable() + "@" + type;
-            if (!edgeKeys.add(key)) {
-                continue;
-            }
-            edges.add(LineageBrowseVO.TableEdge.builder()
+            LineageBrowseVO.TableEdge candidate = LineageBrowseVO.TableEdge.builder()
                     .sourceTable(rel.getSourceTable())
                     .targetTable(rel.getTargetTable())
                     .relationType(type)
-                    .build());
+                    .confidence(rel.getConfidence())
+                    .parseSource(rel.getParseSource())
+                    .build();
+            if (!edgeKeys.contains(key)) {
+                edgeKeys.add(key);
+                edgeMap.put(key, candidate);
+                continue;
+            }
+            LineageBrowseVO.TableEdge existing = edgeMap.get(key);
+            if (existing != null) {
+                existing.setConfidence(pickConservativeConfidence(existing.getConfidence(), rel.getConfidence()));
+                if (existing.getParseSource() == null) {
+                    existing.setParseSource(rel.getParseSource());
+                }
+            }
         }
     }
 
     /**
-     * 加载与指定表+列相关的直接关系
+     * 合并重复表边时取更保守（更低可信）的置信度
      */
+    private String pickConservativeConfidence(String current, String incoming) {
+        int currentRank = confidenceRank(current);
+        int incomingRank = confidenceRank(incoming);
+        if (incomingRank < currentRank) {
+            return incoming;
+        }
+        return current;
+    }
+
+    /** 数值越小表示置信度越低（越保守） */
+    private int confidenceRank(String confidence) {
+        if (confidence == null || confidence.isBlank()) {
+            return 3;
+        }
+        return switch (confidence) {
+            case "CONFLICT" -> 0;
+            case "AI_LOW" -> 1;
+            case "AI_MEDIUM" -> 2;
+            case "AI_HIGH" -> 3;
+            case "PARSER_MEDIUM" -> 4;
+            case "PARSER_HIGH" -> 5;
+            case "HYBRID" -> 6;
+            default -> 3;
+        };
+    }
+
     private List<LineageBrowseVO.ColumnRelationNode> loadColumnRelations(String tableName, String columnName) {
         List<LineageRelationEntity> relations;
         try {
@@ -186,6 +227,8 @@ public class LineageQueryService {
                     .targetTable(rel.getTargetTable())
                     .targetColumn(rel.getTargetColumn())
                     .relationType(rel.getRelationType())
+                    .confidence(rel.getConfidence())
+                    .parseSource(rel.getParseSource())
                     .build());
         }
         return nodes;
