@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.interfaces.rest.dto;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * CONFLICT 审核列表项——分析记录 + 最新审核状态
@@ -33,4 +34,16 @@ public class ConflictReviewVO {
 
     /** 审核状态：PENDING / APPLIED / REJECTED */
     private String fixAction;
+
+    /** 冲突摘要（列表展示） */
+    private String conflictSummary;
+
+    /** 冲突明细（人类可读） */
+    private List<String> conflictDetails;
+
+    /** 传统解析器识别的关系数 */
+    private Integer parserRelationCount;
+
+    /** AI 识别的关系数 */
+    private Integer aiRelationCount;
 }

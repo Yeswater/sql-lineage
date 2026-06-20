@@ -16,7 +16,7 @@
             <el-option label="待处理" value="PENDING" />
           </el-select>
           <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small">自动刷新 10s</el-tag>
-          <el-button @click="fetchData" :loading="loading">
+          <el-button size="small" @click="fetchData" :loading="loading">
             <el-icon><Refresh /></el-icon> 刷新
           </el-button>
           <el-input

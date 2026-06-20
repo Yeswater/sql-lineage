@@ -69,7 +69,7 @@ public class DFSTraceTraverser {
             }
 
             if (visited.contains(sourceTable)) {
-                log.warn("检测到循环依赖: {} <- {}, 跳过", sourceTable, currentTable);
+                log.debug("血缘图存在环路，跳过: {} <- {}", sourceTable, currentTable);
                 continue;
             }
 

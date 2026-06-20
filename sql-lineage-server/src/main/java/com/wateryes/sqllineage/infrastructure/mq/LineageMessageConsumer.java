@@ -66,6 +66,9 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
     @Autowired
     private AnalysisFlowNodeService flowNodeService;
 
+    @Autowired
+    private LineageMqConsumeService consumeService;
+
     @Override
     public void onMessage(MessageExt messageExt) {
         SqlAnalysisMessage msg = null;
@@ -76,8 +79,9 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
             log.info("收到 SQL 分析消息: taskId={}, sqlIndex={}", msg.getTaskId(), msg.getSqlIndex());
 
             SqlAnalysisMessage finalMsg = msg;
+            String mqMsgId = messageExt.getMsgId();
             try {
-                lineageMqExecutor.submit(() -> processSingleSql(finalMsg));
+                lineageMqExecutor.submit(() -> processSingleSql(finalMsg, mqMsgId));
             } catch (RejectedExecutionException rejectEx) {
                 handleRejectedMessage(finalMsg, rejectEx);
             }
@@ -106,10 +110,16 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
     /**
      * 处理单条 SQL 的血缘分析
      */
-    private void processSingleSql(SqlAnalysisMessage msg) {
+    private void processSingleSql(SqlAnalysisMessage msg, String mqMsgId) {
         String taskId = msg.getTaskId();
         String sqlText = msg.getSqlText();
         int sqlIndex = msg.getSqlIndex();
+
+        LineageMqConsumeService.AcquireResult acquireResult = consumeService.tryAcquire(msg, mqMsgId);
+        if (acquireResult == LineageMqConsumeService.AcquireResult.SKIP_COMPLETED
+                || acquireResult == LineageMqConsumeService.AcquireResult.SKIP_IN_PROGRESS) {
+            return;
+        }
 
         try {
             boolean enableAi = msg.getEnableAi() == null || msg.getEnableAi();
@@ -118,10 +128,12 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
 
             String subTaskId = AnalysisFlowNodeService.buildSubTaskId(taskId, sqlIndex);
             flowNodeService.recordGraphEnd(subTaskId, "COMPLETED", "StateGraph 执行到达 END");
+            consumeService.markCompleted(taskId, sqlIndex);
             taskService.incrementCounts(taskId, 0, 1, 0, 0);
             log.info("MQ SQL 分析成功: taskId={}, sqlIndex={}", taskId, sqlIndex);
 
         } catch (Exception e) {
+            consumeService.markFailed(taskId, sqlIndex);
             // 从异常链中提取根因 BusinessException，获取精确的错误类型
             String errorType = determineErrorType(e);
             // 提取最内层的业务错误消息（去掉外层 ExecutionException/CompletionException 包装）

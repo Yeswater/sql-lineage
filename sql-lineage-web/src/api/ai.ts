@@ -53,4 +53,9 @@ export function rejectConflictFix(id: number | string) {
   return api.post(`/ai/conflicts/${id}/reject`)
 }
 
+/** 人工诊断冲突：PARSER / AI / REJECT */
+export function manualResolveConflict(id: number | string, payload: { resolution: string; comment?: string }) {
+  return api.post(`/ai/conflicts/${id}/manual-resolve`, payload)
+}
+
 export default api

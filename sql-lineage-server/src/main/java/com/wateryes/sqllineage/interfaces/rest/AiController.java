@@ -13,6 +13,7 @@ import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
 import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -208,6 +209,20 @@ public class AiController {
     public Result<String> rejectFix(@PathVariable Long id) {
         autoFixUseCase.rejectFix(id);
         return Result.success("已拒绝");
+    }
+
+    /**
+     * 人工诊断冲突——采纳解析器 / 采纳 AI / 忽略
+     *
+     * @param id      CONFLICT 分析记录 ID
+     * @param request 人工裁决请求
+     * @return 操作结果
+     */
+    @PostMapping("/conflicts/{id}/manual-resolve")
+    public Result<String> manualResolveConflict(@PathVariable Long id,
+                                                @RequestBody ManualConflictResolveRequest request) {
+        autoFixUseCase.manualResolve(id, request);
+        return Result.success("人工诊断已提交");
     }
 
     // ========== AI 智能对话 ==========

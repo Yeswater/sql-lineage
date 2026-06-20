@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.ParserLineageAnalysisUseCase;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
@@ -53,9 +54,8 @@ public class ParserAnalyzeNode extends AbstractGraphNode {
     protected String buildOutputSummary(Map<String, Object> result) {
         Object parserResult = result.get(LineageStateGraph.KEY_PARSER_RESULT);
         if (parserResult instanceof SqlLineageResult r) {
-            int relCount = r.getRelations() != null ? r.getRelations().size() : 0;
-            return "解析器关系数: " + relCount;
+            return buildOutputLog(FlowNodeLogHelper.parserResultOutput(r));
         }
-        return "解析器无结果";
+        return buildOutputLog(Map.of("message", "解析器无结果"));
     }
 }

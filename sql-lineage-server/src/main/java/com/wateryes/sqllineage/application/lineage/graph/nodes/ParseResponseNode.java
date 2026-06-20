@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
@@ -109,8 +110,13 @@ public class ParseResponseNode extends AbstractGraphNode {
     protected String buildOutputSummary(Map<String, Object> result) {
         Object resultObj = result.get(LineageStateGraph.KEY_AI_RESULT);
         if (resultObj instanceof SqlLineageResult r) {
-            return "摘要: " + truncate(r.getSummary(), 100);
+            return buildOutputLog(FlowNodeLogHelper.parsedAiResultOutput(r));
         }
-        return "解析完成";
+        return buildOutputLog(Map.of("message", "解析完成"));
+    }
+
+    @Override
+    protected Map<String, Object> buildFailureOutputFields(AnalysisState state) {
+        return FlowNodeLogHelper.parseFailedRawOutput(state.getAiResponse());
     }
 }

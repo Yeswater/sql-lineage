@@ -83,7 +83,15 @@ public class AnalysisFlowNodeService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailed(Long nodeId, String errorMessage, Long durationMs) {
-        flowNodeMapper.updateNodeStatus(nodeId, "FAILED", null, errorMessage, durationMs, LocalDateTime.now());
+        markFailed(nodeId, errorMessage, durationMs, null);
+    }
+
+    /**
+     * 标记节点为失败（可附带 output_data，如 JSON 解析失败时的原始响应）
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markFailed(Long nodeId, String errorMessage, Long durationMs, String outputData) {
+        flowNodeMapper.updateNodeStatus(nodeId, "FAILED", outputData, errorMessage, durationMs, LocalDateTime.now());
         pushNodeUpdate(nodeId);
     }
 

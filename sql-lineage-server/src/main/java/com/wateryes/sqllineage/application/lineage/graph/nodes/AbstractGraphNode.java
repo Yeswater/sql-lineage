@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -91,7 +92,8 @@ public abstract class AbstractGraphNode implements NodeAction {
         } catch (Exception e) {
             long durationMs = System.currentTimeMillis() - startMs;
             String errorMsg = e.getMessage() != null ? e.getMessage() : "未知错误";
-            flowNodeService.markFailed(nodeIdDb, errorMsg, durationMs);
+            String failureOutput = buildFailureOutputLog(state);
+            flowNodeService.markFailed(nodeIdDb, errorMsg, durationMs, failureOutput);
             log.error("[Graph] 节点 {} 失败: {}", nodeId, errorMsg, e);
 
             updates.put("error", errorMsg);
@@ -148,7 +150,7 @@ public abstract class AbstractGraphNode implements NodeAction {
             flowNodeService.markRunning(state.getFlowNodeId());
             return state.getFlowNodeId();
         }
-        String inputSummary = "SQL: " + truncate(state.getSqlText(), 80);
+        String inputSummary = buildInputLog(state);
         String flowTaskId = AnalysisFlowNodeService.buildSubTaskId(state.getTaskId(), state.getSqlIndex());
         Long nodeIdDb = flowNodeService.createNode(flowTaskId, nodeId, nodeOrder, inputSummary);
         flowNodeService.markRunning(nodeIdDb);
@@ -156,10 +158,39 @@ public abstract class AbstractGraphNode implements NodeAction {
     }
 
     /**
+     * 构建输入结构化日志（写入 flow_node.input_data）
+     */
+    protected String buildInputLog(AnalysisState state) {
+        return FlowNodeLogHelper.buildInputLog(nodeId, displayName, state.getSqlText());
+    }
+
+    /**
+     * 构建输出结构化日志（写入 flow_node.output_data）
+     */
+    protected String buildOutputLog(Map<String, Object> outputFields) {
+        return FlowNodeLogHelper.buildOutputLog(nodeId, displayName, outputFields);
+    }
+
+    /**
+     * 节点失败时的输出字段（子类可覆盖，如 JSON 解析失败输出原始响应）
+     */
+    protected Map<String, Object> buildFailureOutputFields(AnalysisState state) {
+        return Map.of();
+    }
+
+    private String buildFailureOutputLog(AnalysisState state) {
+        Map<String, Object> fields = buildFailureOutputFields(state);
+        if (fields == null || fields.isEmpty()) {
+            return null;
+        }
+        return buildOutputLog(fields);
+    }
+
+    /**
      * 构建输出摘要（用于 flow_node 的 output_data）
      */
     protected String buildOutputSummary(Map<String, Object> result) {
-        return result != null ? result.toString() : "";
+        return buildOutputLog(Map.of("message", "节点执行完成"));
     }
 
     /**

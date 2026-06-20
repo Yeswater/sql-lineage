@@ -1,5 +1,6 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -48,6 +50,8 @@ public class PersistResultNode extends AbstractGraphNode {
 
     private final ContextMemoryService contextMemoryService;
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     @Autowired
     public PersistResultNode(AnalysisFlowNodeService flowNodeService,
                              LineageAnalysisMapper analysisMapper,
@@ -72,7 +76,13 @@ public class PersistResultNode extends AbstractGraphNode {
             return updates;
         }
 
-        Long analysisId = doPersist(result, state.getSqlMd5(), state.getTaskId());
+        Long analysisId = doPersist(
+                result,
+                state.getParserResult(),
+                state.getAiResult(),
+                state.getAiResponse(),
+                state.getSqlMd5(),
+                state.getTaskId());
         updates.put("analysisId", analysisId);
         if (analysisId != null) {
             String subTaskId = AnalysisFlowNodeService.buildSubTaskId(state.getTaskId(), state.getSqlIndex());
@@ -86,7 +96,12 @@ public class PersistResultNode extends AbstractGraphNode {
      * 执行持久化（在新事务中避免回滚影响 Graph 状态）
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    protected Long doPersist(SqlLineageResult result, String sqlMd5, String batchTaskId) {
+    protected Long doPersist(SqlLineageResult result,
+                             SqlLineageResult parserResult,
+                             SqlLineageResult aiResult,
+                             String aiRawResponse,
+                             String sqlMd5,
+                             String batchTaskId) {
         String sqlText = result.getOriginalSql();
         if (sqlText == null || sqlText.isBlank()) {
             return null;
@@ -106,6 +121,18 @@ public class PersistResultNode extends AbstractGraphNode {
                 .confidence(result.getConfidence())
                 .parseSource(result.getParseSource())
                 .build();
+        try {
+            if (parserResult != null) {
+                analysis.setParserRawJson(objectMapper.writeValueAsString(parserResult));
+            }
+            if (aiRawResponse != null && !aiRawResponse.isBlank()) {
+                analysis.setAiRawResponse(aiRawResponse);
+            } else if (aiResult != null) {
+                analysis.setAiRawResponse(objectMapper.writeValueAsString(aiResult));
+            }
+        } catch (Exception e) {
+            log.warn("写入 parser/AI 原始 JSON 失败: {}", e.getMessage());
+        }
         analysisMapper.insert(analysis);
         Long analysisId = analysis.getId();
 
@@ -172,7 +199,10 @@ public class PersistResultNode extends AbstractGraphNode {
 
     @Override
     protected String buildOutputSummary(Map<String, Object> result) {
+        Map<String, Object> output = new LinkedHashMap<>();
         Long id = (Long) result.get("analysisId");
-        return "analysisId=" + (id != null ? id : "N/A");
+        output.put("analysisId", id != null ? id : "N/A");
+        output.put("message", id != null ? "血缘结果已写入数据库" : "未持久化");
+        return buildOutputLog(output);
     }
 }

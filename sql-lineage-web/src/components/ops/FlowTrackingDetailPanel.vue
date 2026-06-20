@@ -30,7 +30,9 @@
           <template #title>
             <span class="sql-collapse-title">SQL 摘要</span>
           </template>
-          <pre class="sql-block">{{ subTaskSql }}</pre>
+          <div class="sql-preview-wrap">
+            <SqlPreviewCell :sql="subTaskSql" :max-len="2000" :lines="6" />
+          </div>
         </el-collapse-item>
       </el-collapse>
 
@@ -44,14 +46,13 @@
         <el-tooltip content="跳过" placement="top">
           <span class="legend-chip"><i class="dot skipped" /> 跳过</span>
         </el-tooltip>
-        <span class="legend-hint">{{ selectedNode ? '拖动分隔条调整流程图与日志高度' : '点击节点查看日志' }}</span>
+        <span class="legend-hint">拖动分隔条调整流程图与日志高度</span>
       </div>
 
       <div class="graph-log-area">
         <VerticalSplitPane
-          v-if="selectedNode"
           class="graph-log-split"
-          :default-ratio="0.62"
+          :default-ratio="0.58"
           :min-top="160"
           :min-bottom="140"
           storage-key="flow-tracking-detail-split"
@@ -68,7 +69,7 @@
           </template>
           <template #bottom>
             <div class="log-panel">
-              <div class="log-panel-header">
+              <div v-if="selectedNode" class="log-panel-header">
                 <strong>{{ selectedNode.label }}</strong>
                 <el-tag :type="nodeStatusTag(selectedNode.nodeStatus)" size="small">
                   {{ nodeStatusLabel(selectedNode.nodeStatus) }}
@@ -76,51 +77,46 @@
                 <el-tag :type="selectedNode.onActivePath ? 'success' : 'info'" size="small" effect="plain">
                   {{ selectedNode.onActivePath ? '执行路径' : '未执行' }}
                 </el-tag>
-                <el-button class="log-close" text size="small" @click="selectedNode = null">收起</el-button>
+              </div>
+              <div v-else class="log-panel-header log-panel-header--hint">
+                <span>节点日志</span>
+                <span class="log-hint-inline">点击上方流程图节点查看详情</span>
               </div>
               <div class="log-panel-body">
-                <el-descriptions :column="3" border size="small" class="log-meta">
-                  <el-descriptions-item label="节点">{{ selectedNode.nodeName }}</el-descriptions-item>
-                  <el-descriptions-item label="开始">{{ formatTime(selectedNode.startedAt) || '-' }}</el-descriptions-item>
-                  <el-descriptions-item label="完成">{{ formatTime(selectedNode.completedAt) || '-' }}</el-descriptions-item>
-                  <el-descriptions-item v-if="selectedNode.durationMs" label="耗时" :span="3">
-                    {{ formatDuration(selectedNode.durationMs) }}
-                  </el-descriptions-item>
-                </el-descriptions>
-                <div class="log-scroll">
-                  <div v-if="selectedNode.inputData" class="log-block">
-                    <div class="log-label">输入</div>
-                    <pre class="log-content">{{ selectedNode.inputData }}</pre>
+                <template v-if="selectedNode">
+                  <el-descriptions :column="3" border size="small" class="log-meta">
+                    <el-descriptions-item label="节点">{{ selectedNode.nodeName }}</el-descriptions-item>
+                    <el-descriptions-item label="开始">{{ formatTime(selectedNode.startedAt) || '-' }}</el-descriptions-item>
+                    <el-descriptions-item label="完成">{{ formatTime(selectedNode.completedAt) || '-' }}</el-descriptions-item>
+                    <el-descriptions-item v-if="selectedNode.durationMs" label="耗时" :span="3">
+                      {{ formatDuration(selectedNode.durationMs) }}
+                    </el-descriptions-item>
+                  </el-descriptions>
+                  <div class="log-scroll">
+                    <FlowNodeLogView v-if="selectedNode.inputData" :raw="selectedNode.inputData" title="输入" />
+                    <FlowNodeLogView
+                      v-if="selectedNode.outputData"
+                      :raw="selectedNode.outputData"
+                      title="输出"
+                      :show-description="false"
+                    />
+                    <el-alert
+                      v-if="selectedNode.errorMessage"
+                      :title="selectedNode.errorMessage"
+                      type="error"
+                      :closable="false"
+                      show-icon
+                    />
+                    <div v-if="!hasNodeLog(selectedNode)" class="log-empty-inline">该节点暂无执行日志</div>
                   </div>
-                  <div v-if="selectedNode.outputData" class="log-block">
-                    <div class="log-label">输出</div>
-                    <pre class="log-content">{{ selectedNode.outputData }}</pre>
-                  </div>
-                  <el-alert
-                    v-if="selectedNode.errorMessage"
-                    :title="selectedNode.errorMessage"
-                    type="error"
-                    :closable="false"
-                    show-icon
-                  />
-                  <div v-if="!hasNodeLog(selectedNode)" class="log-empty-inline">该节点暂无执行日志</div>
+                </template>
+                <div v-else class="log-empty-panel">
+                  <el-empty description="选择节点后在此查看输入/输出日志" :image-size="56" />
                 </div>
               </div>
             </div>
           </template>
         </VerticalSplitPane>
-
-        <template v-else>
-          <div class="graph-area graph-area--solo">
-            <StateGraphFlowCanvas
-              :nodes="graphLayout.nodes"
-              :edges="graphLayout.edges"
-              :selected-node-name="''"
-              @node-select="onNodeSelect"
-            />
-          </div>
-          <div class="log-hint-bar">点击上方流程图节点查看执行日志</div>
-        </template>
       </div>
     </template>
   </div>
@@ -132,7 +128,9 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getFlowNodes } from '../../api/system'
 import { formatTime } from '../../shared/utils'
+import SqlPreviewCell from '../common/SqlPreviewCell.vue'
 import StateGraphFlowCanvas from './StateGraphFlowCanvas.vue'
+import FlowNodeLogView from './FlowNodeLogView.vue'
 import VerticalSplitPane from '../layout/VerticalSplitPane.vue'
 import { buildVueFlowGraph } from '../../shared/stateGraphNodes'
 
@@ -201,7 +199,6 @@ function autoSelectRunningNode() {
     selectedNode.value = { ...running.data, nodeName: running.id }
     return
   }
-  selectedNode.value = null
 }
 
 function syncSelectedNode() {
@@ -329,17 +326,8 @@ defineExpose({ reload: () => loadFlowData(true) })
   color: var(--el-text-color-secondary);
 }
 
-.sql-block {
-  margin: 0;
-  padding: 8px 10px;
-  max-height: 120px;
-  overflow: auto;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-all;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
+.sql-preview-wrap {
+  padding: 4px 0;
 }
 
 .legend-row {
@@ -408,21 +396,6 @@ defineExpose({ reload: () => loadFlowData(true) })
   overflow: hidden;
 }
 
-.graph-area--solo {
-  flex: 1;
-  min-height: 280px;
-}
-
-.log-hint-bar {
-  flex-shrink: 0;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-  text-align: center;
-  border: 1px dashed var(--el-border-color-lighter);
-  border-radius: 6px;
-}
-
 .log-panel {
   height: 100%;
   min-height: 0;
@@ -444,8 +417,16 @@ defineExpose({ reload: () => loadFlowData(true) })
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.log-close {
-  margin-left: auto;
+.log-panel-header--hint {
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.log-hint-inline {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-placeholder);
 }
 
 .log-panel-body {
@@ -473,31 +454,18 @@ defineExpose({ reload: () => loadFlowData(true) })
   padding: 8px;
 }
 
-.log-block {
-  margin-bottom: 8px;
-}
-
-.log-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 4px;
-}
-
-.log-content {
-  margin: 0;
-  padding: 8px;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 .log-empty-inline {
   padding: 8px 0;
   text-align: center;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.log-empty-panel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
 }
 </style>

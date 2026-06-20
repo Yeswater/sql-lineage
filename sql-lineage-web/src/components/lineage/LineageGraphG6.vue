@@ -758,7 +758,13 @@ async function exportAsImageBlob() {
   return res.blob()
 }
 
-defineExpose({ exportSvg, exportAsImageBlob, renderGraph })
+/** 自动布局：将图谱缩放至可视区域 */
+async function fitGraph() {
+  if (!graph) return
+  await graph.fitView({ padding: 48, animation: { duration: 220 } })
+}
+
+defineExpose({ exportSvg, exportAsImageBlob, renderGraph, fitGraph })
 </script>
 
 <style scoped>

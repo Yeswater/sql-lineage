@@ -5,22 +5,29 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
+import com.wateryes.sqllineage.domain.lineage.model.ConfidenceLevel;
+import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
+import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
+import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AutoFixLogEntity;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AutoFixLogMapper;
-import com.wateryes.sqllineage.domain.lineage.model.ConfidenceLevel;
 import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
+import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
+import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
@@ -34,6 +41,7 @@ import java.util.stream.Collectors;
  * 1. 分页查询 CONFLICT 状态的分析记录
  * 2. AI 诊断根因并生成修复建议
  * 3. 采纳建议（写入 lineage_relation）或拒绝
+ * 4. 人工诊断（采纳解析器 / 采纳 AI / 忽略冲突）
  *
  * @author wateryes
  */
@@ -49,10 +57,16 @@ public class AutoFixUseCase {
     private LineageRelationMapper relationMapper;
 
     @Autowired
+    private LineageTableNodeMapper tableNodeMapper;
+
+    @Autowired
     private AutoFixLogMapper autoFixLogMapper;
 
     @Autowired
     private AutoFixPort autoFixPort;
+
+    @Autowired
+    private ConflictReviewSupport conflictReviewSupport;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -108,6 +122,12 @@ public class AutoFixUseCase {
         vo.setTaskId(analysis.getTaskId());
         vo.setCreatedAt(analysis.getCreatedAt());
 
+        ConflictReviewSupport.ConflictSnapshot snapshot = conflictReviewSupport.buildSnapshot(analysis);
+        vo.setConflictDetails(snapshot.safeDetails());
+        vo.setParserRelationCount(snapshot.parserRelationCount());
+        vo.setAiRelationCount(snapshot.aiRelationCount());
+        vo.setConflictSummary(conflictReviewSupport.buildConflictSummary(snapshot.safeDetails()));
+
         List<AutoFixLogEntity> logs = autoFixLogMapper.selectList(
                 new LambdaQueryWrapper<AutoFixLogEntity>()
                         .eq(AutoFixLogEntity::getConflictAnalysisId, analysis.getId())
@@ -158,6 +178,130 @@ public class AutoFixUseCase {
         }
 
         return proposal;
+    }
+
+    /**
+     * 人工诊断冲突——采纳解析器、采纳 AI 或忽略
+     *
+     * @param conflictAnalysisId CONFLICT 分析记录 ID
+     * @param request            人工裁决请求
+     */
+    @Transactional
+    public void manualResolve(Long conflictAnalysisId, ManualConflictResolveRequest request) {
+        if (request == null || !StringUtils.hasText(request.getResolution())) {
+            throw new IllegalArgumentException("请指定人工裁决方式：PARSER / AI / REJECT");
+        }
+        String resolution = request.getResolution().trim().toUpperCase();
+        LineageAnalysisEntity analysis = analysisMapper.selectById(conflictAnalysisId);
+        if (analysis == null) {
+            throw new IllegalArgumentException("分析记录不存在: " + conflictAnalysisId);
+        }
+
+        ConflictReviewSupport.ConflictSnapshot snapshot = conflictReviewSupport.buildSnapshot(analysis);
+        String comment = StringUtils.hasText(request.getComment()) ? request.getComment().trim() : "";
+
+        switch (resolution) {
+            case "PARSER" -> applyManualSide(conflictAnalysisId, analysis, snapshot.parserResult(),
+                    ConfidenceLevel.PARSER_HIGH, "parser",
+                    "人工诊断：采纳解析器结果" + suffixComment(comment));
+            case "AI" -> applyManualSide(conflictAnalysisId, analysis, snapshot.aiResult(),
+                    ConfidenceLevel.AI_MEDIUM, "ai",
+                    "人工诊断：采纳 AI 结果" + suffixComment(comment));
+            case "REJECT" -> insertManualLog(conflictAnalysisId,
+                    "人工诊断：忽略冲突" + suffixComment(comment), "REJECTED", null);
+            default -> throw new IllegalArgumentException("不支持的裁决方式: " + resolution);
+        }
+    }
+
+    private void applyManualSide(Long conflictAnalysisId,
+                                 LineageAnalysisEntity analysis,
+                                 SqlLineageResult chosen,
+                                 ConfidenceLevel confidence,
+                                 String parseSource,
+                                 String rootCause) {
+        if (chosen == null) {
+            throw new IllegalArgumentException("所选侧无可用血缘结果，请确认已持久化 parser/AI 原始 JSON");
+        }
+        SqlLineageResult applied = SqlLineageResult.builder()
+                .originalSql(analysis.getOriginalSql())
+                .summary(chosen.getSummary() != null ? chosen.getSummary() : analysis.getSummary())
+                .sqlType(chosen.getSqlType() != null ? chosen.getSqlType() : analysis.getSqlType())
+                .sourceTables(chosen.getSourceTables())
+                .targetTables(chosen.getTargetTables())
+                .relations(chosen.getRelations())
+                .parseSource(parseSource)
+                .confidence(confidence.name())
+                .build();
+        LineageConfidenceSupport.applyToResult(applied, confidence, parseSource);
+
+        replaceLineageDetails(conflictAnalysisId, applied);
+
+        analysis.setConfidence(confidence.name());
+        analysis.setParseSource(parseSource);
+        analysis.setSummary(applied.getSummary());
+        analysis.setSqlType(applied.getSqlType());
+        analysisMapper.updateById(analysis);
+
+        insertManualLog(conflictAnalysisId, rootCause, "APPLIED", BigDecimal.valueOf(100));
+        log.info("人工诊断已应用: conflictAnalysisId={}, side={}", conflictAnalysisId, parseSource);
+    }
+
+    private void insertManualLog(Long conflictAnalysisId, String rootCause, String fixAction, BigDecimal confidence) {
+        AutoFixLogEntity logEntity = AutoFixLogEntity.builder()
+                .conflictAnalysisId(conflictAnalysisId)
+                .rootCause(rootCause)
+                .proposedFixJson("[]")
+                .confidence(confidence)
+                .fixAction(fixAction)
+                .build();
+        autoFixLogMapper.insert(logEntity);
+    }
+
+    private static String suffixComment(String comment) {
+        return comment.isBlank() ? "" : "（" + comment + "）";
+    }
+
+    private void replaceLineageDetails(Long analysisId, SqlLineageResult result) {
+        tableNodeMapper.deleteByAnalysisId(analysisId);
+        relationMapper.deleteByAnalysisId(analysisId);
+        saveTableNodes(analysisId, result.getSourceTables(), "source");
+        saveTableNodes(analysisId, result.getTargetTables(), "target");
+        saveRelations(analysisId, result.getRelations());
+    }
+
+    private void saveTableNodes(Long analysisId, List<LineageTableNode> nodes, String nodeType) {
+        if (nodes == null) {
+            return;
+        }
+        for (LineageTableNode node : nodes) {
+            LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
+                    .analysisId(analysisId)
+                    .tableName(node.getTableName())
+                    .alias(node.getAlias())
+                    .nodeType(nodeType)
+                    .columns(node.getColumns() != null ? String.join(",", node.getColumns()) : null)
+                    .build();
+            tableNodeMapper.insert(entity);
+        }
+    }
+
+    private void saveRelations(Long analysisId, List<LineageRelation> relations) {
+        if (relations == null) {
+            return;
+        }
+        for (LineageRelation relation : LineagePersistenceSupport.filterPersistable(relations)) {
+            LineageRelationEntity entity = LineageRelationEntity.builder()
+                    .analysisId(analysisId)
+                    .sourceTable(relation.getSourceTable())
+                    .sourceColumn(relation.getSourceColumn())
+                    .targetTable(relation.getTargetTable())
+                    .targetColumn(relation.getTargetColumn())
+                    .relationType(relation.getRelationType())
+                    .confidence(relation.getConfidence())
+                    .parseSource(relation.getParseSource())
+                    .build();
+            relationMapper.insert(entity);
+        }
     }
 
     /**

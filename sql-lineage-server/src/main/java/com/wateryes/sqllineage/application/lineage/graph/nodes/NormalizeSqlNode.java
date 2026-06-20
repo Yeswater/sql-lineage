@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -55,7 +56,11 @@ public class NormalizeSqlNode extends AbstractGraphNode {
 
     @Override
     protected String buildOutputSummary(Map<String, Object> result) {
-        String md5 = (String) result.get("sqlMd5");
-        return "MD5: " + (md5 != null ? md5 : "N/A");
+        Map<String, Object> output = new LinkedHashMap<>();
+        output.put("sqlMd5", result.get("sqlMd5"));
+        String normalized = (String) result.get("normalizedSql");
+        output.put("normalizedSqlChars", normalized != null ? normalized.length() : 0);
+        output.put("normalizedSqlPreview", truncate(normalized, 200));
+        return buildOutputLog(output);
     }
 }

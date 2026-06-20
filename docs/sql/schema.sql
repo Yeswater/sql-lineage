@@ -396,6 +396,41 @@ COMMENT ON COLUMN lineage.analysis_flow_node.created_at IS '创建时间';
 CREATE INDEX IF NOT EXISTS idx_flow_node_task_id ON lineage.analysis_flow_node(task_id);
 CREATE INDEX IF NOT EXISTS idx_flow_node_analysis_id ON lineage.analysis_flow_node(analysis_id);
 
+-- ------------------------------------------------------------
+-- 3.3 MQ 消费台账：保证 SQL 分析消息幂等消费与超时重发
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.lineage_mq_consume_log (
+    id                BIGSERIAL     PRIMARY KEY,
+    task_id           VARCHAR(64)   NOT NULL,
+    sql_index         INTEGER       NOT NULL,
+    sql_text          TEXT,
+    enable_ai         BOOLEAN       DEFAULT TRUE,
+    consume_status    VARCHAR(16)   NOT NULL DEFAULT 'PROCESSING',
+    mq_msg_id         VARCHAR(128),
+    retry_count       INTEGER       NOT NULL DEFAULT 0,
+    started_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at      TIMESTAMP,
+    created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_mq_consume_task_sql UNIQUE (task_id, sql_index)
+);
+
+COMMENT ON TABLE lineage.lineage_mq_consume_log IS 'MQ 消费台账：记录每条 SQL 消息的处理状态，用于幂等与超时重发';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.id IS '主键 ID';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.task_id IS '批次任务 ID';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.sql_index IS 'SQL 在批次中的索引';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.sql_text IS 'SQL 文本（重发时使用）';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.enable_ai IS '是否启用 AI 分析';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.consume_status IS '消费状态：PROCESSING=处理中, COMPLETED=已完成, FAILED=已失败';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.mq_msg_id IS '最近一次 RocketMQ 消息 ID';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.retry_count IS '超时重发次数';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.started_at IS '本次处理开始时间';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.completed_at IS '处理完成时间';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.lineage_mq_consume_log.updated_at IS '最后更新时间';
+
+CREATE INDEX IF NOT EXISTS idx_mq_consume_status_started ON lineage.lineage_mq_consume_log(consume_status, started_at);
+
 -- ============================================================
 -- 第四章：缓存与辅助表
 -- ============================================================

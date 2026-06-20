@@ -80,7 +80,7 @@ public class BFSImpactTraverser {
 
                 // 循环检测：如果 targetTable 已经在当前路径的祖先中，说明存在循环
                 if (targetTable.equals(startTableName)) {
-                    log.warn("检测到循环依赖: {} -> {}，跳过以避免无限循环", currentTable, targetTable);
+                    log.debug("血缘图存在环路，跳过: {} -> {}", currentTable, targetTable);
                     continue;
                 }
 

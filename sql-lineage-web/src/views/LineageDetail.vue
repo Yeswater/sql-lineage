@@ -9,119 +9,151 @@
     </template>
 
     <div class="detail-body" v-loading="loading">
-      <el-row :gutter="16">
-      <!-- Left: SQL & Summary -->
-      <el-col :span="24" :lg="8">
-        <el-card shadow="never" style="margin-bottom: 16px">
-          <template #header>
-            <div style="display: flex; align-items: center; justify-content: space-between">
-              <strong>SQL 语句</strong>
-              <el-button size="small" @click="copySql">复制 SQL</el-button>
-            </div>
-          </template>
-          <pre class="sql-code">{{ detail.analysis?.originalSql }}</pre>
-        </el-card>
+      <HorizontalSplitPane
+        class="detail-split"
+        :default-ratio="0.38"
+        :min-left="280"
+        :min-right="420"
+        storage-key="lineage-detail-split"
+      >
+        <!-- 左侧：SQL、表节点、字段关系（分级展示） -->
+        <template #left>
+          <div class="detail-left-panel">
+            <el-collapse v-model="leftSections" class="detail-left-collapse">
+              <el-collapse-item name="sql">
+                <template #title>
+                  <div class="collapse-title-row">
+                    <strong>SQL 语句</strong>
+                    <el-button size="small" link type="primary" @click.stop="copySql">复制 SQL</el-button>
+                  </div>
+                </template>
+                <div class="sql-preview-wrap">
+                  <SqlPreviewCell
+                    :sql="detail.analysis?.originalSql || ''"
+                    :max-len="8000"
+                    :lines="12"
+                  />
+                </div>
+              </el-collapse-item>
 
-        <el-card shadow="never" style="margin-bottom: 16px">
-          <template #header><strong>摘要</strong></template>
-          <p>{{ detail.analysis?.summary || '无摘要' }}</p>
-          <p style="font-size: 12px; color: #999">
-            分析时间：{{ formatTime(detail.analysis?.createdAt) }}
-          </p>
-        </el-card>
+              <el-collapse-item name="nodes">
+                <template #title>
+                  <strong>表节点 ({{ detail.nodes?.length || 0 }})</strong>
+                </template>
+                <el-table :data="detail.nodes || []" size="small" stripe>
+                  <el-table-column prop="tableName" label="表名" min-width="120" />
+                  <el-table-column prop="alias" label="别名" width="72" />
+                  <el-table-column prop="nodeType" label="类型" width="72">
+                    <template #default="{ row }">
+                      <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
+                        {{ row.nodeType }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="置信度" width="88">
+                    <template #default="{ row }">
+                      <el-tag
+                        v-if="row.confidence"
+                        :color="confidenceColor(row.confidence)"
+                        size="small"
+                        style="color:#fff"
+                      >
+                        {{ confidenceLabel(row.confidence) }}
+                      </el-tag>
+                      <span v-else>-</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="columns" label="列" min-width="100" show-overflow-tooltip />
+                </el-table>
+              </el-collapse-item>
 
-        <el-card shadow="never" style="margin-bottom: 16px">
-          <template #header>
-            <strong>表节点 ({{ detail.nodes?.length || 0 }})</strong>
-          </template>
-          <el-table :data="detail.nodes || []" size="small" stripe>
-            <el-table-column prop="tableName" label="表名" />
-            <el-table-column prop="alias" label="别名" width="80" />
-            <el-table-column prop="nodeType" label="类型" width="80">
-              <template #default="{ row }">
-                <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
-                  {{ row.nodeType }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="置信度" width="100">
-              <template #default="{ row }">
-                <el-tag v-if="row.confidence" :color="confidenceColor(row.confidence)" size="small" style="color:#fff">
-                  {{ confidenceLabel(row.confidence) }}
-                </el-tag>
-                <span v-else>-</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="columns" label="列" min-width="120" show-overflow-tooltip />
-          </el-table>
-        </el-card>
+              <el-collapse-item name="relations">
+                <template #title>
+                  <strong>字段关系 ({{ detail.relations?.length || 0 }})</strong>
+                </template>
+                <el-table :data="detail.relations || []" size="small" stripe>
+                  <el-table-column prop="sourceTable" label="源表" width="100" />
+                  <el-table-column prop="sourceColumn" label="源列" width="88" />
+                  <el-table-column label="" width="28">
+                    <template #default><el-icon><Right /></el-icon></template>
+                  </el-table-column>
+                  <el-table-column prop="targetTable" label="目标表" width="100" />
+                  <el-table-column prop="targetColumn" label="目标列" width="88" />
+                  <el-table-column prop="relationType" label="类型" width="72">
+                    <template #default="{ row }">
+                      <el-tag :type="relationTagType(row.relationType)" size="small">
+                        {{ row.relationType }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="置信度" width="88">
+                    <template #default="{ row }">
+                      <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
+                      <span v-else>-</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="parseSource" label="来源" width="80">
+                    <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
+                  </el-table-column>
+                </el-table>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
+        </template>
 
-        <el-card shadow="never">
-          <template #header>
-            <strong>字段关系 ({{ detail.relations?.length || 0 }})</strong>
-          </template>
-          <el-table :data="detail.relations || []" size="small" stripe>
-            <el-table-column prop="sourceTable" label="源表" width="120" />
-            <el-table-column prop="sourceColumn" label="源列" width="100" />
-            <el-table-column label="" width="30">
-              <template #default><el-icon><Right /></el-icon></template>
-            </el-table-column>
-            <el-table-column prop="targetTable" label="目标表" width="120" />
-            <el-table-column prop="targetColumn" label="目标列" width="100" />
-            <el-table-column prop="relationType" label="类型" width="80">
-              <template #default="{ row }">
-                <el-tag :type="relationTagType(row.relationType)" size="small">
-                  {{ row.relationType }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="置信度" width="120">
-              <template #default="{ row }">
-                <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
-                <span v-else>-</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="parseSource" label="来源" width="100">
-              <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-col>
+        <!-- 右侧：摘要 + 血缘图谱 -->
+        <template #right>
+          <div class="detail-right-panel">
+            <el-card shadow="never" class="summary-card">
+              <template #header><strong>摘要</strong></template>
+              <p class="summary-text">{{ detail.analysis?.summary || '无摘要' }}</p>
+              <p class="summary-meta">
+                分析时间：{{ formatTime(detail.analysis?.createdAt) }}
+              </p>
+            </el-card>
 
-      <!-- Right: Graph -->
-      <el-col :span="24" :lg="16">
-        <el-card shadow="never">
-          <template #header>
-            <div style="display: flex; align-items: center; justify-content: space-between">
-              <strong>血缘图谱</strong>
-              <div style="display: flex; align-items: center; gap: 8px">
-                <el-tag size="small" style="margin-right: 4px">🔵 源表</el-tag>
-                <el-tag type="success" size="small">🟢 目标表</el-tag>
-                <el-tag type="warning" size="small" v-if="(detail.ingestedTables || []).length">🟣 基线表</el-tag>
-                <el-divider direction="vertical" />
-                <el-button size="small" @click="handleExportSvg">
-                  <el-icon><Picture /></el-icon> SVG
-                </el-button>
-                <el-button size="small" type="primary" :loading="exportingExcel" @click="handleExportExcel">
-                  <el-icon><Download /></el-icon> Excel
-                </el-button>
-                <el-button size="small" type="warning" :loading="exportingAudit" @click="handleExportAuditReport">
-                  <el-icon><Document /></el-icon> 导出审计报告
-                </el-button>
+            <el-card shadow="never" class="graph-card">
+              <template #header>
+                <div class="graph-header">
+                  <strong>血缘图谱</strong>
+                  <div class="graph-toolbar">
+                    <el-tag size="small">🔵 源表</el-tag>
+                    <el-tag type="success" size="small">🟢 目标表</el-tag>
+                    <el-tag type="warning" size="small" v-if="(detail.ingestedTables || []).length">🟣 基线表</el-tag>
+                    <el-divider direction="vertical" />
+                    <el-button size="small" @click="handleRefreshGraph">
+                      <el-icon><Refresh /></el-icon> 刷新
+                    </el-button>
+                    <el-button size="small" @click="handleFitGraph">
+                      <el-icon><FullScreen /></el-icon> 自动布局
+                    </el-button>
+                    <el-button size="small" @click="handleExportSvg">
+                      <el-icon><Picture /></el-icon> SVG
+                    </el-button>
+                    <el-button size="small" type="primary" :loading="exportingExcel" @click="handleExportExcel">
+                      <el-icon><Download /></el-icon> Excel
+                    </el-button>
+                    <el-button size="small" type="warning" :loading="exportingAudit" @click="handleExportAuditReport">
+                      <el-icon><Document /></el-icon> 导出审计报告
+                    </el-button>
+                  </div>
+                </div>
+              </template>
+              <div class="graph-body">
+                <LineageGraphG6
+                  ref="graphRef"
+                  fill
+                  :nodes="detail.nodes || []"
+                  :relations="detail.relations || []"
+                  :baseline-nodes="detail.ingestedTables || []"
+                />
               </div>
-            </div>
-          </template>
-          <LineageGraphG6
-            ref="graphRef"
-            :nodes="detail.nodes || []"
-            :relations="detail.relations || []"
-            :baseline-nodes="detail.ingestedTables || []"
-            :height="graphHeight"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
-    <SchemaSuggestionDialog v-model="showSchemaDialog" :analysis-id="analysisId" />
+            </el-card>
+          </div>
+        </template>
+      </HorizontalSplitPane>
+
+      <SchemaSuggestionDialog v-model="showSchemaDialog" :analysis-id="analysisId" />
     </div>
   </PageShell>
 </template>
@@ -129,8 +161,18 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { Right, Picture, Download, Document, DataAnalysis } from '@element-plus/icons-vue'
+import {
+  Right,
+  Picture,
+  Download,
+  Document,
+  DataAnalysis,
+  Refresh,
+  FullScreen
+} from '@element-plus/icons-vue'
 import PageShell from '../components/layout/PageShell.vue'
+import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
+import SqlPreviewCell from '../components/common/SqlPreviewCell.vue'
 import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
 import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
 import SchemaSuggestionDialog from '../components/SchemaSuggestionDialog.vue'
@@ -148,7 +190,8 @@ const analysisId = ref(null)
 const detail = ref({})
 const graphRef = ref(null)
 const showSchemaDialog = ref(false)
-const graphHeight = ref(560)
+/** 左侧折叠面板默认全部展开 */
+const leftSections = ref(['sql', 'nodes', 'relations'])
 
 function relationTagType(type) {
   const types = { select: '', join: 'warning', where: 'danger', insert: 'success', update: 'danger', delete: 'danger', expression: 'info' }
@@ -167,6 +210,16 @@ async function copySql() {
   } catch {
     ElMessage.error('复制失败')
   }
+}
+
+/** 重新渲染血缘图谱 */
+function handleRefreshGraph() {
+  graphRef.value?.renderGraph()
+}
+
+/** 自动布局：缩放至可视区域 */
+function handleFitGraph() {
+  graphRef.value?.fitGraph()
 }
 
 /**
@@ -224,7 +277,6 @@ async function handleExportExcel() {
       { header: '类型', key: 'nodeType', width: 12 },
       { header: '列', key: 'columns', width: 40 }
     ]
-    // 表头样式
     nodeSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
     nodeSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2E7D32' } }
 
@@ -297,7 +349,6 @@ async function handleExportExcel() {
     metaSheet.addRow(['分析时间', formatTime(analysis.createdAt)])
     metaSheet.addRow(['摘要', analysis.summary || '-'])
 
-    // 元信息所有单元格自动换行
     for (let i = 2; i <= metaSheet.rowCount; i++) {
       metaSheet.getRow(i).getCell(2).alignment = { wrapText: true, vertical: 'top' }
     }
@@ -315,7 +366,6 @@ async function handleExportExcel() {
     colSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
     colSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6A1B9A' } }
 
-    // 从节点 columns 提取：各表的列
     const addedCols = new Set()
     tableNodes.forEach((n) => {
       const cols = n.columns
@@ -335,7 +385,6 @@ async function handleExportExcel() {
       })
     })
 
-    // 从关系 sourceColumn / targetColumn 提取补充
     lineageRelations.forEach((r) => {
       ;[r.sourceColumn, r.targetColumn].forEach((col, ci) => {
         if (!col || !col.trim()) return
@@ -353,7 +402,6 @@ async function handleExportExcel() {
       })
     })
 
-    // 按列名排序（保护 rowCount 为 1 时 getRows 返回 null）
     const colRowCount = Math.max(0, colSheet.rowCount - 1)
     if (colRowCount > 0) {
       const colRows = (colSheet.getRows(2, colRowCount) || []).filter(Boolean)
@@ -362,7 +410,6 @@ async function handleExportExcel() {
         const cb = (b.getCell(1).value || '').toString()
         return ca.localeCompare(cb)
       })
-      // 重写排序后的内容
       colRows.forEach((row, idx) => {
         colSheet.getRow(idx + 2).getCell(1).value = row.getCell(1).value
         colSheet.getRow(idx + 2).getCell(2).value = row.getCell(2).value
@@ -389,7 +436,6 @@ async function handleExportExcel() {
     sqlSheet.getCell('B2').alignment = { wrapText: true, vertical: 'top' }
     sqlSheet.getRow(2).height = 200
 
-    // ---------- 写入文件 ----------
     const buffer = await workbook.xlsx.writeBuffer()
     saveAs(new Blob([buffer]), `sql-lineage-${route.params.id}.xlsx`)
     ElMessage.success('Excel 已导出')
@@ -422,7 +468,6 @@ async function handleExportAuditReport() {
 
 onMounted(async () => {
   analysisId.value = Number(route.params.id)
-  // 超时保护
   loadingTimeout.value = setTimeout(() => {
     loading.value = false
     ElMessage.warning('请求超时，请检查后端服务是否正常运行')
@@ -455,19 +500,108 @@ onBeforeUnmount(() => {
 .detail-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
-.sql-code {
-  font-family: 'SF Mono', Monaco, 'Courier New', monospace;
-  font-size: 12px;
-  background: var(--el-fill-color, #f5f5f5);
-  padding: 12px;
-  border-radius: 6px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 400px;
-  overflow: auto;
+.detail-split {
+  flex: 1;
+  min-height: 0;
+}
+
+.detail-left-panel {
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 4px 8px 0;
+}
+
+.detail-left-collapse {
+  border: none;
+}
+
+.detail-left-collapse :deep(.el-collapse-item__header) {
+  padding-left: 4px;
+  font-size: 14px;
+}
+
+.detail-left-collapse :deep(.el-collapse-item__content) {
+  padding-bottom: 12px;
+}
+
+.collapse-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-right: 8px;
+}
+
+.sql-preview-wrap {
+  padding: 0 4px;
+}
+
+.detail-right-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 4px;
+}
+
+.summary-card {
+  flex-shrink: 0;
+}
+
+.summary-card :deep(.el-card__body) {
+  padding-top: 8px;
+  padding-bottom: 12px;
+}
+
+.summary-text {
+  margin: 0 0 8px;
   line-height: 1.6;
+}
+
+.summary-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.graph-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.graph-card :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 0;
+}
+
+.graph-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.graph-body {
+  flex: 1;
+  min-height: 0;
 }
 </style>

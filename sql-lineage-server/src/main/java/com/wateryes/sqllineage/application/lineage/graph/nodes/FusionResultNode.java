@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.fusion.LineageFusionEngine;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
@@ -83,8 +84,8 @@ public class FusionResultNode extends AbstractGraphNode {
     protected String buildOutputSummary(Map<String, Object> result) {
         Object merged = result.get(LineageStateGraph.KEY_RESULT);
         if (merged instanceof SqlLineageResult r) {
-            return "置信度=" + (r.getConfidence() != null ? r.getConfidence() : "N/A");
+            return buildOutputLog(FlowNodeLogHelper.fusionResultOutput(r));
         }
-        return "融合完成";
+        return buildOutputLog(Map.of("message", "融合完成"));
     }
 }

@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
+import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.domain.shared.BizCode;
@@ -137,7 +138,12 @@ public class AiAnalyzeNode extends AbstractGraphNode {
 
     @Override
     protected String buildOutputSummary(Map<String, Object> result) {
+        if (Boolean.TRUE.equals(result.get(LineageStateGraph.KEY_SKIP_AI))) {
+            return buildOutputLog(Map.of(
+                    "degraded", true,
+                    "message", "AI 调用失败，已降级为仅使用解析器结果继续融合"));
+        }
         String resp = (String) result.get("aiResponse");
-        return "AI 响应字符数: " + (resp != null ? resp.length() : 0);
+        return buildOutputLog(FlowNodeLogHelper.aiInvokeSummaryOutput(resp));
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,7 +75,11 @@ public class BuildContextNode extends AbstractGraphNode {
 
     @Override
     protected String buildOutputSummary(Map<String, Object> result) {
+        Map<String, Object> output = new LinkedHashMap<>();
         String ctx = (String) result.get("contextPrompt");
-        return "上下文字符数: " + (ctx != null ? ctx.length() : 0);
+        output.put("contextChars", ctx != null ? ctx.length() : 0);
+        output.put("hasSchema", result.get("hasSchema"));
+        output.put("contextPreview", truncate(ctx, 300));
+        return buildOutputLog(output);
     }
 }

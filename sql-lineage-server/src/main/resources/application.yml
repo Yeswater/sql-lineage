@@ -76,6 +76,10 @@ management:
 sqllineage:
   websocket:
     health-push-ms: 30000
+  mq:
+    consume-timeout-minutes: 10
+    max-retry-count: 2
+    timeout-scan-interval-ms: 60000
   ai:
     retry:
       max-attempts: 1

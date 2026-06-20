@@ -7,6 +7,13 @@
       暂无子任务，请确认该任务已执行过 SQL 分析
     </div>
     <div v-else class="sub-task-list__rows">
+      <div class="sub-task-row sub-task-row--header">
+        <span class="col-index">#</span>
+        <span class="col-sql">SQL</span>
+        <span class="col-status">状态</span>
+        <span class="col-confidence">置信度</span>
+        <span class="col-nodes">节点</span>
+      </div>
       <div
         v-for="sub in items"
         :key="sub.subTaskId || sub.sqlIndex"
@@ -76,6 +83,22 @@ function subStatusType(status) {
   border-bottom: 1px solid var(--el-border-color-lighter);
   cursor: pointer;
   transition: background 0.15s;
+}
+
+.sub-task-row--header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  cursor: default;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-bottom: 1px solid var(--el-border-color);
+}
+
+.sub-task-row--header:hover {
+  background: var(--el-fill-color-light);
 }
 
 .sub-task-row:last-child {

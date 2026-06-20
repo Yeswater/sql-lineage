@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -51,11 +52,15 @@ public class ExtractTablesNode extends AbstractGraphNode {
     @Override
     @SuppressWarnings("unchecked")
     protected String buildOutputSummary(Map<String, Object> result) {
+        Map<String, Object> output = new LinkedHashMap<>();
         Object tables = result.get("tableNames");
-        if (tables instanceof Set) {
-            String names = String.join(", ", (Set<String>) tables);
-            return "提取 " + ((Set<String>) tables).size() + " 个表: " + truncate(names, 120);
+        if (tables instanceof Set<?> set) {
+            output.put("tableCount", set.size());
+            output.put("tableNames", set.stream().limit(20).toList());
+        } else {
+            output.put("tableCount", 0);
+            output.put("message", "未提取到表名");
         }
-        return "未提取到表名";
+        return buildOutputLog(output);
     }
 }
