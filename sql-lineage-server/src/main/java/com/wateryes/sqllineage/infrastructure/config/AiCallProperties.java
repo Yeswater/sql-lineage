@@ -5,24 +5,24 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * AI 调用重试与并发相关配置
+ * AI 调用并发与超时相关配置
  */
 @Data
 @Component
 @ConfigurationProperties(prefix = "sqllineage.ai")
 public class AiCallProperties {
 
-    /** 重试子配置 */
+    /** 调用子配置（并发许可；maxAttempts 固定为 1，不自动重试） */
     private Retry retry = new Retry();
 
     /**
-     * 指数退避重试参数
+     * AI 调用参数
      */
     @Data
     public static class Retry {
 
-        /** 最大尝试次数（含首次） */
-        private int maxAttempts = 5;
+        /** 最大尝试次数（固定为 1，禁止服务端自动重试） */
+        private int maxAttempts = 1;
 
         /** 退避基数（毫秒） */
         private long baseBackoffMs = 2_000L;

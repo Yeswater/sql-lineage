@@ -105,18 +105,36 @@ public class ParserLineageAnalysisUseCase {
         if (sqlGlotSidecarClient == null || !sqlGlotSidecarClient.canHandle(sqlText, dialect)) {
             return null;
         }
+        return invokeSidecarAnalyze(sqlText, dialect, hasSchema, "实时分析失败，回退规则引擎");
+    }
+
+    /**
+     * Sidecar 强制分析（跳过 canHandle 判断），供 JSqlParser 无法解析时的兜底
+     */
+    private SqlLineageResult trySidecarAnalyzeForced(String sqlText, String dialect, boolean hasSchema) {
+        if (sqlGlotSidecarClient == null) {
+            return null;
+        }
+        return invokeSidecarAnalyze(sqlText, dialect, hasSchema, "强制回退分析失败");
+    }
+
+    private SqlLineageResult invokeSidecarAnalyze(String sqlText, String dialect, boolean hasSchema, String failLog) {
         try {
             SqlLineageResult result = sqlGlotSidecarClient.analyzeLineage(sqlText, dialect);
             applyParserConfidence(result, hasSchema, true);
             return result;
         } catch (Exception e) {
-            log.warn("SQLGlot Sidecar 实时分析失败，回退规则引擎: {}", e.getMessage());
+            log.warn("SQLGlot Sidecar {}: {}", failLog, e.getMessage());
             return null;
         }
     }
 
     private SqlLineageResult analyzeWithRuleEngine(String sqlText, String dialect, boolean hasSchema) {
         if (!jSqlParserAdapter.canHandle(sqlText, dialect)) {
+            SqlLineageResult sidecarFallback = trySidecarAnalyzeForced(sqlText, dialect, hasSchema);
+            if (sidecarFallback != null) {
+                return sidecarFallback;
+            }
             throw new IllegalArgumentException("当前解析器无法处理该 SQL");
         }
         ParsedASTNode ast = jSqlParserAdapter.parse(sqlText, dialect);

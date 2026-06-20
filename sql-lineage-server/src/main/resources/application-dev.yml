@@ -7,6 +7,10 @@ logging:
   level:
     com.wateryes.sqllineage.infrastructure.persistence.mapper: WARN
     com.wateryes.sqllineage.infrastructure.ai.persistence.mapper: WARN
+    com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper: INFO
+    com.wateryes.sqllineage.infrastructure.ai.DeepSeekAiResponseInterceptor: INFO
+    org.springframework.ai: DEBUG
+    org.springframework.web.client: DEBUG
 
 ---
 spring:

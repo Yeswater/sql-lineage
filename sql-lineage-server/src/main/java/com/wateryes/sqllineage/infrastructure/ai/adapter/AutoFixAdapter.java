@@ -3,7 +3,9 @@ package com.wateryes.sqllineage.infrastructure.ai.adapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
+import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
+import com.wateryes.sqllineage.infrastructure.ai.AiUpstreamError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -72,6 +74,7 @@ public class AutoFixAdapter implements AutoFixPort {
             fallback.setOriginalSql(originalSql);
             fallback.setRootCause("AI 服务未启用");
             fallback.setConfidence(0);
+            fallback.setAiCallSuccess(false);
             return fallback;
         }
 
@@ -95,6 +98,7 @@ public class AutoFixAdapter implements AutoFixPort {
             proposal.setOriginalSql(originalSql);
             proposal.setRootCause(parsed.getOrDefault("rootCause", "").toString());
             proposal.setConfidence(Double.parseDouble(parsed.getOrDefault("confidence", "0").toString()));
+            proposal.setAiCallSuccess(true);
 
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> rels = (List<Map<String, Object>>) parsed.getOrDefault("proposedRelations", new ArrayList<>());
@@ -111,14 +115,27 @@ public class AutoFixAdapter implements AutoFixPort {
             proposal.setProposedRelations(relations);
 
             return proposal;
+        } catch (BusinessException e) {
+            log.error("AI 自动修复分析失败: {}", e.getMessage());
+            return buildFailureProposal(conflictAnalysisId, originalSql, e.getMessage());
         } catch (Exception e) {
             log.error("AI 自动修复分析失败: {}", e.getMessage());
-            AutoFixProposal fallback = new AutoFixProposal();
-            fallback.setConflictAnalysisId(conflictAnalysisId);
-            fallback.setOriginalSql(originalSql);
-            fallback.setRootCause("AI 分析异常: " + e.getMessage());
-            fallback.setConfidence(0);
-            return fallback;
+            return buildFailureProposal(conflictAnalysisId, originalSql, "AI 分析异常: " + e.getMessage());
         }
+    }
+
+    private AutoFixProposal buildFailureProposal(Long conflictAnalysisId, String originalSql, String rootCause) {
+        AutoFixProposal fallback = new AutoFixProposal();
+        fallback.setConflictAnalysisId(conflictAnalysisId);
+        fallback.setOriginalSql(originalSql);
+        fallback.setRootCause(rootCause);
+        fallback.setConfidence(0);
+        fallback.setAiCallSuccess(false);
+        AiUpstreamError upstream = aiApiCallHelper.getLastUpstreamError();
+        if (upstream != null) {
+            fallback.setUpstreamHttpStatus(upstream.httpStatus());
+            fallback.setUpstreamErrorBody(upstream.responseBody());
+        }
+        return fallback;
     }
 }

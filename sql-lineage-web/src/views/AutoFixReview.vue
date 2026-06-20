@@ -37,7 +37,35 @@
                 <el-button size="small" type="primary" :loading="row._analyzing" @click="handleAnalyze(row)">
                   AI 诊断
                 </el-button>
-                <div v-if="row._proposal" style="margin-top: 12px; border: 1px solid #e4e7ed; border-radius: 6px; padding: 12px">
+
+                <!-- AI 调用失败：展示上游原始错误 + 手动重试 -->
+                <div v-if="row._proposal && isAiCallFailed(row._proposal)" style="margin-top: 12px">
+                  <el-alert
+                    type="error"
+                    :closable="false"
+                    show-icon
+                    :title="upstreamAlertTitle(row._proposal)"
+                  >
+                    <p style="margin: 0 0 8px">{{ row._proposal.rootCause }}</p>
+                    <el-collapse v-if="row._proposal.upstreamErrorBody">
+                      <el-collapse-item title="查看 DeepSeek 原始响应" name="body">
+                        <pre class="upstream-error-body">{{ row._proposal.upstreamErrorBody }}</pre>
+                      </el-collapse-item>
+                    </el-collapse>
+                  </el-alert>
+                  <div style="margin-top: 12px">
+                    <el-button size="small" type="warning" :loading="row._analyzing" @click="handleAnalyze(row)">
+                      重试诊断
+                    </el-button>
+                    <el-button size="small" @click="handleCollapse(row)">收起</el-button>
+                  </div>
+                </div>
+
+                <!-- AI 诊断成功 -->
+                <div
+                  v-else-if="row._proposal"
+                  style="margin-top: 12px; border: 1px solid #e4e7ed; border-radius: 6px; padding: 12px"
+                >
                   <p><strong>AI 根因：</strong>{{ row._proposal.rootCause }}</p>
                   <p><strong>置信度：</strong>{{ row._proposal.confidence }}%</p>
                   <div v-if="row._proposal.proposedRelations && row._proposal.proposedRelations.length > 0" style="margin-top: 8px">
@@ -129,6 +157,17 @@ async function loadConflicts() {
   }
 }
 
+function isAiCallFailed(proposal) {
+  return proposal.aiCallSuccess === false || proposal.upstreamHttpStatus != null
+}
+
+function upstreamAlertTitle(proposal) {
+  if (proposal.upstreamHttpStatus) {
+    return `DeepSeek 上游异常 HTTP ${proposal.upstreamHttpStatus}`
+  }
+  return 'AI 诊断失败'
+}
+
 function openDiagnose(row) {
   tableRef.value?.toggleRowExpansion(row, true)
   handleAnalyze(row)
@@ -139,7 +178,11 @@ async function handleAnalyze(row) {
   try {
     const data = await analyzeConflict(row.id)
     row._proposal = data
-    ElMessage.success('AI 诊断完成')
+    if (isAiCallFailed(data)) {
+      ElMessage.warning('AI 诊断失败，请查看上游错误后手动重试')
+    } else {
+      ElMessage.success('AI 诊断完成')
+    }
   } catch (e) {
     ElMessage.error(e.message || '诊断失败')
   } finally {
@@ -185,3 +228,15 @@ function truncateSql(sql) {
   return sql.length > 80 ? sql.substring(0, 80) + '...' : sql
 }
 </script>
+
+<style scoped>
+.upstream-error-body {
+  margin: 0;
+  padding: 8px;
+  background: #fef0f0;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>

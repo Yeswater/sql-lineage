@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.wateryes.sqllineage.infrastructure.ai.DeepSeekAiResponseInterceptor;
+import org.springframework.web.client.RestClient;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
@@ -69,6 +71,15 @@ public class SpringAiConfig {
             throw new BusinessException(com.wateryes.sqllineage.domain.shared.BizCode.INTERNAL_ERROR,
                     "禁用 SSL 验证失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 供 Spring AI OpenAiChatAutoConfiguration 注入，挂载 DeepSeek 响应拦截器
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public RestClient.Builder restClientBuilder(DeepSeekAiResponseInterceptor deepSeekAiResponseInterceptor) {
+        return RestClient.builder().requestInterceptor(deepSeekAiResponseInterceptor);
     }
 
     @Bean

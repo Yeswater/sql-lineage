@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("SqlGlotSidecarClient 解析逻辑测试")
 class SqlGlotSidecarClientTest {
 
-    private final SqlGlotSidecarClient client = new SqlGlotSidecarClient(new ObjectMapper());
+    private final SqlGlotSidecarClient client = new SqlGlotSidecarClient(new ObjectMapper(), 30_000);
 
     // ==============================
     // canHandle 方法测试

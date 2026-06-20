@@ -1,5 +1,6 @@
 package com.wateryes.sqllineage.infrastructure.lineage;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.port.ParserPort;
@@ -14,13 +15,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -41,26 +42,27 @@ public class SqlGlotSidecarClient implements ParserPort {
 
     private static final Logger log = LoggerFactory.getLogger(SqlGlotSidecarClient.class);
 
-    private final RestClient restClient;
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+    private final int requestTimeoutMs;
 
     /** Sidecar 基础 URL */
     @Value("${sqlglot.sidecar.url:http://localhost:8081}")
     private String sidecarUrl;
 
-    /** 请求超时（毫秒） */
-    @Value("${sqlglot.sidecar.timeout:30000}")
-    private int timeout;
-
-    public SqlGlotSidecarClient(@Autowired ObjectMapper objectMapper) {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
-        factory.setReadTimeout(java.time.Duration.ofSeconds(30));
-        MappingJackson2HttpMessageConverter jsonConverter = new MappingJackson2HttpMessageConverter(objectMapper);
-        this.restClient = RestClient.builder()
-                .requestFactory(factory)
-                .messageConverters(converters -> {
-                    converters.removeIf(MappingJackson2HttpMessageConverter.class::isInstance);
-                    converters.add(jsonConverter);
-                })
+    /**
+     * 构造 Sidecar HTTP 客户端（使用 JDK HttpClient，避免 RestClient 请求体序列化问题）
+     *
+     * @param objectMapper     Spring 注入的 JSON 序列化器
+     * @param requestTimeoutMs 请求超时（毫秒）
+     */
+    public SqlGlotSidecarClient(@Autowired ObjectMapper objectMapper,
+                                @Value("${sqlglot.sidecar.timeout:30000}") int requestTimeoutMs) {
+        this.objectMapper = objectMapper;
+        this.requestTimeoutMs = requestTimeoutMs;
+        this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(requestTimeoutMs))
                 .build();
     }
 
@@ -85,17 +87,25 @@ public class SqlGlotSidecarClient implements ParserPort {
     private Map<String, Object> callSidecarParse(String sql, String dialect) {
         long start = System.currentTimeMillis();
         try {
-            Map<String, Object> requestBody = Map.of(
-                    "sql", sql,
-                    "dialect", dialect != null ? normalizeDialect(dialect) : "postgres",
-                    "metadata", Collections.emptyMap()
+            SidecarParseRequest requestBody = new SidecarParseRequest(
+                    sql,
+                    dialect != null ? normalizeDialect(dialect) : "postgres",
+                    Collections.emptyMap()
             );
-            Map<String, Object> response = restClient.post()
-                    .uri(sidecarUrl + "/parse")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
+            // 显式序列化为 JSON 字节，避免 RestClient 对 Map 类型 body 偶发未写出请求体（Sidecar 422）
+            byte[] jsonBody = objectMapper.writeValueAsBytes(requestBody);
+            HttpRequest httpRequest = HttpRequest.newBuilder()
+                    .uri(URI.create(sidecarUrl + "/parse"))
+                    .timeout(Duration.ofMillis(requestTimeoutMs))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(jsonBody))
+                    .build();
+            HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            if (httpResponse.statusCode() >= 400) {
+                throw new RuntimeException("HTTP " + httpResponse.statusCode() + ": " + httpResponse.body());
+            }
+            Map<String, Object> response = objectMapper.readValue(
+                    httpResponse.body(), new TypeReference<>() {});
 
             long elapsed = System.currentTimeMillis() - start;
             log.info("SQLGlot Sidecar 解析完成: dialect={}, sqlLen={}, elapsed={}ms", dialect, sql.length(), elapsed);
@@ -120,7 +130,19 @@ public class SqlGlotSidecarClient implements ParserPort {
                 || trimmed.startsWith("WITH")
                 || trimmed.startsWith("MERGE")
                 || trimmed.startsWith("CREATE")
+                || trimmed.contains("UNION ALL")
+                || trimmed.contains("UNION")
                 || sql.length() > 500;
+    }
+
+    /**
+     * Sidecar /parse 请求体
+     *
+     * @param sql      SQL 文本
+     * @param dialect  方言
+     * @param metadata 可选 schema 元数据
+     */
+    private record SidecarParseRequest(String sql, String dialect, Map<String, Object> metadata) {
     }
 
     /**

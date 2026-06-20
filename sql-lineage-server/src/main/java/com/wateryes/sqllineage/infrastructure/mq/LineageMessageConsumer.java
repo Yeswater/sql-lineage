@@ -125,7 +125,7 @@ public class LineageMessageConsumer implements RocketMQListener<MessageExt> {
             errorLogService.recordError(taskId, sqlText, null,
                     errorType, errorMsg, getStackTrace(e));
             log.error("MQ SQL 分析失败: taskId={}, sqlIndex={}, errorType={}, error={}",
-                    taskId, sqlIndex, errorType, errorMsg);
+                    taskId, sqlIndex, errorType, errorMsg, e);
         }
     }
 

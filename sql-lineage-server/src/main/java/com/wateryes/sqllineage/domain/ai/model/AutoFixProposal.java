@@ -24,6 +24,15 @@ public class AutoFixProposal {
     /** 置信度（0-100） */
     private double confidence;
 
+    /** 上游 HTTP 状态码（AI 调用失败时有值） */
+    private Integer upstreamHttpStatus;
+
+    /** 上游原始 error 响应体（AI 调用失败时有值） */
+    private String upstreamErrorBody;
+
+    /** AI 调用是否成功 */
+    private boolean aiCallSuccess = true;
+
     public AutoFixProposal() {}
 
     public Long getConflictAnalysisId() { return conflictAnalysisId; }
@@ -36,6 +45,12 @@ public class AutoFixProposal {
     public void setProposedRelations(List<ProposedRelation> proposedRelations) { this.proposedRelations = proposedRelations; }
     public double getConfidence() { return confidence; }
     public void setConfidence(double confidence) { this.confidence = confidence; }
+    public Integer getUpstreamHttpStatus() { return upstreamHttpStatus; }
+    public void setUpstreamHttpStatus(Integer upstreamHttpStatus) { this.upstreamHttpStatus = upstreamHttpStatus; }
+    public String getUpstreamErrorBody() { return upstreamErrorBody; }
+    public void setUpstreamErrorBody(String upstreamErrorBody) { this.upstreamErrorBody = upstreamErrorBody; }
+    public boolean isAiCallSuccess() { return aiCallSuccess; }
+    public void setAiCallSuccess(boolean aiCallSuccess) { this.aiCallSuccess = aiCallSuccess; }
 
     /**
      * AI 建议新增的字段级关系

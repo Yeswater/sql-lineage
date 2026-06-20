@@ -15,30 +15,32 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * AI API 统一调用辅助类——全局并发控制 + 限流指数退避重试
+ * AI API 统一调用辅助类——全局并发控制，单次调用（不自动重试）
  * <p>
- * 单 API Key 场景下，避免多路径（导入 Graph、智能助手、自动修复等）并发打满上游配额。
- * 参考 DeepSeek 官方文档：429 并发/速率超限、503 繁忙时应退避重试。
- *
- * @see <a href="https://api-docs.deepseek.com/zh-cn/quick_start/rate_limit">限速与隔离</a>
- * @see <a href="https://api-docs.deepseek.com/zh-cn/quick_start/error_codes">错误码</a>
+ * 单 API Key 场景下避免多路径并发打满上游配额；失败时透传 {@link AiUpstreamErrorContext} 中的原始 HTTP 错误，
+ * 由页面手动重试。
  */
 @Component
 public class AiApiCallHelper {
 
     private static final Logger log = LoggerFactory.getLogger(AiApiCallHelper.class);
 
+    private static final int MESSAGE_BODY_MAX_LEN = 500;
+
     private final Semaphore aiConcurrencySemaphore;
     private final AiCallProperties aiCallProperties;
+    private final AiUpstreamErrorContext upstreamErrorContext;
 
     public AiApiCallHelper(@Qualifier("aiConcurrencySemaphore") Semaphore aiConcurrencySemaphore,
-                           AiCallProperties aiCallProperties) {
+                           AiCallProperties aiCallProperties,
+                           AiUpstreamErrorContext upstreamErrorContext) {
         this.aiConcurrencySemaphore = aiConcurrencySemaphore;
         this.aiCallProperties = aiCallProperties;
+        this.upstreamErrorContext = upstreamErrorContext;
     }
 
     /**
-     * 在全局 AI 并发控制下执行调用，并对可重试错误做指数退避
+     * 在全局 AI 并发控制下执行单次调用（失败不重试，方法名保留兼容）
      *
      * @param callSupplier 实际 AI 调用
      * @param callSite     调用来源标识（用于日志）
@@ -46,6 +48,7 @@ public class AiApiCallHelper {
      * @return AI 响应文本
      */
     public String executeWithRetry(Supplier<String> callSupplier, String callSite, int promptLen) {
+        upstreamErrorContext.clear();
         int acquireTimeout = aiCallProperties.getRetry().getAcquireTimeoutSeconds();
         try {
             if (!aiConcurrencySemaphore.tryAcquire(acquireTimeout, TimeUnit.SECONDS)) {
@@ -58,83 +61,108 @@ public class AiApiCallHelper {
         }
 
         try {
-            return invokeWithRetry(callSupplier, callSite, promptLen);
+            return invokeOnce(callSupplier, callSite, promptLen);
         } finally {
             aiConcurrencySemaphore.release();
         }
     }
 
-    private String invokeWithRetry(Supplier<String> callSupplier, String callSite, int promptLen) {
-        int maxAttempts = aiCallProperties.getRetry().getMaxAttempts();
-        Exception lastException = null;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            log.debug("AI 调用开始: site={}, attempt={}/{}, promptLen={}, permits={}, queue={}",
-                    callSite, attempt, maxAttempts, promptLen,
-                    aiConcurrencySemaphore.availablePermits(), aiConcurrencySemaphore.getQueueLength());
-            try {
-                String response = callSupplier.get();
-                if (attempt > 1) {
-                    log.info("AI 调用重试成功: site={}, attempt={}, responseLen={}",
-                            callSite, attempt, response != null ? response.length() : 0);
-                }
-                return response;
-            } catch (BusinessException e) {
-                lastException = e;
-                if (!handleRetryableFailure(e, callSite, attempt, maxAttempts)) {
-                    throw e;
-                }
-            } catch (RestClientException e) {
-                lastException = e;
-                if (!handleRetryableFailure(e, callSite, attempt, maxAttempts)) {
-                    throw toBusinessException(e);
-                }
-            } catch (Exception e) {
-                lastException = e;
-                if (!handleRetryableFailure(e, callSite, attempt, maxAttempts)) {
-                    throw new BusinessException(BizCode.AI_CALL_FAILED, "AI 调用失败: " + e.getMessage());
-                }
-            }
-        }
-        throw toBusinessException(lastException);
+    /**
+     * 读取当前线程最近一次 AI 调用的上游错误（调用失败后、下一次调用前有效）
+     */
+    public AiUpstreamError getLastUpstreamError() {
+        return upstreamErrorContext.getOptional().orElse(null);
     }
 
-    private boolean handleRetryableFailure(Exception e, String callSite, int attempt, int maxAttempts) {
-        int httpStatus = extractHttpStatus(e);
-        boolean retryable = isRetryable(e, httpStatus);
-        log.warn("AI 调用失败: site={}, attempt={}/{}, httpStatus={}, retryable={}, err={}",
-                callSite, attempt, maxAttempts, httpStatus, retryable, truncate(e.getMessage(), 200));
-
-        if (!retryable || attempt >= maxAttempts) {
-            return false;
+    private String invokeOnce(Supplier<String> callSupplier, String callSite, int promptLen) {
+        log.debug("AI 调用开始: site={}, promptLen={}, permits={}, queue={}",
+                callSite, promptLen,
+                aiConcurrencySemaphore.availablePermits(), aiConcurrencySemaphore.getQueueLength());
+        try {
+            return callSupplier.get();
+        } catch (BusinessException e) {
+            logAiFailureDetails(e, callSite);
+            throw e;
+        } catch (RestClientException e) {
+            logAiFailureDetails(e, callSite);
+            throw toBusinessException(e);
+        } catch (Exception e) {
+            logAiFailureDetails(e, callSite);
+            throw new BusinessException(BizCode.AI_CALL_FAILED, "AI 调用失败: " + e.getMessage());
         }
+    }
 
-        long baseBackoff = aiCallProperties.getRetry().getBaseBackoffMs();
-        long maxBackoff = aiCallProperties.getRetry().getMaxBackoffMs();
-        long backoffMs = Math.min(baseBackoff * (1L << (attempt - 1)), maxBackoff);
-        log.warn("AI 可重试错误，{}ms 后进行第 {} 次重试: site={}", backoffMs, attempt + 1, callSite);
-        sleepQuietly(backoffMs);
-        return true;
+    private void logAiFailureDetails(Exception e, String callSite) {
+        int httpStatus = resolveHttpStatus(e);
+        String responseBody = resolveResponseBody(e);
+        log.error("AI 调用失败: site={}, httpStatus={}, responseBody={}, exceptionChain={}",
+                callSite, httpStatus, truncate(responseBody, 800), truncate(collectMessage(e), 800), e);
+    }
+
+    private BusinessException toBusinessException(Exception e) {
+        if (e instanceof BusinessException be) {
+            return be;
+        }
+        return new BusinessException(BizCode.AI_CALL_FAILED, buildFailureMessage(e));
+    }
+
+    String buildFailureMessage(Throwable e) {
+        int httpStatus = resolveHttpStatus(e);
+        String body = resolveResponseBody(e);
+        if (httpStatus > 0 || (body != null && !body.isBlank())) {
+            return formatUpstreamMessage(httpStatus, body);
+        }
+        if (e instanceof RestClientException) {
+            return "AI 服务响应异常: " + e.getMessage();
+        }
+        return "AI 调用失败: " + (e != null ? e.getMessage() : "未知错误");
+    }
+
+    String formatUpstreamMessage(int httpStatus, String body) {
+        String label = switch (httpStatus) {
+            case 429 -> "AI 上游限流";
+            case 503 -> "AI 上游服务繁忙";
+            case 500, 502 -> "AI 上游内部错误";
+            default -> httpStatus > 0 ? "AI 上游异常" : "AI 服务响应异常";
+        };
+        if (httpStatus > 0 && body != null && !body.isBlank()) {
+            return label + " (HTTP " + httpStatus + "): " + truncate(body, MESSAGE_BODY_MAX_LEN);
+        }
+        if (httpStatus > 0) {
+            return label + " (HTTP " + httpStatus + ")";
+        }
+        return label;
+    }
+
+    private int resolveHttpStatus(Throwable e) {
+        return upstreamErrorContext.getOptional()
+                .map(AiUpstreamError::httpStatus)
+                .filter(status -> status > 0)
+                .orElseGet(() -> extractHttpStatus(e));
+    }
+
+    private String resolveResponseBody(Throwable e) {
+        return upstreamErrorContext.getOptional()
+                .map(AiUpstreamError::responseBody)
+                .filter(body -> body != null && !body.isBlank())
+                .orElseGet(() -> extractResponseBody(e));
     }
 
     /**
-     * 判断是否为可重试错误（限流、过载、反序列化失败等瞬态错误）
-     *
-     * @param e          异常
-     * @param httpStatus HTTP 状态码，未知时为 0
-     * @return 是否应退避重试
+     * 从异常链提取 HTTP 响应体
      */
-    boolean isRetryable(Exception e, int httpStatus) {
-        if (httpStatus == 429 || httpStatus == 500 || httpStatus == 502 || httpStatus == 503) {
-            return true;
+    String extractResponseBody(Throwable e) {
+        Throwable current = e;
+        while (current != null) {
+            if (current instanceof RestClientResponseException rre) {
+                String body = rre.getResponseBodyAsString();
+                if (body != null && !body.isBlank()) {
+                    return body;
+                }
+            }
+            current = current.getCause();
         }
-        String msg = collectMessage(e).toLowerCase();
-        return msg.contains("rate limit")
-                || msg.contains("too many requests")
-                || msg.contains("extracting response for type")
-                || msg.contains("chatcompletion")
-                || msg.contains("overloaded")
-                || msg.contains("temporarily unavailable")
-                || msg.contains("server is busy");
+        return "";
     }
 
     /**
@@ -151,17 +179,6 @@ public class AiApiCallHelper {
         return 0;
     }
 
-    private BusinessException toBusinessException(Exception e) {
-        if (e instanceof BusinessException be) {
-            return be;
-        }
-        if (e instanceof RestClientException) {
-            return new BusinessException(BizCode.AI_CALL_FAILED, "AI 服务响应异常: " + e.getMessage());
-        }
-        return new BusinessException(BizCode.AI_CALL_FAILED,
-                "AI 调用失败: " + (e != null ? e.getMessage() : "未知错误"));
-    }
-
     private String collectMessage(Throwable e) {
         StringBuilder sb = new StringBuilder();
         Throwable current = e;
@@ -172,15 +189,6 @@ public class AiApiCallHelper {
             current = current.getCause();
         }
         return sb.toString();
-    }
-
-    private void sleepQuietly(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException(BizCode.AI_CALL_FAILED, "AI 重试等待被中断");
-        }
     }
 
     private String truncate(String text, int maxLen) {

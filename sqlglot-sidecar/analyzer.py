@@ -37,6 +37,19 @@ _DIALECT_ALIASES: dict[str, str] = {
 }
 
 
+def _resolve_truncate_expression_class() -> type[Expression] | None:
+    """
+    兼容不同 sqlglot 版本：30.x 使用 TruncateTable，旧版可能为 Truncate。
+    """
+    truncate_cls = getattr(exp, "Truncate", None)
+    if truncate_cls is None:
+        truncate_cls = getattr(exp, "TruncateTable", None)
+    return truncate_cls
+
+
+_TRUNCATE_EXPRESSION_CLS = _resolve_truncate_expression_class()
+
+
 def normalize_dialect(dialect: str) -> str:
     """规范化方言名称"""
     lower = dialect.lower().replace("-", "").replace("_", "")
@@ -244,7 +257,9 @@ def analyze_lineage(sql: str, dialect: str = "postgres", metadata: dict | None =
                     result.source_tables.append(_extract_table_ref(table))
 
     # ---- DDL: ALTER / DROP / TRUNCATE ----
-    elif isinstance(ast, (exp.Alter, exp.Drop, exp.Truncate)):
+    elif isinstance(ast, (exp.Alter, exp.Drop)) or (
+            _TRUNCATE_EXPRESSION_CLS is not None and isinstance(ast, _TRUNCATE_EXPRESSION_CLS)
+    ):
         table = ast.find(exp.Table)
         if table:
             result.target_tables.append(_extract_table_ref(table))

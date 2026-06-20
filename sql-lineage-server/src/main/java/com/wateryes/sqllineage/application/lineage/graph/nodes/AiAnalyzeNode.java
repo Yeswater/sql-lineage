@@ -26,7 +26,7 @@ import java.util.Map;
  * 调用 AI 大模型（DeepSeek V4），传入原始 SQL 和上下文提示词，
  * 获取结构化 JSON 格式的血缘分析结果。
  * <p>
- * 单 API Key 限流时通过 {@link AiApiCallHelper} 指数退避重试；重试耗尽后才降级为解析器结果。
+ * 单 API Key 限流时 AI 调用失败且已有解析器结果时，降级为 parser-only 继续融合。
  */
 @Component
 public class AiAnalyzeNode extends AbstractGraphNode {
@@ -98,7 +98,7 @@ public class AiAnalyzeNode extends AbstractGraphNode {
             updates.put("aiResponse", response);
         } catch (BusinessException e) {
             if (state.getParserResult() != null) {
-                log.warn("[Graph] AI 重试耗尽，降级为解析器结果: {}", e.getMessage());
+                log.warn("[Graph] AI 调用失败，降级为解析器结果: {}", e.getMessage());
                 updates.put(LineageStateGraph.KEY_SKIP_AI, true);
                 return updates;
             }
@@ -109,7 +109,7 @@ public class AiAnalyzeNode extends AbstractGraphNode {
     }
 
     /**
-     * 调用 AI（全局并发控制 + 限流指数退避重试）
+     * 调用 AI（全局并发控制，失败不重试）
      */
     private String callAi(String sqlText, String contextPrompt) {
         String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);

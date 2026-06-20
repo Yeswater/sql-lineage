@@ -47,6 +47,7 @@ logging:
   level:
     root: INFO
     com.wateryes.sqllineage: INFO
+    com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper: INFO
     org.springframework: WARN
     org.mybatis: WARN
     com.baomidou.mybatisplus: WARN
@@ -77,7 +78,7 @@ sqllineage:
     health-push-ms: 30000
   ai:
     retry:
-      max-attempts: 5
+      max-attempts: 1
       base-backoff-ms: 2000
       max-backoff-ms: 30000
       acquire-timeout-seconds: 120
