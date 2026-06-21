@@ -43,6 +43,12 @@ export const SETTINGS_ADMIN_ROUTES = [
     meta: { title: '系统参数', hubGroup: 'admin' }
   },
   {
+    path: 'admin/table-ui',
+    name: 'SettingsAdminTableUi',
+    component: () => import('../views/settings/admin/TableBehaviorSettings.vue'),
+    meta: { title: '表格行为', hubGroup: 'admin' }
+  },
+  {
     path: 'admin/ai-model',
     name: 'SettingsAdminAiModel',
     component: () => import('../views/system/ai-model/index.vue'),

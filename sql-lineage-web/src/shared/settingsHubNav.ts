@@ -15,6 +15,7 @@ export const HUB_ADMIN_NAV = [
   { path: '/settings/admin/post', title: '岗位管理', perm: 'system:post:list' },
   { path: '/settings/admin/dict', title: '字典管理', perm: 'system:dict:list' },
   { path: '/settings/admin/config', title: '系统参数', perm: 'system:config:list' },
+  { path: '/settings/admin/table-ui', title: '表格行为', perm: 'system:config:list' },
   { path: '/settings/admin/ai-model', title: '模型资源', perm: 'system:aimodel:list' },
   { path: '/settings/admin/prompts', title: 'Prompt 工程台', perm: 'system:config:list' },
   { path: '/settings/admin/knowledge', title: 'RAG 知识治理', perm: 'system:config:list' }

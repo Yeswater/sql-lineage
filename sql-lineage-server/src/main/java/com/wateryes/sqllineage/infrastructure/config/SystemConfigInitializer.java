@@ -51,6 +51,15 @@ public class SystemConfigInitializer {
         seedIfAbsent("lineage_graph_node_full_name", "false", "BOOLEAN", "血缘图谱节点全名",
                 "开启后节点默认显示 schema.table 全名（如 ods.fees）；关闭时默认仅显示表名（fees）。",
                 "appearance");
+        seedIfAbsent("ui_table_header_align", "CENTER", "ENUM", "表格表头对齐",
+                "全站 el-table 表头默认文本对齐：LEFT / CENTER / RIGHT。单列仍可用 class-name 覆盖。",
+                "appearance");
+        seedIfAbsent("ui_table_body_align", "LEFT", "ENUM", "表格表体对齐",
+                "全站 el-table 表体默认文本对齐：LEFT / CENTER / RIGHT。数值列仍建议 class-name=text-right。",
+                "appearance");
+        seedIfAbsent("ui_table_behavior", "{}", "JSON", "表格行为配置",
+                "各列表页列顺序、列宽、表格尺寸、搜索框行为等 JSON 配置，由设置中心「表格行为」页维护。",
+                "appearance");
         seedIfAbsent("ai_max_input_sql_length", "20000", "INT", "AI 输入 SQL 最大长度",
                 "发送给大模型的 SQL 文本字符上限，超出部分截断并追加省略注释。默认 20000；可增至 65536，需兼顾模型上下文窗口。",
                 "ai");

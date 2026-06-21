@@ -31,11 +31,15 @@ public class SystemConfigUseCase {
             "lineage_graph_wheel_sensitivity",
             "lineage_graph_node_full_name",
             "lineage_graph_show_edge_type",
-            "ai_max_input_sql_length"
+            "ai_max_input_sql_length",
+            "ui_table_header_align",
+            "ui_table_body_align",
+            "ui_table_behavior"
     );
 
     private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY", "AUTO");
     private static final Set<String> PARSE_ENGINES = Set.of("jSqlParser", "sqlGlot", "auto");
+    private static final Set<String> TABLE_TEXT_ALIGNS = Set.of("LEFT", "CENTER", "RIGHT");
     /** 血缘图谱缩放灵敏度下限 */
     private static final double GRAPH_WHEEL_SENSITIVITY_MIN = 0.3;
     /** 血缘图谱缩放灵敏度上限 */
@@ -171,8 +175,29 @@ public class SystemConfigUseCase {
             }
             case "lineage_graph_wheel_sensitivity" -> validateGraphWheelSensitivity(value);
             case "ai_max_input_sql_length" -> validateAiMaxInputSqlLength(value);
+            case "ui_table_header_align", "ui_table_body_align" -> validateTableTextAlign(value);
+            case "ui_table_behavior" -> validateTableBehaviorJson(value);
             default -> {
             }
+        }
+    }
+
+    /** 校验表格文本对齐枚举 */
+    private void validateTableTextAlign(String value) {
+        if (!TABLE_TEXT_ALIGNS.contains(value)) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "表格对齐须为 LEFT / CENTER / RIGHT");
+        }
+    }
+
+    /** 校验表格行为 JSON 配置 */
+    private void validateTableBehaviorJson(String value) {
+        if (value == null || value.isBlank()) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "ui_table_behavior 不能为空");
+        }
+        try {
+            new com.fasterxml.jackson.databind.ObjectMapper().readTree(value.trim());
+        } catch (Exception ex) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "ui_table_behavior 须为合法 JSON");
         }
     }
 
