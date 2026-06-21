@@ -12,6 +12,12 @@ import {
   type ChatToolCall
 } from '../api/ai'
 import { streamChatMessage } from '../api/chatStream'
+import { batchAnalyze } from '../api/lineage'
+import {
+  WorkspaceSceneMode,
+  type WorkspaceSceneMode as SceneMode
+} from '../shared/enums/workspaceSceneMode'
+import { useWorkspaceContextStore } from '../stores/workspaceContext'
 
 /** 工作区聊天消息 */
 export interface WorkspaceChatMessage {
@@ -21,6 +27,8 @@ export interface WorkspaceChatMessage {
   content: string
   /** Tool 调用卡片（assistant 消息） */
   toolCalls?: ChatToolCall[]
+  /** 异步分析任务 ID（assistant 消息卡片） */
+  taskId?: string
 }
 
 /** 工作区对话建议项 */
@@ -42,12 +50,14 @@ export const WORKSPACE_CHAT_SUGGESTIONS: ChatSuggestion[] = [
  * AI 工作区会话与对话 composable（US904）
  */
 export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>) {
+  const workspaceContext = useWorkspaceContextStore()
   const sessions = ref<ChatSession[]>([])
   const activeSessionId = ref<number | null>(null)
   const messages = ref<WorkspaceChatMessage[]>([])
   const activeModels = ref<AiModel[]>([])
   const selectedModelId = ref<number | null>(null)
   const analysisId = ref<number | string | null>(null)
+  const sceneMode = ref<SceneMode>(WorkspaceSceneMode.CHAT)
   const isThinking = ref(false)
   const sessionsLoading = ref(false)
   const messagesLoading = ref(false)
@@ -212,7 +222,8 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
             onError: msg => {
               throw new Error(msg)
             }
-          }
+          },
+          sceneMode.value
         )
       } catch (streamErr) {
         if (!streamFailedEarly && messages.value[assistantIdx].content.length > 0) {
@@ -223,7 +234,8 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
           content,
           history,
           sessionId,
-          selectedModelId.value
+          selectedModelId.value,
+          sceneMode.value
         )
         messages.value[assistantIdx].content = res?.reply || '抱歉，我暂时无法回答这个问题。'
         messages.value[assistantIdx].toolCalls = res?.toolCalls || []
@@ -234,6 +246,49 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
       const err = e as Error
       ElMessage.error(`AI 回复失败: ${err.message || '请求错误'}`)
       messages.value[assistantIdx].content = '抱歉，AI 服务暂时不可用，请稍后重试。'
+    } finally {
+      isThinking.value = false
+      scrollToBottom()
+    }
+  }
+
+  /** 绑定分析上下文（#analysisId） */
+  function bindAnalysis(id: number | null) {
+    analysisId.value = id
+    workspaceContext.pinAnalysis(id)
+  }
+
+  /** 提交 SQL 异步分析任务 */
+  async function submitSqlAnalysis(sqlText: string) {
+    const content = sqlText.trim()
+    if (!content || isThinking.value) {
+      return
+    }
+
+    messages.value.push({ role: 'user', content: `\`\`\`sql\n${content}\n\`\`\`` })
+    scrollToBottom()
+    isThinking.value = true
+
+    const assistantIdx = messages.value.length
+    messages.value.push({ role: 'assistant', content: '正在提交血缘分析任务…' })
+
+    try {
+      await ensureSession('SQL 分析')
+      const res = await batchAnalyze([content], '工作区分析')
+      const taskId = res?.taskId as string | undefined
+      messages.value[assistantIdx] = {
+        role: 'assistant',
+        content: taskId ? '分析任务已创建，可在右栏跟踪进度。' : '分析任务已提交。',
+        taskId
+      }
+      if (taskId) {
+        workspaceContext.pinTask(taskId)
+      }
+      await loadSessions()
+    } catch (e) {
+      const err = e as Error
+      ElMessage.error(`提交分析失败: ${err.message || '请求错误'}`)
+      messages.value[assistantIdx].content = '提交分析失败，请稍后重试。'
     } finally {
       isThinking.value = false
       scrollToBottom()
@@ -263,12 +318,15 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
     isThinking,
     sessionsLoading,
     messagesLoading,
+    sceneMode,
     init,
     loadSessions,
     selectSession,
     createSession,
     removeSession,
     sendMessage,
+    submitSqlAnalysis,
+    bindAnalysis,
     clearMessages,
     scrollToBottom
   }

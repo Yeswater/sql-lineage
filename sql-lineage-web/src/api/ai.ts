@@ -96,14 +96,16 @@ export function sendChatMessage(
   message: string,
   history = '[]',
   sessionId?: number | null,
-  modelId?: number | null
+  modelId?: number | null,
+  sceneMode?: string | null
 ) {
   return api.post<ChatReply>('/ai/chat', {
     analysisId,
     message,
     history,
     sessionId,
-    modelId
+    modelId,
+    sceneMode
   })
 }
 

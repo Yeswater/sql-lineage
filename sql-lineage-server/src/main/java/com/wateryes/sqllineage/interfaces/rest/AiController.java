@@ -9,6 +9,7 @@ import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
 import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
 import com.wateryes.sqllineage.application.ai.AiQualityMetricsService;
 import com.wateryes.sqllineage.application.ai.PromptRegistryService;
+import com.wateryes.sqllineage.domain.ai.model.ChatSceneMode;
 import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.interfaces.rest.dto.AiQualityMetricsVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.PromptVersionVO;
@@ -289,7 +290,8 @@ public class AiController {
             return Result.badRequest("消息不能为空");
         }
 
-        return Result.success(aiChatService.chatDetailed(analysisId, sessionId, modelId, message, history));
+        return Result.success(aiChatService.chatDetailed(
+                analysisId, sessionId, modelId, message, history, parseSceneMode(request)));
     }
 
     /**
@@ -329,6 +331,7 @@ public class AiController {
             try {
                 ChatReplyVO result = aiChatService.streamChat(
                         analysisId, sessionId, modelId, message, history,
+                        parseSceneMode(request),
                         chunk -> {
                             try {
                                 emitter.send(SseEmitter.event().data(chunk));
@@ -419,5 +422,12 @@ public class AiController {
                     .build());
         }
         return Result.success(PromptVersionVO.ListResponse.builder().prompts(items).build());
+    }
+
+    private ChatSceneMode parseSceneMode(Map<String, Object> request) {
+        if (request.get("sceneMode") == null) {
+            return ChatSceneMode.CHAT;
+        }
+        return ChatSceneMode.fromCode(request.get("sceneMode").toString());
     }
 }

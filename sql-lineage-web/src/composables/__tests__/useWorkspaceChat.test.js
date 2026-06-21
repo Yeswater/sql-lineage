@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { useWorkspaceChat } from '../useWorkspaceChat'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
 
 vi.mock('../../api/ai', () => ({
   listActiveAiModels: vi.fn().mockResolvedValue([{ id: 1, modelName: 'DeepSeek' }]),
@@ -19,6 +25,10 @@ vi.mock('../../api/chatStream', () => ({
     handlers.onDone({ reply: '流式AI 回复', toolCalls: [] })
     return Promise.resolve()
   })
+}))
+
+vi.mock('../../api/lineage', () => ({
+  batchAnalyze: vi.fn().mockResolvedValue({ taskId: 'task-001' })
 }))
 
 import {
@@ -83,5 +93,12 @@ describe('useWorkspaceChat', () => {
     expect(deleteChatSession).toHaveBeenCalledWith(10)
     expect(chat.sessions.value).toHaveLength(1)
     expect(chat.activeSessionId.value).toBe(20)
+  })
+
+  it('submitSqlAnalysis 应创建任务消息', async () => {
+    const chat = useWorkspaceChat()
+    await chat.submitSqlAnalysis('SELECT 1')
+
+    expect(chat.messages.value.some(m => m.taskId === 'task-001')).toBe(true)
   })
 })

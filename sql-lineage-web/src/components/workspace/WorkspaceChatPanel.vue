@@ -4,13 +4,13 @@
       <div v-if="!messages.length && !messagesLoading" class="workspace-chat__welcome">
         <el-icon :size="40" color="var(--el-color-primary)"><ChatDotRound /></el-icon>
         <h3>SQL 血缘分析助手</h3>
-        <p class="workspace-chat__welcome-tip">您可以问我以下问题：</p>
+        <p class="workspace-chat__welcome-tip">您可以问我以下问题，或切换到「分析 SQL」提交异步任务：</p>
         <div class="workspace-chat__suggestions">
           <div
             v-for="(item, idx) in suggestions"
             :key="idx"
             class="suggestion-item"
-            @click="emit('send', item.text)"
+            @click="emit('suggest', item.text, item.mode)"
           >
             <el-icon :size="14"><QuestionFilled /></el-icon>
             {{ item.label }}
@@ -34,8 +34,13 @@
           <div class="message-bubble" v-html="renderChatMarkdown(msg.content)" />
           <AgentToolCallCard
             v-for="(tc, tIdx) in msg.toolCalls || []"
-            :key="tIdx"
+            :key="'tc-' + tIdx"
             :tool-call="tc"
+          />
+          <WorkspaceTaskCard
+            v-if="msg.taskId"
+            :task-id="msg.taskId"
+            @pin="emit('pin-task', msg.taskId)"
           />
         </div>
       </div>
@@ -51,74 +56,31 @@
         </div>
       </div>
     </div>
-
-    <div class="workspace-chat__input">
-      <div v-if="analysisId" class="workspace-chat__context">
-        <el-tag size="small" type="info" closable @close="emit('clear-analysis')">
-          分析 #{{ analysisId }} 上下文
-        </el-tag>
-      </div>
-      <div class="workspace-chat__input-row">
-        <el-select
-          v-if="activeModels.length"
-          :model-value="selectedModelId"
-          placeholder="模型"
-          size="small"
-          style="width: 140px"
-          clearable
-          @update:model-value="emit('update:selectedModelId', $event)"
-        >
-          <el-option
-            v-for="m in activeModels"
-            :key="m.id"
-            :label="m.modelName"
-            :value="m.id"
-          />
-        </el-select>
-        <el-input
-          :model-value="inputMessage"
-          type="textarea"
-          :rows="2"
-          placeholder="输入您的问题，Enter 发送"
-          :disabled="isThinking"
-          resize="none"
-          @update:model-value="inputMessage = $event"
-          @keydown.enter.exact.prevent="onSend"
-        />
-        <el-button
-          type="primary"
-          :icon="Promotion"
-          :loading="isThinking"
-          :disabled="!inputMessage.trim()"
-          @click="onSend"
-        >
-          发送
-        </el-button>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
-import { ChatDotRound, QuestionFilled, User, Promotion } from '@element-plus/icons-vue'
+import { watch, ref } from 'vue'
+import { ChatDotRound, QuestionFilled, User } from '@element-plus/icons-vue'
 import { renderChatMarkdown } from '../../utils/chatMarkdown'
 import { WORKSPACE_CHAT_SUGGESTIONS } from '../../composables/useWorkspaceChat'
+import { WorkspaceSceneMode } from '../../shared/enums/workspaceSceneMode'
 import AgentToolCallCard from './AgentToolCallCard.vue'
+import WorkspaceTaskCard from './WorkspaceTaskCard.vue'
 
 const props = defineProps({
   messages: { type: Array, default: () => [] },
-  activeModels: { type: Array, default: () => [] },
-  selectedModelId: { type: Number, default: null },
-  analysisId: { type: [Number, String], default: null },
   isThinking: { type: Boolean, default: false },
   messagesLoading: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['send', 'update:selectedModelId', 'clear-analysis'])
+const emit = defineEmits(['pin-task', 'suggest'])
 
-const suggestions = WORKSPACE_CHAT_SUGGESTIONS
-const inputMessage = ref('')
+const suggestions = WORKSPACE_CHAT_SUGGESTIONS.map(s => ({
+  ...s,
+  mode: s.label.includes('影响') ? WorkspaceSceneMode.IMPACT : WorkspaceSceneMode.CHAT
+}))
+
 const messagesRef = ref(null)
 
 watch(
@@ -130,21 +92,12 @@ watch(
   }
 )
 
-function onSend() {
-  const text = inputMessage.value.trim()
-  if (!text) {
-    return
-  }
-  emit('send', text)
-  inputMessage.value = ''
-}
-
 defineExpose({ messagesRef })
 </script>
 
 <style scoped>
 .workspace-chat {
-  height: 100%;
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -281,27 +234,5 @@ defineExpose({ messagesRef })
     opacity: 1;
     transform: scale(1.2);
   }
-}
-
-.workspace-chat__input {
-  flex-shrink: 0;
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding: 10px 12px;
-  background: var(--el-bg-color);
-}
-
-.workspace-chat__context {
-  margin-bottom: 8px;
-}
-
-.workspace-chat__input-row {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.workspace-chat__input-row :deep(.el-textarea__inner) {
-  min-height: 52px !important;
-  font-size: 13px;
 }
 </style>

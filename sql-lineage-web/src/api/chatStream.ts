@@ -30,6 +30,7 @@ export async function streamChatMessage(
   sessionId: number | null | undefined,
   modelId: number | null | undefined,
   handlers: ChatStreamHandlers,
+  sceneMode?: string | null,
   signal?: AbortSignal
 ): Promise<void> {
   const token = localStorage.getItem('token')
@@ -39,7 +40,7 @@ export async function streamChatMessage(
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    body: JSON.stringify({ analysisId, message, history, sessionId, modelId }),
+    body: JSON.stringify({ analysisId, message, history, sessionId, modelId, sceneMode }),
     signal
   })
 

@@ -33,15 +33,15 @@
                 </div>
                 <div class="panel-section__body shortcuts">
                   <el-tag
-                    v-for="item in shortcuts"
-                    :key="item"
+                    v-for="cmd in slashCommands"
+                    :key="cmd.command"
                     size="small"
                     type="info"
                     effect="plain"
                     class="shortcut-tag"
-                    @click="chat.sendMessage(item)"
+                    @click="onShortcut(cmd)"
                   >
-                    {{ item }}
+                    {{ cmd.command }} {{ cmd.label }}
                   </el-tag>
                 </div>
               </div>
@@ -62,13 +62,23 @@
             <main class="ai-workspace-panel ai-workspace-panel--center">
               <WorkspaceChatPanel
                 :messages="chat.messages.value"
+                :is-thinking="chat.isThinking.value"
+                :messages-loading="chat.messagesLoading.value"
+                @pin-task="ctx.pinTask"
+                @suggest="onSuggest"
+              />
+              <WorkspaceComposer
+                ref="composerRef"
+                :scene-mode="chat.sceneMode.value"
                 :active-models="chat.activeModels.value"
                 :selected-model-id="chat.selectedModelId.value"
                 :analysis-id="chat.analysisId.value"
-                :is-thinking="chat.isThinking.value"
-                :messages-loading="chat.messagesLoading.value"
-                @send="chat.sendMessage"
+                :busy="chat.isThinking.value"
+                @update:scene-mode="chat.sceneMode.value = $event"
                 @update:selected-model-id="chat.selectedModelId.value = $event"
+                @send-chat="chat.sendMessage"
+                @submit-analyze="chat.submitSqlAnalysis"
+                @bind-analysis="chat.bindAnalysis"
                 @clear-analysis="chat.analysisId.value = null"
               />
             </main>
@@ -76,14 +86,7 @@
 
           <template #right>
             <aside class="ai-workspace-panel ai-workspace-panel--context">
-              <div class="panel-section panel-section--fill">
-                <div class="panel-section__head">
-                  <span class="panel-section__title">上下文</span>
-                </div>
-                <div class="panel-section__body panel-section__body--empty">
-                  <el-empty description="选中会话或工具调用后将在此展示上下文" :image-size="56" />
-                </div>
-              </div>
+              <WorkspaceFlowPanel :task-id="ctx.activeTaskId" />
             </aside>
           </template>
         </HorizontalSplitPane>
@@ -93,20 +96,36 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import HorizontalSplitPane from '../../components/layout/HorizontalSplitPane.vue'
 import VerticalSplitPane from '../../components/layout/VerticalSplitPane.vue'
 import WorkspaceSessionList from '../../components/workspace/WorkspaceSessionList.vue'
 import WorkspaceChatPanel from '../../components/workspace/WorkspaceChatPanel.vue'
+import WorkspaceComposer from '../../components/workspace/WorkspaceComposer.vue'
+import WorkspaceFlowPanel from '../../components/workspace/WorkspaceFlowPanel.vue'
 import { useWorkspaceChat } from '../../composables/useWorkspaceChat'
+import { useWorkspaceContextStore } from '../../stores/workspaceContext'
+import { WORKSPACE_SLASH_COMMANDS } from '../../shared/enums/workspaceSceneMode'
 
 const chat = useWorkspaceChat()
-
-/** 快捷指令占位（US914 接入真实指令） */
-const shortcuts = ['解释 SQL', '影响分析', '优化建议', '导入预检']
+const ctx = useWorkspaceContextStore()
+const composerRef = ref(null)
+const slashCommands = WORKSPACE_SLASH_COMMANDS
 
 async function onCreateSession() {
   await chat.createSession()
+}
+
+function onShortcut(cmd) {
+  chat.sceneMode.value = cmd.mode
+  composerRef.value?.insertShortcut(cmd.template, cmd.mode)
+}
+
+function onSuggest(text, mode) {
+  if (mode) {
+    chat.sceneMode.value = mode
+  }
+  composerRef.value?.insertShortcut(text, mode)
 }
 
 onMounted(() => {
@@ -144,6 +163,10 @@ onMounted(() => {
   border-radius: 8px 0 0 8px;
 }
 
+.ai-workspace-panel--center {
+  border-radius: 0;
+}
+
 .ai-workspace-panel--context {
   border-radius: 0 8px 8px 0;
 }
@@ -153,10 +176,6 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.panel-section--fill {
-  flex: 1;
 }
 
 .panel-section__head {
@@ -180,12 +199,6 @@ onMounted(() => {
   min-height: 0;
   overflow: auto;
   padding: 12px;
-}
-
-.panel-section__body--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .shortcuts {

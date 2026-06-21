@@ -1,5 +1,6 @@
 package com.wateryes.sqllineage.application.ai;
 
+import com.wateryes.sqllineage.domain.ai.model.ChatSceneMode;
 import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
@@ -70,13 +71,15 @@ public class LineageChatService {
      * 带会话与模型选择的对话
      */
     public String chat(Long analysisId, Long sessionId, Long modelId, String message, String history) {
-        return chatDetailed(analysisId, sessionId, modelId, message, history).getReply();
+        return chatDetailed(analysisId, sessionId, modelId, message, history, ChatSceneMode.CHAT).getReply();
     }
 
     /**
      * 带 Tool 调用元数据的对话
      */
-    public ChatReplyVO chatDetailed(Long analysisId, Long sessionId, Long modelId, String message, String history) {
+    public ChatReplyVO chatDetailed(Long analysisId, Long sessionId, Long modelId, String message, String history,
+                                    ChatSceneMode sceneMode) {
+        ChatSceneMode mode = sceneMode != null ? sceneMode : ChatSceneMode.CHAT;
         chatToolCallRecorder.clear();
         ChatClient client = resolveClient(modelId);
         if (client == null) {
@@ -87,10 +90,11 @@ public class LineageChatService {
             aiChatSessionUseCase.appendMessage(sessionId, "user", message);
         }
         String userContent = buildUserContent(analysisId, message);
+        String systemPrompt = buildSystemPrompt(mode);
 
         String reply = aiApiCallHelper.executeWithRetry(
                 () -> client.prompt()
-                        .system(promptRegistryService.getPrompt(PromptKey.LINEAGE_CHAT))
+                        .system(systemPrompt)
                         .tools(lineageChatToolService)
                         .user(userContent)
                         .call()
@@ -113,7 +117,8 @@ public class LineageChatService {
      * @param onChunk 文本增量回调
      */
     public ChatReplyVO streamChat(Long analysisId, Long sessionId, Long modelId, String message,
-                                  String history, Consumer<String> onChunk) {
+                                  String history, ChatSceneMode sceneMode, Consumer<String> onChunk) {
+        ChatSceneMode mode = sceneMode != null ? sceneMode : ChatSceneMode.CHAT;
         chatToolCallRecorder.clear();
         ChatClient client = resolveClient(modelId);
         if (client == null) {
@@ -124,12 +129,13 @@ public class LineageChatService {
             aiChatSessionUseCase.appendMessage(sessionId, "user", message);
         }
         String userContent = buildUserContent(analysisId, message);
+        String systemPrompt = buildSystemPrompt(mode);
         StringBuilder full = new StringBuilder();
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<Throwable> errorRef = new AtomicReference<>();
 
         Flux<String> flux = client.prompt()
-                .system(promptRegistryService.getPrompt(PromptKey.LINEAGE_CHAT))
+                .system(systemPrompt)
                 .tools(lineageChatToolService)
                 .user(userContent)
                 .stream()
@@ -210,6 +216,10 @@ public class LineageChatService {
                         .content(),
                 "LineageChatService.chatWithMultipleAnalyses",
                 contextBuilder.length() + message.length());
+    }
+
+    private String buildSystemPrompt(ChatSceneMode sceneMode) {
+        return promptRegistryService.getPrompt(PromptKey.LINEAGE_CHAT) + sceneMode.systemSuffix();
     }
 
     private String buildUserContent(Long analysisId, String message) {
