@@ -21,7 +21,19 @@ public enum PromptKey {
     RAG_FEWSHOT("prompt_rag_fewshot", "v1"),
 
     /** Schema 建模 RAG few-shot 模板段 */
-    SCHEMA_RAG_FEWSHOT("prompt_schema_rag_fewshot", "v1");
+    SCHEMA_RAG_FEWSHOT("prompt_schema_rag_fewshot", "v1"),
+
+    /** 审核 Copilot system prompt */
+    AUDIT_COPILOT("prompt_audit_copilot", "v1"),
+
+    /** 血缘影响/溯源叙事 system prompt */
+    LINEAGE_NARRATIVE("prompt_lineage_narrative", "v1"),
+
+    /** 双分析对比解读 system prompt */
+    COMPARE_INTERPRET("prompt_compare_interpret", "v1"),
+
+    /** 运维/流程 AI 诊断 system prompt */
+    OPS_DIAGNOSE("prompt_ops_diagnose", "v1");
 
     private final String configKey;
     private final String defaultVersion;

@@ -86,12 +86,25 @@
 
           <template #right>
             <aside class="ai-workspace-panel ai-workspace-panel--context">
-              <WorkspaceFlowPanel :task-id="ctx.activeTaskId" />
+              <el-tabs v-model="rightTab" class="workspace-right-tabs">
+                <el-tab-pane label="流程" name="flow">
+                  <WorkspaceFlowPanel :task-id="ctx.activeTaskId" @diagnose-task="onDiagnoseTask" />
+                </el-tab-pane>
+                <el-tab-pane label="洞察" name="insight">
+                  <WorkspaceInsightPanel
+                    :analysis-id="chat.analysisId.value ?? ctx.pinnedAnalysisId"
+                  />
+                </el-tab-pane>
+                <el-tab-pane label="工具" name="tools">
+                  <WorkspaceToolsPanel />
+                </el-tab-pane>
+              </el-tabs>
             </aside>
           </template>
         </HorizontalSplitPane>
       </template>
     </HorizontalSplitPane>
+    <OpsDiagnoseDialog ref="diagnoseDialogRef" />
   </div>
 </template>
 
@@ -103,6 +116,9 @@ import WorkspaceSessionList from '../../components/workspace/WorkspaceSessionLis
 import WorkspaceChatPanel from '../../components/workspace/WorkspaceChatPanel.vue'
 import WorkspaceComposer from '../../components/workspace/WorkspaceComposer.vue'
 import WorkspaceFlowPanel from '../../components/workspace/WorkspaceFlowPanel.vue'
+import WorkspaceInsightPanel from '../../components/workspace/WorkspaceInsightPanel.vue'
+import WorkspaceToolsPanel from '../../components/workspace/WorkspaceToolsPanel.vue'
+import OpsDiagnoseDialog from '../../components/ops/OpsDiagnoseDialog.vue'
 import { useWorkspaceChat } from '../../composables/useWorkspaceChat'
 import { useWorkspaceContextStore } from '../../stores/workspaceContext'
 import { WORKSPACE_SLASH_COMMANDS } from '../../shared/enums/workspaceSceneMode'
@@ -110,6 +126,8 @@ import { WORKSPACE_SLASH_COMMANDS } from '../../shared/enums/workspaceSceneMode'
 const chat = useWorkspaceChat()
 const ctx = useWorkspaceContextStore()
 const composerRef = ref(null)
+const diagnoseDialogRef = ref(null)
+const rightTab = ref('flow')
 const slashCommands = WORKSPACE_SLASH_COMMANDS
 
 async function onCreateSession() {
@@ -126,6 +144,10 @@ function onSuggest(text, mode) {
     chat.sceneMode.value = mode
   }
   composerRef.value?.insertShortcut(text, mode)
+}
+
+function onDiagnoseTask(taskId) {
+  diagnoseDialogRef.value?.open({ taskId })
 }
 
 onMounted(() => {
@@ -210,5 +232,28 @@ onMounted(() => {
 
 .shortcut-tag {
   cursor: pointer;
+}
+
+.workspace-right-tabs {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-right-tabs :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.workspace-right-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace-right-tabs :deep(.el-tab-pane) {
+  height: 100%;
 }
 </style>

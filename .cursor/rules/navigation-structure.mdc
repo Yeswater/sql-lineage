@@ -41,6 +41,8 @@ alwaysApply: true
 | 字典管理 | `/settings/admin/dict` | `system:dict:list` |
 | 系统参数 | `/settings/admin/config` | `system:config:list` |
 | 模型资源 | `/settings/admin/ai-model` | `system:aimodel:list` |
+| Prompt 工程台 | `/settings/admin/prompts` | `system:config:list` |
+| RAG 知识治理 | `/settings/admin/knowledge` | `system:config:list` |
 
 - `sys_menu` id **30~38** 保持 `visible=false`（RBAC 按钮权限仍关联），页面路由由静态 `router/settingsRoutes.js` 注册。
 - 旧路径 `/system/*` 重定向至 `/settings/admin/*`。
@@ -73,14 +75,21 @@ meta: { title: '用户管理', hubGroup: 'admin' }
 meta: { title: '外观设置', hubGroup: 'personal' }
 ```
 
-## 6. 开发自检
+## 7. AI 工作区（`/dashboard`）
+
+- 登录默认 landing；三段式布局：`AiWorkspaceLayout`（左会话 / 中 Composer / 右 Tab）
+- 右栏 Tab：**流程**（`WorkspaceFlowPanel`）、**洞察**（`WorkspaceInsightPanel`）、**工具**（`WorkspaceToolsPanel`）
+- 禁止全局悬浮 Chat；会话与 Tool 卡片持久化于 `ai_chat_message`
+- Agent 工具清单文档：`docs/ai/agent-tools.md`；Manifest API：`GET /api/v1/ai/tools/manifest`
+
+## 8. 开发自检
 
 - [ ] 侧栏 DB 仅 **设置中心** 一项（id 22）；30~38 不可见
 - [ ] 新 admin 子页写入 `settingsHubNav.ts` + `settingsRoutes.js`
 - [ ] Hub 子页使用 `AliFormPanel` / `AliListPage`，禁止嵌套 `PageShell`
 - [ ] 同步 `SidebarFallbackMenu.vue`
 
-## 7. 已废弃
+## 9. 已废弃
 
 - 侧栏独立「平台配置」「系统管理」分组
 - Hub 内默认 `el-collapse` 藏说明

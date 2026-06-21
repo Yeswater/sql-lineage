@@ -3,6 +3,11 @@
     <el-tabs v-model="activeTab">
       <el-tab-pane label="单条 SQL" name="sql">
         <el-input v-model="sqlText" type="textarea" :rows="10" placeholder="请输入 SQL 语句..." />
+        <div class="preflight-row">
+          <el-button size="small" :loading="preflightLoading" @click="runPreflight('单条SQL.sql', sqlText)">AI 预检</el-button>
+          <el-switch v-model="strictMode" size="small" active-text="严格模式" inactive-text="宽松" />
+        </div>
+        <ImportPreflightCard v-if="preflightResult" :result="preflightResult" />
         <p class="hint">分析模式与 AI 开关请在「系统设置 → 解析引擎配置」中调整</p>
       </el-tab-pane>
       <el-tab-pane label="Excel" name="excel">
@@ -36,6 +41,7 @@
           </el-form-item>
         </el-form>
         <el-alert type="info" :closable="false" show-icon title="提交后请在侧栏「流程跟踪」查看各文件的分析进度与子任务详情" />
+        <ImportPreflightCard v-if="batchPreflight" :result="batchPreflight" />
       </el-tab-pane>
     </el-tabs>
     <template #footer>
@@ -65,6 +71,8 @@ import { useRouter } from 'vue-router'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { batchAnalyze, importExcelLineage, importSqlFile } from '../../api/lineage'
+import { importPreflight } from '../../api/ai'
+import ImportPreflightCard from './ImportPreflightCard.vue'
 import { notifyFlowTrackingSubmitted } from '../../shared/flowTrackingHint'
 
 const props = defineProps({
@@ -81,6 +89,10 @@ const importing = ref(false)
 const batchFileList = ref([])
 const batchImporting = ref(false)
 const enableAi = ref(true)
+const preflightLoading = ref(false)
+const preflightResult = ref(null)
+const batchPreflight = ref(null)
+const strictMode = ref(false)
 
 const dialogVisible = computed({
   get: () => props.visible,
@@ -95,6 +107,35 @@ function onExcelChange(file) {
 
 function onBatchChange(_file, files) {
   batchFileList.value = files
+  batchPreflight.value = null
+  if (files.length === 1 && files[0]?.raw) {
+    readFilePreview(files[0].raw).then(content => runPreflight(files[0].name, content, 'batch'))
+  }
+}
+
+async function readFilePreview(file) {
+  const text = await file.text()
+  return text.length > 8000 ? text.slice(0, 8000) : text
+}
+
+async function runPreflight(fileName, content, target = 'sql') {
+  if (!content?.trim()) {
+    ElMessage.warning('无内容可预检')
+    return
+  }
+  preflightLoading.value = true
+  try {
+    const res = await importPreflight({ fileName, content, strictMode: strictMode.value })
+    if (target === 'batch') {
+      batchPreflight.value = res
+    } else {
+      preflightResult.value = res
+    }
+  } catch (e) {
+    ElMessage.error(e?.message || '预检失败')
+  } finally {
+    preflightLoading.value = false
+  }
 }
 
 function onBatchRemove(_file, files) {
@@ -175,9 +216,18 @@ function resetAll() {
   batchFileList.value = []
   enableAi.value = true
   activeTab.value = 'sql'
+  preflightResult.value = null
+  batchPreflight.value = null
+  strictMode.value = false
 }
 </script>
 
 <style scoped>
 .hint { margin-top: 8px; font-size: 12px; color: #909399; }
+.preflight-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
 </style>

@@ -1,6 +1,8 @@
 package com.wateryes.sqllineage.application.ai;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatMessageEntity;
@@ -8,9 +10,14 @@ import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatSessio
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AiChatMessageMapper;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.AiChatSessionMapper;
 import com.wateryes.sqllineage.infrastructure.security.SecurityUtils;
+import com.wateryes.sqllineage.interfaces.rest.dto.AiChatMessageVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ChatToolCallVO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -19,12 +26,18 @@ import java.util.List;
 @Service
 public class AiChatSessionUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(AiChatSessionUseCase.class);
+
     private final AiChatSessionMapper sessionMapper;
     private final AiChatMessageMapper messageMapper;
+    private final ObjectMapper objectMapper;
 
-    public AiChatSessionUseCase(AiChatSessionMapper sessionMapper, AiChatMessageMapper messageMapper) {
+    public AiChatSessionUseCase(AiChatSessionMapper sessionMapper,
+                                AiChatMessageMapper messageMapper,
+                                ObjectMapper objectMapper) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -53,6 +66,13 @@ public class AiChatSessionUseCase {
     }
 
     /**
+     * 获取会话消息 VO 列表（含 Tool 调用）
+     */
+    public List<AiChatMessageVO> listMessageVos(Long sessionId) {
+        return listMessages(sessionId).stream().map(this::toVo).toList();
+    }
+
+    /**
      * 获取会话消息
      */
     public List<AiChatMessageEntity> listMessages(Long sessionId) {
@@ -67,11 +87,25 @@ public class AiChatSessionUseCase {
      */
     @Transactional
     public AiChatMessageEntity appendMessage(Long sessionId, String role, String content) {
+        return appendMessage(sessionId, role, content, null, null);
+    }
+
+    /**
+     * 追加消息（含 Tool 调用与任务 ID）
+     *
+     * @param toolCallsJson ChatToolCallVO JSON 数组
+     * @param taskId        异步分析任务 ID
+     */
+    @Transactional
+    public AiChatMessageEntity appendMessage(Long sessionId, String role, String content,
+                                             String toolCallsJson, String taskId) {
         verifySessionOwner(sessionId);
         AiChatMessageEntity msg = AiChatMessageEntity.builder()
                 .sessionId(sessionId)
                 .role(role)
                 .content(content)
+                .toolCallsJson(toolCallsJson)
+                .taskId(taskId)
                 .build();
         messageMapper.insert(msg);
         AiChatSessionEntity touch = new AiChatSessionEntity();
@@ -89,7 +123,31 @@ public class AiChatSessionUseCase {
         sessionMapper.deleteById(sessionId);
     }
 
-  private void verifySessionOwner(Long sessionId) {
+    private AiChatMessageVO toVo(AiChatMessageEntity entity) {
+        return AiChatMessageVO.builder()
+                .id(entity.getId())
+                .role(entity.getRole())
+                .content(entity.getContent())
+                .toolCalls(parseToolCalls(entity.getToolCallsJson()))
+                .taskId(entity.getTaskId())
+                .createdAt(entity.getCreatedAt())
+                .build();
+    }
+
+    private List<ChatToolCallVO> parseToolCalls(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<ChatToolCallVO>>() {
+            });
+        } catch (Exception e) {
+            log.warn("解析 tool_calls_json 失败: {}", e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private void verifySessionOwner(Long sessionId) {
         AiChatSessionEntity session = sessionMapper.selectById(sessionId);
         if (session == null) {
             throw new BusinessException(BizCode.NOT_FOUND, "会话不存在");

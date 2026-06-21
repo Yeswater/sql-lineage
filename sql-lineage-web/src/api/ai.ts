@@ -59,6 +59,15 @@ export interface ChatSession {
   modelId?: number
 }
 
+/** 会话消息（含 Tool 元数据） */
+export interface ChatMessageRow {
+  id?: number
+  role: string
+  content: string
+  toolCalls?: ChatToolCall[]
+  taskId?: string
+}
+
 export function listChatSessions() {
   return api.get<ChatSession[]>('/ai/chat/sessions')
 }
@@ -68,7 +77,7 @@ export function createChatSession(payload: { title?: string; analysisId?: number
 }
 
 export function listChatMessages(sessionId: number) {
-  return api.get<{ role: string; content: string }[]>(`/ai/chat/sessions/${sessionId}/messages`)
+  return api.get<ChatMessageRow[]>(`/ai/chat/sessions/${sessionId}/messages`)
 }
 
 export function deleteChatSession(sessionId: number) {
@@ -175,6 +184,166 @@ export function getAiQualityMetrics() {
 /** Prompt 版本列表（只读） */
 export function listPromptVersions() {
   return api.get('/ai/prompts/versions')
+}
+
+/** 血缘叙事方向 */
+export const LineageNarrativeDirection = {
+  UP: 'UP',
+  DOWN: 'DOWN'
+} as const
+export type LineageNarrativeDirection = (typeof LineageNarrativeDirection)[keyof typeof LineageNarrativeDirection]
+
+/** 血缘叙事报告 */
+export interface LineageNarrative {
+  title: string
+  paragraphs: string[]
+  highlightNodes: string[]
+  truncated?: boolean
+  truncateHint?: string
+}
+
+export function generateLineageNarrative(payload: {
+  tableName: string
+  direction?: LineageNarrativeDirection
+  maxDepth?: number
+}) {
+  return api.post<LineageNarrative>('/ai/lineage/narrative', payload)
+}
+
+/** 审核 Copilot 建议结论 */
+export const AuditCopilotSuggestion = {
+  APPROVE: 'APPROVE',
+  REJECT: 'REJECT',
+  REVIEW: 'REVIEW'
+} as const
+export type AuditCopilotSuggestion = (typeof AuditCopilotSuggestion)[keyof typeof AuditCopilotSuggestion]
+
+export interface AuditCopilotResult {
+  conflictSummary: string
+  suggestion: AuditCopilotSuggestion
+  reasons: string[]
+  citations: string[]
+}
+
+export function fetchAuditCopilot(analysisId: number | string) {
+  return api.post<AuditCopilotResult>('/ai/audit/copilot', { analysisId })
+}
+
+/** 双分析对比解读 */
+export interface CompareInterpretResult {
+  summary: string
+  added: string[]
+  removed: string[]
+  riskNotes: string[]
+}
+
+export function interpretLineageCompare(leftAnalysisId: number | string, rightAnalysisId: number | string) {
+  return api.post<CompareInterpretResult>('/ai/lineage/compare/interpret', { leftAnalysisId, rightAnalysisId })
+}
+
+/** 导入预检问题级别 */
+export const ImportPreflightIssueLevel = {
+  INFO: 'INFO',
+  WARN: 'WARN',
+  ERROR: 'ERROR'
+} as const
+export type ImportPreflightIssueLevel = (typeof ImportPreflightIssueLevel)[keyof typeof ImportPreflightIssueLevel]
+
+export interface ImportPreflightIssue {
+  level: ImportPreflightIssueLevel
+  message: string
+}
+
+export interface ImportPreflightResult {
+  dialectGuess: string
+  estimatedStatements: number
+  recommendation: string
+  issues: ImportPreflightIssue[]
+}
+
+export function importPreflight(payload: { fileName?: string; content: string; strictMode?: boolean }) {
+  return api.post<ImportPreflightResult>('/ai/import/preflight', payload)
+}
+
+/** 洞察严重级别 */
+export const InsightSeverity = {
+  INFO: 'INFO',
+  WARN: 'WARN',
+  CRITICAL: 'CRITICAL'
+} as const
+export type InsightSeverity = (typeof InsightSeverity)[keyof typeof InsightSeverity]
+
+export interface InsightItem {
+  severity: InsightSeverity
+  title: string
+  detail: string
+  actionLink?: string
+}
+
+export function listInsights(context: string) {
+  return api.get<InsightItem[]>('/ai/insights', { params: { context } })
+}
+
+export interface OpsDiagnoseResult {
+  rootCauseGuess: string
+  steps: string[]
+  relatedMetrics: string[]
+}
+
+export function opsDiagnose(payload: { errorLogId?: number; taskId?: string }) {
+  return api.post<OpsDiagnoseResult>('/ai/ops/diagnose', payload)
+}
+
+export interface ToolDefinition {
+  name: string
+  description: string
+  parameters?: Record<string, unknown>
+}
+
+export interface ToolManifest {
+  tools: ToolDefinition[]
+}
+
+export function getToolManifest() {
+  return api.get<ToolManifest>('/ai/tools/manifest')
+}
+
+/** 知识片段范围 */
+export const KnowledgeScope = {
+  CHAT: 'CHAT',
+  LINEAGE: 'LINEAGE',
+  AUDIT: 'AUDIT'
+} as const
+export type KnowledgeScope = (typeof KnowledgeScope)[keyof typeof KnowledgeScope]
+
+export interface KnowledgeChunk {
+  id?: number
+  title: string
+  content: string
+  tags?: string
+  scope?: KnowledgeScope
+  createdAt?: string
+  updatedAt?: string
+}
+
+export function listKnowledgeChunks() {
+  return api.get<KnowledgeChunk[]>('/ai/knowledge/chunks')
+}
+
+export function createKnowledgeChunk(payload: Omit<KnowledgeChunk, 'id'>) {
+  return api.post<KnowledgeChunk>('/ai/knowledge/chunks', payload)
+}
+
+export function updateKnowledgeChunk(id: number, payload: Omit<KnowledgeChunk, 'id'>) {
+  return api.put<KnowledgeChunk>(`/ai/knowledge/chunks/${id}`, payload)
+}
+
+export function deleteKnowledgeChunk(id: number) {
+  return api.delete(`/ai/knowledge/chunks/${id}`)
+}
+
+export function retrieveTestKnowledge(query: string, topK = 3) {
+  return api.post<{ query: string; hits: KnowledgeChunk[] }>('/ai/knowledge/retrieve-test', { query, topK })
 }
 
 export default api

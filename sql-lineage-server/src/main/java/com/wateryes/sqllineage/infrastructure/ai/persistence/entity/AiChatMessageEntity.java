@@ -36,6 +36,14 @@ public class AiChatMessageEntity {
     /** 消息内容 */
     private String content;
 
+    /** Tool 调用 JSON（ChatToolCallVO 数组） */
+    @TableField("tool_calls_json")
+    private String toolCallsJson;
+
+    /** 关联异步分析任务 ID */
+    @TableField("task_id")
+    private String taskId;
+
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

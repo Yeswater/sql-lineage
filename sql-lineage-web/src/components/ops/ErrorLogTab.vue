@@ -32,14 +32,17 @@
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="发生时间" width="160" />
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
+            <el-button text size="small" @click="diagnose(row)">AI 诊断</el-button>
             <el-button text size="small" @click="viewDetail(row)">查看</el-button>
           </template>
         </el-table-column>
       </el-table>
     </TableScrollWrap>
+
+    <OpsDiagnoseDialog ref="diagnoseDialogRef" />
 
     <div v-if="total > 0" class="ops-tab-footer">
       <el-pagination
@@ -62,6 +65,7 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listErrorLogs, retryErrorLog } from '../../api/system'
 import TableScrollWrap from '../layout/TableScrollWrap.vue'
+import OpsDiagnoseDialog from './OpsDiagnoseDialog.vue'
 
 const loading = ref(false)
 const batchRetrying = ref(false)
@@ -72,6 +76,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const filterStatus = ref('')
 const tableWrapRef = ref(null)
+const diagnoseDialogRef = ref(null)
 
 function errorTypeTag(type) {
   const map = { PARSE: 'danger', TIMEOUT: 'warning', NETWORK: 'info', EXECUTION: 'warning' }
@@ -134,6 +139,10 @@ async function retry(id) {
 
 function viewDetail(row) {
   ElMessage.info(`错误详情: ${row.errorMessage}`)
+}
+
+function diagnose(row) {
+  diagnoseDialogRef.value?.open({ errorLogId: row.id, taskId: row.taskId })
 }
 
 onMounted(fetchData)

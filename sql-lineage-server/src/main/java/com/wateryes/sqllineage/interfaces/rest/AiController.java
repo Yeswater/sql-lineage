@@ -20,13 +20,34 @@ import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
 import com.wateryes.sqllineage.application.ai.LineageChatService;
+import com.wateryes.sqllineage.application.ai.AuditCopilotUseCase;
+import com.wateryes.sqllineage.application.ai.ImportPreflightUseCase;
+import com.wateryes.sqllineage.application.lineage.CompareInterpretUseCase;
+import com.wateryes.sqllineage.application.lineage.LineageNarrativeUseCase;
+import com.wateryes.sqllineage.domain.lineage.model.LineageNarrativeDirectionEnum;
+import com.wateryes.sqllineage.interfaces.rest.dto.AuditCopilotVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.CompareInterpretVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ImportPreflightVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.LineageNarrativeVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
-import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatMessageEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.AiChatMessageVO;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatSessionEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import com.wateryes.sqllineage.interfaces.rest.dto.ChatReplyVO;
+import com.wateryes.sqllineage.application.ai.InsightService;
+import com.wateryes.sqllineage.application.ai.KnowledgeChunkUseCase;
+import com.wateryes.sqllineage.application.ai.OpsDiagnoseUseCase;
+import com.wateryes.sqllineage.application.ai.ToolManifestUseCase;
+import com.wateryes.sqllineage.interfaces.rest.dto.InsightVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.KnowledgeChunkDTO;
+import com.wateryes.sqllineage.interfaces.rest.dto.KnowledgeChunkVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.KnowledgeRetrieveTestVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.OpsDiagnoseVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ToolManifestVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -79,6 +100,30 @@ public class AiController {
 
     @Autowired
     private PromptRegistryService promptRegistryService;
+
+    @Autowired
+    private LineageNarrativeUseCase lineageNarrativeUseCase;
+
+    @Autowired
+    private AuditCopilotUseCase auditCopilotUseCase;
+
+    @Autowired
+    private CompareInterpretUseCase compareInterpretUseCase;
+
+    @Autowired
+    private ImportPreflightUseCase importPreflightUseCase;
+
+    @Autowired
+    private OpsDiagnoseUseCase opsDiagnoseUseCase;
+
+    @Autowired
+    private InsightService insightService;
+
+    @Autowired
+    private KnowledgeChunkUseCase knowledgeChunkUseCase;
+
+    @Autowired
+    private ToolManifestUseCase toolManifestUseCase;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -381,8 +426,8 @@ public class AiController {
      * 会话消息列表
      */
     @GetMapping("/chat/sessions/{sessionId}/messages")
-    public Result<List<AiChatMessageEntity>> listChatMessages(@PathVariable Long sessionId) {
-        return Result.success(aiChatSessionUseCase.listMessages(sessionId));
+    public Result<List<AiChatMessageVO>> listChatMessages(@PathVariable Long sessionId) {
+        return Result.success(aiChatSessionUseCase.listMessageVos(sessionId));
     }
 
     /**
@@ -422,6 +467,136 @@ public class AiController {
                     .build());
         }
         return Result.success(PromptVersionVO.ListResponse.builder().prompts(items).build());
+    }
+
+    // ========== M4 场景 AI ==========
+
+    /**
+     * 血缘影响/溯源叙事
+     */
+    @PostMapping("/lineage/narrative")
+    public Result<LineageNarrativeVO> lineageNarrative(@RequestBody Map<String, Object> body) {
+        String tableName = body.get("tableName") != null ? body.get("tableName").toString() : null;
+        LineageNarrativeDirectionEnum direction = LineageNarrativeDirectionEnum.fromCode(
+                body.get("direction") != null ? body.get("direction").toString() : "DOWN");
+        Integer maxDepth = body.get("maxDepth") != null
+                ? Integer.valueOf(body.get("maxDepth").toString()) : null;
+        return Result.success(lineageNarrativeUseCase.generate(tableName, direction, maxDepth));
+    }
+
+    /**
+     * 审核 Copilot 建议
+     */
+    @PostMapping("/audit/copilot")
+    public Result<AuditCopilotVO> auditCopilot(@RequestBody Map<String, Object> body) {
+        if (body.get("analysisId") == null) {
+            return Result.badRequest("analysisId 不能为空");
+        }
+        Long analysisId = Long.valueOf(body.get("analysisId").toString());
+        return Result.success(auditCopilotUseCase.generate(analysisId));
+    }
+
+    /**
+     * 双分析对比 AI 解读
+     */
+    @PostMapping("/lineage/compare/interpret")
+    public Result<CompareInterpretVO> compareInterpret(@RequestBody Map<String, Object> body) {
+        if (body.get("leftAnalysisId") == null || body.get("rightAnalysisId") == null) {
+            return Result.badRequest("leftAnalysisId 与 rightAnalysisId 不能为空");
+        }
+        Long leftId = Long.valueOf(body.get("leftAnalysisId").toString());
+        Long rightId = Long.valueOf(body.get("rightAnalysisId").toString());
+        return Result.success(compareInterpretUseCase.interpret(leftId, rightId));
+    }
+
+    /**
+     * 导入预检
+     */
+    @PostMapping("/import/preflight")
+    public Result<ImportPreflightVO> importPreflight(@RequestBody Map<String, Object> body) {
+        String fileName = body.get("fileName") != null ? body.get("fileName").toString() : null;
+        String content = body.get("content") != null ? body.get("content").toString() : "";
+        boolean strictMode = body.get("strictMode") != null
+                && Boolean.parseBoolean(body.get("strictMode").toString());
+        return Result.success(importPreflightUseCase.preflight(fileName, content, strictMode));
+    }
+
+    // ========== M5 收尾能力 ==========
+
+    /**
+     * 运维/流程 AI 诊断
+     */
+    @PostMapping("/ops/diagnose")
+    public Result<OpsDiagnoseVO> opsDiagnose(@RequestBody Map<String, Object> body) {
+        Long errorLogId = body.get("errorLogId") != null
+                ? Long.valueOf(body.get("errorLogId").toString()) : null;
+        String taskId = body.get("taskId") != null ? body.get("taskId").toString() : null;
+        return Result.success(opsDiagnoseUseCase.diagnose(errorLogId, taskId));
+    }
+
+    /**
+     * 上下文洞察卡片
+     */
+    @GetMapping("/insights")
+    public Result<List<InsightVO>> listInsights(@RequestParam String context) {
+        return Result.success(insightService.listInsights(context));
+    }
+
+    /**
+     * Agent 工具 Manifest
+     */
+    @GetMapping("/tools/manifest")
+    public Result<ToolManifestVO> toolManifest() {
+        return Result.success(toolManifestUseCase.getManifest());
+    }
+
+    /**
+     * 知识片段列表
+     */
+    @GetMapping("/knowledge/chunks")
+    @PreAuthorize("hasRole('admin')")
+    public Result<List<KnowledgeChunkVO>> listKnowledgeChunks() {
+        return Result.success(knowledgeChunkUseCase.listAll());
+    }
+
+    /**
+     * 创建知识片段
+     */
+    @PostMapping("/knowledge/chunks")
+    @PreAuthorize("hasRole('admin')")
+    public Result<KnowledgeChunkVO> createKnowledgeChunk(@Valid @RequestBody KnowledgeChunkDTO body) {
+        return Result.success(knowledgeChunkUseCase.create(body));
+    }
+
+    /**
+     * 更新知识片段
+     */
+    @PutMapping("/knowledge/chunks/{id}")
+    @PreAuthorize("hasRole('admin')")
+    public Result<KnowledgeChunkVO> updateKnowledgeChunk(@PathVariable Long id,
+                                                         @Valid @RequestBody KnowledgeChunkDTO body) {
+        return Result.success(knowledgeChunkUseCase.update(id, body));
+    }
+
+    /**
+     * 删除知识片段
+     */
+    @DeleteMapping("/knowledge/chunks/{id}")
+    @PreAuthorize("hasRole('admin')")
+    public Result<String> deleteKnowledgeChunk(@PathVariable Long id) {
+        knowledgeChunkUseCase.delete(id);
+        return Result.success("已删除");
+    }
+
+    /**
+     * 知识召回测试
+     */
+    @PostMapping("/knowledge/retrieve-test")
+    @PreAuthorize("hasRole('admin')")
+    public Result<KnowledgeRetrieveTestVO> knowledgeRetrieveTest(@RequestBody Map<String, Object> body) {
+        String query = body.get("query") != null ? body.get("query").toString() : "";
+        int topK = body.get("topK") != null ? Integer.parseInt(body.get("topK").toString()) : 3;
+        return Result.success(knowledgeChunkUseCase.retrieveTest(query, topK));
     }
 
     private ChatSceneMode parseSceneMode(Map<String, Object> request) {

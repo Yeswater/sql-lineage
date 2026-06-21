@@ -10,7 +10,10 @@ import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysis
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.interfaces.rest.dto.ChatReplyVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.ChatToolCallVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -60,6 +63,9 @@ public class LineageChatService {
     @Autowired
     private LineageRelationMapper relationMapper;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     /**
      * 基于分析上下文进行智能对话（可调用平台 Tool）
      */
@@ -102,12 +108,13 @@ public class LineageChatService {
                 "LineageChatService.chat",
                 userContent.length());
 
+        List<ChatToolCallVO> toolCalls = chatToolCallRecorder.getAndClear();
         if (sessionId != null && reply != null) {
-            aiChatSessionUseCase.appendMessage(sessionId, "assistant", reply);
+            aiChatSessionUseCase.appendMessage(sessionId, "assistant", reply, serializeToolCalls(toolCalls), null);
         }
         return ChatReplyVO.builder()
                 .reply(reply)
-                .toolCalls(chatToolCallRecorder.getAndClear())
+                .toolCalls(toolCalls)
                 .build();
     }
 
@@ -175,13 +182,26 @@ public class LineageChatService {
         }
 
         String reply = full.toString();
+        List<ChatToolCallVO> toolCalls = chatToolCallRecorder.getAndClear();
         if (sessionId != null && !reply.isBlank()) {
-            aiChatSessionUseCase.appendMessage(sessionId, "assistant", reply);
+            aiChatSessionUseCase.appendMessage(sessionId, "assistant", reply, serializeToolCalls(toolCalls), null);
         }
         return ChatReplyVO.builder()
                 .reply(reply)
-                .toolCalls(chatToolCallRecorder.getAndClear())
+                .toolCalls(toolCalls)
                 .build();
+    }
+
+    private String serializeToolCalls(List<ChatToolCallVO> toolCalls) {
+        if (toolCalls == null || toolCalls.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(toolCalls);
+        } catch (JsonProcessingException e) {
+            log.warn("序列化 toolCalls 失败: {}", e.getMessage());
+            return null;
+        }
     }
 
     private ChatClient resolveClient(Long modelId) {

@@ -6,6 +6,7 @@
         <el-button type="primary" @click="showUnifiedImport = true">
           <el-icon><Upload /></el-icon> 导入分析
         </el-button>
+        <el-button @click="compareDialogRef?.open()">分析对比</el-button>
       </div>
 
       <div class="filter-row">
@@ -169,6 +170,7 @@
       @open-json="showJsonImportDialog = true"
     />
     <JsonImportDialog v-model:visible="showJsonImportDialog" @imported="fetchData" />
+    <LineageCompareDialog ref="compareDialogRef" />
   </PageShell>
 </template>
 
@@ -181,6 +183,7 @@ import { listAnalyses, deleteAnalysis } from '../api/lineage'
 import { ElMessage } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 import UnifiedImportDialog from '../components/list/UnifiedImportDialog.vue'
+import LineageCompareDialog from '../components/lineage/LineageCompareDialog.vue'
 import AppPagination from '../components/common/AppPagination.vue'
 import PageShell from '../components/layout/PageShell.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
@@ -224,6 +227,7 @@ const filterSqlType = ref('')
 const filterFixAction = ref('')
 const filterToday = ref(false)
 const showUnifiedImport = ref(false)
+const compareDialogRef = ref(null)
 const showJsonImportDialog = ref(false)
 
 watch(() => route.query, (q) => {

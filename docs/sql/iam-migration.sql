@@ -314,6 +314,8 @@ CREATE TABLE IF NOT EXISTS lineage.ai_chat_message (
     session_id      BIGINT          NOT NULL REFERENCES lineage.ai_chat_session(id) ON DELETE CASCADE,
     role            VARCHAR(16)     NOT NULL,
     content         TEXT            NOT NULL,
+    tool_calls_json TEXT,
+    task_id         VARCHAR(64),
     created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 COMMENT ON TABLE lineage.ai_chat_message IS 'AI 对话消息表';
@@ -321,6 +323,8 @@ COMMENT ON COLUMN lineage.ai_chat_message.id IS '消息 ID';
 COMMENT ON COLUMN lineage.ai_chat_message.session_id IS '会话 ID';
 COMMENT ON COLUMN lineage.ai_chat_message.role IS '角色：user / assistant';
 COMMENT ON COLUMN lineage.ai_chat_message.content IS '消息内容';
+COMMENT ON COLUMN lineage.ai_chat_message.tool_calls_json IS 'Tool 调用 JSON（ChatToolCallVO 数组）';
+COMMENT ON COLUMN lineage.ai_chat_message.task_id IS '关联异步分析任务 ID';
 COMMENT ON COLUMN lineage.ai_chat_message.created_at IS '创建时间';
 
 CREATE TABLE IF NOT EXISTS lineage.sys_api_key (
@@ -466,6 +470,74 @@ COMMENT ON COLUMN lineage.prompt_template.status IS '状态：ACTIVE / INACTIVE'
 COMMENT ON COLUMN lineage.prompt_template.updated_by IS '最后更新人用户名';
 COMMENT ON COLUMN lineage.prompt_template.created_at IS '创建时间';
 COMMENT ON COLUMN lineage.prompt_template.updated_at IS '最后更新时间';
+
+-- US905 修复：持久化 Tool 调用与任务 ID，返回会话时恢复卡片
+ALTER TABLE lineage.ai_chat_message ADD COLUMN IF NOT EXISTS tool_calls_json TEXT;
+ALTER TABLE lineage.ai_chat_message ADD COLUMN IF NOT EXISTS task_id VARCHAR(64);
+COMMENT ON COLUMN lineage.ai_chat_message.tool_calls_json IS 'Tool 调用 JSON（ChatToolCallVO 数组）';
+COMMENT ON COLUMN lineage.ai_chat_message.task_id IS '关联异步分析任务 ID';
+
+-- US912 Prompt 评测
+CREATE TABLE IF NOT EXISTS lineage.prompt_eval_case (
+    id              BIGSERIAL       PRIMARY KEY,
+    prompt_key      VARCHAR(128)    NOT NULL,
+    case_name       VARCHAR(128)    NOT NULL,
+    input_text      TEXT            NOT NULL,
+    expect_keywords VARCHAR(512),
+    builtin         BOOLEAN         NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.prompt_eval_case IS 'Prompt 评测用例表';
+COMMENT ON COLUMN lineage.prompt_eval_case.id IS '主键 ID';
+COMMENT ON COLUMN lineage.prompt_eval_case.prompt_key IS '目标 Prompt 配置键';
+COMMENT ON COLUMN lineage.prompt_eval_case.case_name IS '用例名称';
+COMMENT ON COLUMN lineage.prompt_eval_case.input_text IS '输入文本';
+COMMENT ON COLUMN lineage.prompt_eval_case.expect_keywords IS '期望关键词（逗号分隔）';
+COMMENT ON COLUMN lineage.prompt_eval_case.builtin IS '是否内置用例';
+COMMENT ON COLUMN lineage.prompt_eval_case.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.prompt_eval_case.updated_at IS '最后更新时间';
+
+CREATE TABLE IF NOT EXISTS lineage.prompt_eval_run (
+    id              BIGSERIAL       PRIMARY KEY,
+    prompt_key      VARCHAR(128)    NOT NULL,
+    passed_count    INT             NOT NULL DEFAULT 0,
+    total_count     INT             NOT NULL DEFAULT 0,
+    duration_ms     BIGINT,
+    model_label     VARCHAR(64),
+    result_json     TEXT,
+    triggered_by    VARCHAR(64),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.prompt_eval_run IS 'Prompt 评测运行记录表';
+COMMENT ON COLUMN lineage.prompt_eval_run.id IS '主键 ID';
+COMMENT ON COLUMN lineage.prompt_eval_run.prompt_key IS '目标 Prompt 配置键';
+COMMENT ON COLUMN lineage.prompt_eval_run.passed_count IS '通过用例数';
+COMMENT ON COLUMN lineage.prompt_eval_run.total_count IS '总用例数';
+COMMENT ON COLUMN lineage.prompt_eval_run.duration_ms IS '总耗时毫秒';
+COMMENT ON COLUMN lineage.prompt_eval_run.model_label IS '模型标识';
+COMMENT ON COLUMN lineage.prompt_eval_run.result_json IS '详细结果 JSON';
+COMMENT ON COLUMN lineage.prompt_eval_run.triggered_by IS '触发人';
+COMMENT ON COLUMN lineage.prompt_eval_run.created_at IS '创建时间';
+
+-- US922 知识片段治理
+CREATE TABLE IF NOT EXISTS lineage.ai_knowledge_chunk (
+    id              BIGSERIAL       PRIMARY KEY,
+    title           VARCHAR(256)    NOT NULL,
+    content         TEXT            NOT NULL,
+    tags            VARCHAR(512),
+    scope           VARCHAR(32)     NOT NULL DEFAULT 'LINEAGE',
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.ai_knowledge_chunk IS 'AI 知识片段表';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.id IS '主键 ID';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.title IS '标题';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.content IS '正文';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.tags IS '标签（逗号分隔）';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.scope IS '生效范围：CHAT / LINEAGE / AUDIT';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.ai_knowledge_chunk.updated_at IS '最后更新时间';
 
 -- 设置中心合并（us_8_15）：侧栏仅保留「设置中心」，系统管理子页迁入 Hub 内导航
 UPDATE lineage.sys_menu SET menu_name = '设置中心' WHERE id = 22;

@@ -53,6 +53,12 @@ export const SETTINGS_ADMIN_ROUTES = [
     name: 'SettingsAdminPrompts',
     component: () => import('../views/settings/PromptStudio.vue'),
     meta: { title: 'Prompt 工程台', hubGroup: 'admin' }
+  },
+  {
+    path: 'admin/knowledge',
+    name: 'SettingsAdminKnowledge',
+    component: () => import('../views/settings/admin/KnowledgeGovernance.vue'),
+    meta: { title: 'RAG 知识治理', hubGroup: 'admin' }
   }
 ]
 

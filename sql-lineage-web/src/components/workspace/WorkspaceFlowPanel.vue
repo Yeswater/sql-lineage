@@ -28,22 +28,37 @@
         <router-link :to="{ path: '/flow-tracking', query: { taskId } }">
           <el-button size="small" style="margin-top: 8px">查看完整流程</el-button>
         </router-link>
+        <el-button
+          v-if="hasFailedNode"
+          size="small"
+          type="warning"
+          style="margin-top: 8px; margin-left: 8px"
+          @click="emit('diagnose-task', taskId)"
+        >
+          AI 诊断
+        </el-button>
       </template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { ref, watch, onBeforeUnmount, computed } from 'vue'
 import { getFlowNodes } from '../../api/system'
 
 const props = defineProps({
   taskId: { type: String, default: null }
 })
 
+const emit = defineEmits(['diagnose-task'])
+
 const loading = ref(false)
 const nodes = ref([])
 let pollTimer = null
+
+const hasFailedNode = computed(() =>
+  nodes.value.some(n => ['ERROR', 'FAILED'].includes(String(n.status || '').toUpperCase()))
+)
 
 function shortTaskId(id) {
   if (!id) return '-'

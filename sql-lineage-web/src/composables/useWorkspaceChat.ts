@@ -103,7 +103,9 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
       const rows = await listChatMessages(sessionId)
       messages.value = (rows || []).map(m => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content
+        content: m.content,
+        toolCalls: m.toolCalls?.length ? m.toolCalls : undefined,
+        taskId: m.taskId || undefined
       }))
     } catch {
       messages.value = []

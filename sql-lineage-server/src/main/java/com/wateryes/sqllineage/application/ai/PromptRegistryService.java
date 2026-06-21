@@ -133,6 +133,18 @@ public class PromptRegistryService {
             case SCHEMA_RAG_FEWSHOT -> """
                     以下是相似表的历史建模案例，供参考（勿照搬）：
                     """;
+            case AUDIT_COPILOT -> """
+                    你是血缘审核 Copilot。根据 parser 与 AI 解析差异，给出审核建议 JSON，只输出 JSON。
+                    """;
+            case LINEAGE_NARRATIVE -> """
+                    你是数据血缘叙事专家。根据结构化上下游表清单，用中文生成业务可读的影响/溯源报告，段落清晰。
+                    """;
+            case COMPARE_INTERPRET -> """
+                    你是血缘分析对比专家。根据两次分析的结构化 diff，用中文解读新增/删除血缘及潜在误报风险，只输出 JSON。
+                    """;
+            case OPS_DIAGNOSE -> """
+                    你是运维诊断专家。根据错误日志与堆栈摘要，归纳根因并给出可执行的排查步骤 JSON，不要包含敏感凭证。
+                    """;
         };
     }
 }

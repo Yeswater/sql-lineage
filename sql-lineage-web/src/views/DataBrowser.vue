@@ -44,6 +44,21 @@
               返回全局
             </el-button>
             <el-button
+              v-if="store.hasTableFocus"
+              type="primary"
+              :loading="narrativeLoading"
+              @click="openNarrativeReport(LineageNarrativeDirection.DOWN)"
+            >
+              生成影响报告
+            </el-button>
+            <el-button
+              v-if="store.hasTableFocus"
+              :loading="narrativeLoading"
+              @click="openNarrativeReport(LineageNarrativeDirection.UP)"
+            >
+              生成溯源报告
+            </el-button>
+            <el-button
               :disabled="!store.result || exporting"
               :loading="exporting"
               @click="handleExport"
@@ -289,6 +304,7 @@
       @changed="onDatasourceListChanged"
       @synced="onDatasourceSynced"
     />
+    <LineageNarrativeDialog ref="narrativeDialogRef" />
   </PageShell>
 </template>
 
@@ -302,6 +318,8 @@ import { listDatasources, syncDatasourceMetadata } from '../api/datasource'
 import AllDatasourceMetadataTree from '../components/metadata/AllDatasourceMetadataTree.vue'
 import DatasourceManageDrawer from '../components/datasource/DatasourceManageDrawer.vue'
 import LineageGraphG6 from '../components/lineage/LineageGraphG6.vue'
+import LineageNarrativeDialog from '../components/lineage/LineageNarrativeDialog.vue'
+import { LineageNarrativeDirection } from '../api/ai'
 import { formatBrowseObjectPath } from '../shared/lineageGraphAdapter'
 import {
   buildBrowseListRows,
@@ -329,6 +347,15 @@ const exporting = ref(false)
 const tableGraphRef = ref(null)
 const columnGraphRef = ref(null)
 const globalGraphRef = ref(null)
+const narrativeDialogRef = ref(null)
+const narrativeLoading = ref(false)
+
+function openNarrativeReport(direction) {
+  if (!store.tableName) return
+  narrativeLoading.value = true
+  narrativeDialogRef.value?.open(store.tableName, direction)
+  narrativeLoading.value = false
+}
 
 const displayObjectPath = computed(() =>
   formatBrowseObjectPath(store.schemaName, store.tableName, store.columnName)

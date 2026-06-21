@@ -19,40 +19,53 @@
         </template>
 
         <template #right>
-          <div class="audit-right">
-            <div class="audit-toolbar">
-              <div class="audit-toolbar__meta">
-                <el-tag size="small" type="danger">冲突 {{ conflictCount }} 处</el-tag>
-                <el-tag v-if="reviewRecord?.fixAction" size="small" :type="fixActionTag(reviewRecord.fixAction)">
-                  {{ fixActionLabel(reviewRecord.fixAction) }}
-                </el-tag>
-              </div>
-              <el-button type="primary" @click="openManualDialog">人工审核</el-button>
-            </div>
+          <HorizontalSplitPane
+            class="audit-inner-split"
+            :default-ratio="0.72"
+            :min-left="280"
+            :min-right="240"
+            storage-key="lineage-audit-copilot-split"
+          >
+            <template #left>
+              <div class="audit-right">
+                <div class="audit-toolbar">
+                  <div class="audit-toolbar__meta">
+                    <el-tag size="small" type="danger">冲突 {{ conflictCount }} 处</el-tag>
+                    <el-tag v-if="reviewRecord?.fixAction" size="small" :type="fixActionTag(reviewRecord.fixAction)">
+                      {{ fixActionLabel(reviewRecord.fixAction) }}
+                    </el-tag>
+                  </div>
+                  <el-button type="primary" @click="openManualDialog">人工审核</el-button>
+                </div>
 
-            <VerticalSplitPane
-              class="audit-compare-split"
-              :default-ratio="0.5"
-              :min-top="140"
-              :min-bottom="140"
-              storage-key="lineage-audit-compare-split"
-            >
-              <template #top>
-                <ConflictSideResultPanel
-                  title="解析引擎结果"
-                  :summary="reviewRecord?.parserSummary"
-                  :relations="reviewRecord?.parserRelations || []"
-                />
-              </template>
-              <template #bottom>
-                <ConflictSideResultPanel
-                  title="AI 分析结果"
-                  :summary="reviewRecord?.aiSummary"
-                  :relations="reviewRecord?.aiRelations || []"
-                />
-              </template>
-            </VerticalSplitPane>
-          </div>
+                <VerticalSplitPane
+                  class="audit-compare-split"
+                  :default-ratio="0.5"
+                  :min-top="140"
+                  :min-bottom="140"
+                  storage-key="lineage-audit-compare-split"
+                >
+                  <template #top>
+                    <ConflictSideResultPanel
+                      title="解析引擎结果"
+                      :summary="reviewRecord?.parserSummary"
+                      :relations="reviewRecord?.parserRelations || []"
+                    />
+                  </template>
+                  <template #bottom>
+                    <ConflictSideResultPanel
+                      title="AI 分析结果"
+                      :summary="reviewRecord?.aiSummary"
+                      :relations="reviewRecord?.aiRelations || []"
+                    />
+                  </template>
+                </VerticalSplitPane>
+              </div>
+            </template>
+            <template #right>
+              <AuditCopilotPanel :analysis-id="route.params.id" />
+            </template>
+          </HorizontalSplitPane>
         </template>
       </HorizontalSplitPane>
     </div>
@@ -88,6 +101,7 @@ import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
 import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
 import SqlCodeMirror from '../components/common/SqlCodeMirror.vue'
 import ConflictSideResultPanel from '../components/lineage/ConflictSideResultPanel.vue'
+import AuditCopilotPanel from '../components/lineage/AuditCopilotPanel.vue'
 import { getAnalysisDetail } from '../api/lineage'
 import { manualResolveConflict } from '../api/ai'
 
@@ -207,6 +221,11 @@ onMounted(loadDetail)
 
 .audit-compare-split {
   flex: 1;
+  min-height: 0;
+}
+
+.audit-inner-split {
+  height: 100%;
   min-height: 0;
 }
 

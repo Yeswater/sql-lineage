@@ -379,6 +379,22 @@ print(d['data']['id'])
     -H "Content-Type: application/json" \
     -d '{"message":"ping","history":"[]"}' --max-time 30 | head -c 200)
   assert_true "Chat SSE 流式有响应" "[ -n \"${stream_head}\" ]"
+
+  echo ""
+  echo "【1.7】阶段 9 M5 AI Workspace / 收尾 API"
+
+  local sessions_resp
+  sessions_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/ai/chat/sessions")
+  assert_contains "Chat 会话列表" '"id"' "$sessions_resp"
+
+  local manifest_resp
+  manifest_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/ai/tools/manifest")
+  assert_contains "Tool manifest 含 impactAnalysis" 'impactAnalysis' "$manifest_resp"
+
+  local insights_resp
+  insights_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" \
+    "${BASE_URL}/api/v1/ai/insights?context=analysis:1")
+  assert_contains "Insights 返回数组" '"severity"' "$insights_resp"
 }
 
 # ============================================================================
@@ -405,7 +421,7 @@ test_frontend() {
   echo ""
   echo "【2.2】前端路由页面"
 
-  for route_info in "/:工作台" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings/appearance:外观设置" "/settings/parser:解析引擎" "/settings/ai:AI模型" "/settings/mcp:MCP配置"; do
+  for route_info in "/dashboard:AI工作区" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings/appearance:外观设置" "/settings/parser:解析引擎" "/settings/ai:AI模型" "/settings/mcp:MCP配置"; do
     local route="${route_info%%:*}"
     local name="${route_info##*:}"
     local rc

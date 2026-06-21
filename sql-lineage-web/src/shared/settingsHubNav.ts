@@ -16,7 +16,8 @@ export const HUB_ADMIN_NAV = [
   { path: '/settings/admin/dict', title: '字典管理', perm: 'system:dict:list' },
   { path: '/settings/admin/config', title: '系统参数', perm: 'system:config:list' },
   { path: '/settings/admin/ai-model', title: '模型资源', perm: 'system:aimodel:list' },
-  { path: '/settings/admin/prompts', title: 'Prompt 工程台', perm: 'system:config:list' }
+  { path: '/settings/admin/prompts', title: 'Prompt 工程台', perm: 'system:config:list' },
+  { path: '/settings/admin/knowledge', title: 'RAG 知识治理', perm: 'system:config:list' }
 ] as const
 
 /** 旧 /system/* 路径 → 设置中心 admin 子路径 */
@@ -29,5 +30,6 @@ export const LEGACY_SYSTEM_PATH_MAP: Record<string, string> = {
   dict: '/settings/admin/dict',
   config: '/settings/admin/config',
   'ai-model': '/settings/admin/ai-model',
-  prompts: '/settings/admin/prompts'
+  prompts: '/settings/admin/prompts',
+  knowledge: '/settings/admin/knowledge'
 }

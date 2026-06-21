@@ -133,68 +133,81 @@
           </div>
         </template>
 
-        <!-- 右侧：冲突审核对比 或 血缘图谱 -->
+        <!-- 右侧：冲突审核对比 + Copilot 或 血缘图谱 -->
         <template #right>
           <div v-if="showConflictRightPane" class="detail-right-conflict">
-            <VerticalSplitPane
-              class="detail-right-conflict__split detail-right-split"
-              :default-ratio="0.5"
-              :min-top="160"
-              :min-bottom="160"
-              storage-key="lineage-detail-conflict-split"
+            <HorizontalSplitPane
+              class="detail-right-conflict__outer"
+              :default-ratio="0.68"
+              :min-left="300"
+              :min-right="260"
+              storage-key="lineage-detail-copilot-split"
             >
-              <template #top>
-                <ConflictSideResultPanel
-                  title="解析引擎"
-                  :summary="detail.conflictReview?.parserSummary"
-                  :relations="detail.conflictReview?.parserRelations || []"
-                />
-              </template>
-              <template #bottom>
-                <div class="detail-right-conflict__bottom">
-                  <ConflictSideResultPanel
-                    class="detail-right-conflict__ai-panel"
-                    title="AI 分析"
-                    :summary="detail.conflictReview?.aiSummary"
-                    :relations="detail.conflictReview?.aiRelations || []"
-                  />
-                  <div v-if="reviewBlocked && detail.conflictReview" class="detail-review-footer">
-                    <el-input
-                      v-model="manualComment"
-                      type="textarea"
-                      :rows="2"
-                      placeholder="审核备注（可选）"
-                      size="small"
+              <template #left>
+                <VerticalSplitPane
+                  class="detail-right-conflict__split detail-right-split"
+                  :default-ratio="0.5"
+                  :min-top="160"
+                  :min-bottom="160"
+                  storage-key="lineage-detail-conflict-split"
+                >
+                  <template #top>
+                    <ConflictSideResultPanel
+                      title="解析引擎"
+                      :summary="detail.conflictReview?.parserSummary"
+                      :relations="detail.conflictReview?.parserRelations || []"
                     />
-                    <div class="detail-review-footer__actions">
-                      <el-button
-                        size="small"
-                        type="primary"
-                        :loading="manualSubmitting"
-                        @click="submitManualResolve('PARSER')"
-                      >
-                        采纳解析器
-                      </el-button>
-                      <el-button
-                        size="small"
-                        type="success"
-                        :loading="manualSubmitting"
-                        @click="submitManualResolve('AI')"
-                      >
-                        采纳 AI
-                      </el-button>
-                      <el-button
-                        size="small"
-                        :loading="manualSubmitting"
-                        @click="submitManualResolve('REJECT')"
-                      >
-                        忽略冲突
-                      </el-button>
+                  </template>
+                  <template #bottom>
+                    <div class="detail-right-conflict__bottom">
+                      <ConflictSideResultPanel
+                        class="detail-right-conflict__ai-panel"
+                        title="AI 分析"
+                        :summary="detail.conflictReview?.aiSummary"
+                        :relations="detail.conflictReview?.aiRelations || []"
+                      />
+                      <div v-if="reviewBlocked && detail.conflictReview" class="detail-review-footer">
+                        <el-input
+                          v-model="manualComment"
+                          type="textarea"
+                          :rows="2"
+                          placeholder="审核备注（可选）"
+                          size="small"
+                        />
+                        <div class="detail-review-footer__actions">
+                          <el-button
+                            size="small"
+                            type="primary"
+                            :loading="manualSubmitting"
+                            @click="submitManualResolve('PARSER')"
+                          >
+                            采纳解析器
+                          </el-button>
+                          <el-button
+                            size="small"
+                            type="success"
+                            :loading="manualSubmitting"
+                            @click="submitManualResolve('AI')"
+                          >
+                            采纳 AI
+                          </el-button>
+                          <el-button
+                            size="small"
+                            :loading="manualSubmitting"
+                            @click="submitManualResolve('REJECT')"
+                          >
+                            忽略冲突
+                          </el-button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  </template>
+                </VerticalSplitPane>
               </template>
-            </VerticalSplitPane>
+              <template #right>
+                <AuditCopilotPanel :analysis-id="analysisId" />
+              </template>
+            </HorizontalSplitPane>
           </div>
 
           <div v-else class="detail-right-graph">
@@ -292,6 +305,7 @@ import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import SqlCodeMirror from '../components/common/SqlCodeMirror.vue'
 import ConflictSideResultPanel from '../components/lineage/ConflictSideResultPanel.vue'
+import AuditCopilotPanel from '../components/lineage/AuditCopilotPanel.vue'
 import SchemaSuggestionPanel from '../components/lineage/SchemaSuggestionPanel.vue'
 import { getAnalysisDetail, exportAuditReport } from '../api/lineage'
 import { manualResolveConflict } from '../api/ai'
@@ -743,6 +757,12 @@ onBeforeUnmount(() => {
   padding-left: 4px;
   display: flex;
   flex-direction: column;
+}
+
+.detail-right-conflict__outer {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
 .detail-right-conflict__split {
