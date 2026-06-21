@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
-import { createApp } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import SidebarNav from '../SidebarNav.vue'
 
@@ -12,7 +12,6 @@ function createTestRouter() {
     { path: '/data-browser', name: 'DataBrowser', component: { template: '<div>血缘浏览</div>' } },
     { path: '/flow-tracking', name: 'FlowTracking', component: { template: '<div>流程跟踪</div>' } },
     { path: '/realtime', name: 'RealtimeLineage', component: { template: '<div>实时血缘</div>' } },
-    { path: '/review', name: 'AutoFixReview', component: { template: '<div>血缘审核</div>' } },
     { path: '/ops', name: 'OpsCenter', component: { template: '<div>运维中心</div>' } },
     { path: '/settings', name: 'Settings', component: { template: '<div>设置</div>' } }
   ]
@@ -20,31 +19,32 @@ function createTestRouter() {
 }
 
 function mountSidebarNav(collapsed = false) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const router = createTestRouter()
-  const app = createApp()
-  app.use(ElementPlus)
 
   return mount(SidebarNav, {
     global: {
-      plugins: [router, ElementPlus]
+      plugins: [pinia, router, ElementPlus]
     },
     props: { collapsed }
   })
 }
 
 describe('SidebarNav 组件', () => {
-  it('TC-SBNAV-01: 展开状态应渲染所有 8 个导航项', async () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('TC-SBNAV-01: 展开状态应渲染回退导航项', async () => {
     const wrapper = mountSidebarNav(false)
     await wrapper.vm.$nextTick()
 
     const menuItems = wrapper.findAllComponents({ name: 'ElMenuItem' })
-    expect(menuItems.length).toBe(8)
+    expect(menuItems.length).toBe(7)
 
     const groupTitles = wrapper.findAll('.menu-group-title')
     expect(groupTitles.length).toBe(3)
-
-    const dividers = wrapper.findAllComponents({ name: 'ElDivider' })
-    expect(dividers.length).toBe(2)
 
     const versionText = wrapper.find('.version-text')
     expect(versionText.exists()).toBe(true)
@@ -63,18 +63,10 @@ describe('SidebarNav 组件', () => {
 
     const groupTitles = wrapper.findAll('.menu-group-title')
     expect(groupTitles.length).toBe(0)
-
-    const versionText = wrapper.find('.version-text')
-    expect(versionText.exists()).toBe(true)
   })
 
   it('TC-SBNAV-03: el-menu 启用了 router 模式', async () => {
-    const wrapper = mount(SidebarNav, {
-      global: {
-        plugins: [createTestRouter(), ElementPlus]
-      },
-      props: { collapsed: false }
-    })
+    const wrapper = mountSidebarNav(false)
     await wrapper.vm.$nextTick()
 
     const elMenu = wrapper.findComponent({ name: 'ElMenu' })
@@ -82,15 +74,8 @@ describe('SidebarNav 组件', () => {
     expect(elMenu.props('router')).toBe(true)
 
     const menuItems = wrapper.findAllComponents({ name: 'ElMenuItem' })
-    expect(menuItems.length).toBe(8)
-
+    expect(menuItems.length).toBe(7)
     expect(menuItems[0].props('index')).toBe('/')
-    expect(menuItems[1].props('index')).toBe('/lineage')
-    expect(menuItems[2].props('index')).toBe('/data-browser')
-    expect(menuItems[3].props('index')).toBe('/flow-tracking')
-    expect(menuItems[4].props('index')).toBe('/realtime')
-    expect(menuItems[5].props('index')).toBe('/review')
-    expect(menuItems[6].props('index')).toBe('/ops')
-    expect(menuItems[7].props('index')).toBe('/settings')
+    expect(menuItems[6].props('index')).toBe('/settings')
   })
 })

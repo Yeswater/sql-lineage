@@ -1,67 +1,17 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
-const routes = [
+/** 主布局内静态路由（详情页、设置子页等，不依赖后端菜单） */
+const layoutChildren = [
   {
-    path: '/',
-    name: 'Dashboard',
-    component: () => import('../views/Dashboard.vue'),
-    meta: { title: '工作台' }
-  },
-  {
-    path: '/lineage',
-    name: 'LineageList',
-    component: () => import('../views/LineageList.vue'),
-    meta: { title: '血缘分析' }
-  },
-  {
-    path: '/lineage/:id/audit',
-    name: 'LineageAuditDetail',
-    component: () => import('../views/LineageAuditDetail.vue'),
-    meta: {
-      title: '冲突审核',
-      parent: { title: '血缘分析', path: '/lineage' }
-    }
-  },
-  {
-    path: '/lineage/:id',
-    name: 'LineageDetail',
-    component: () => import('../views/LineageDetail.vue'),
-    meta: {
-      title: '分析详情',
-      parent: { title: '血缘分析', path: '/lineage' }
-    }
-  },
-  {
-    path: '/data-browser',
-    name: 'DataBrowser',
-    component: () => import('../views/DataBrowser.vue'),
-    meta: { title: '血缘浏览' }
-  },
-  {
-    path: '/realtime',
-    name: 'RealtimeLineage',
-    component: () => import('../views/RealtimeLineage.vue'),
-    meta: { title: '实时血缘' }
-  },
-  {
-    path: '/review',
-    redirect: { path: '/lineage' }
-  },
-  {
-    path: '/ops',
-    name: 'OpsCenter',
-    component: () => import('../views/OpsCenter.vue'),
-    meta: { title: '运维中心' }
-  },
-  {
-    path: '/flow-tracking',
-    name: 'FlowTracking',
-    component: () => import('../views/FlowTracking.vue'),
-    meta: { title: '流程跟踪' }
+    path: '',
+    redirect: '/dashboard',
+    meta: { hidden: true }
   },
   {
     path: '/settings',
-    component: () => import('../views/settings/SettingsLayout.vue'),
+    name: 'Settings',
+    component: () => import('../views/settings/index.vue'),
     redirect: '/settings/appearance',
     meta: { title: '系统设置' },
     children: [
@@ -108,12 +58,88 @@ const routes = [
         }
       }
     ]
+  },
+  {
+    path: '/lineage/:id/audit',
+    name: 'LineageAuditDetail',
+    component: () => import('../views/LineageAuditDetail.vue'),
+    meta: {
+      title: '冲突审核',
+      hidden: true,
+      parent: { title: '血缘分析', path: '/lineage' }
+    }
+  },
+  {
+    path: '/lineage/:id',
+    name: 'LineageDetail',
+    component: () => import('../views/LineageDetail.vue'),
+    meta: {
+      title: '分析详情',
+      hidden: true,
+      parent: { title: '血缘分析', path: '/lineage' }
+    }
+  },
+  {
+    path: '/review',
+    redirect: { path: '/lineage' }
+  }
+]
+
+const routes = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('../views/Login.vue'),
+    meta: { public: true, title: '登录' }
+  },
+  {
+    path: '/',
+    name: 'MainLayout',
+    component: () => import('../layout/MainLayout.vue'),
+    children: layoutChildren
   }
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+/** 路由守卫：token 校验与动态路由加载 */
+router.beforeEach(async (to, _from, next) => {
+  const auth = useAuthStore()
+  const hasToken = !!auth.token
+
+  if (hasToken) {
+    if (to.path === '/login') {
+      if (auth.routesGenerated) {
+        next({ path: '/' })
+        return
+      }
+      next()
+      return
+    }
+    if (!auth.routesGenerated) {
+      try {
+        await auth.fetchInfo()
+        await auth.generateRoutes(router)
+        next({ ...to, replace: true })
+      } catch {
+        auth.logout()
+        next({ path: '/login', query: { redirect: to.fullPath } })
+      }
+      return
+    }
+    next()
+    return
+  }
+
+  if (to.meta?.public || to.path === '/login') {
+    next()
+    return
+  }
+
+  next({ path: '/login', query: { redirect: to.fullPath } })
 })
 
 export default router

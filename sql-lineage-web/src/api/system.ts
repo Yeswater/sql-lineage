@@ -1,6 +1,227 @@
 import axios from 'axios'
 import api from './request'
 
+/** MyBatis Plus 分页结构 */
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  size: number
+  current: number
+}
+
+/** 系统用户 */
+export interface SysUser {
+  id?: number
+  deptId?: number
+  username: string
+  nickName?: string
+  password?: string
+  email?: string
+  phone?: string
+  avatar?: string
+  status?: string
+  remark?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** 系统角色 */
+export interface SysRole {
+  id?: number
+  roleName: string
+  roleKey: string
+  orderNum?: number
+  dataScope?: string
+  menuCheckStrictly?: boolean
+  status?: string
+  remark?: string
+}
+
+/** 系统菜单 */
+export interface SysMenu {
+  id?: number
+  parentId?: number
+  menuName: string
+  orderNum?: number
+  path?: string
+  component?: string
+  menuType?: string
+  visible?: boolean
+  status?: string
+  perms?: string
+  icon?: string
+  isFrame?: boolean
+  isCache?: boolean
+  children?: SysMenu[]
+}
+
+/** 系统部门 */
+export interface SysDept {
+  id?: number
+  parentId?: number
+  deptName: string
+  orderNum?: number
+  leader?: string
+  phone?: string
+  email?: string
+  status?: string
+  children?: SysDept[]
+}
+
+/** 系统岗位 */
+export interface SysPost {
+  id?: number
+  postCode: string
+  postName: string
+  orderNum?: number
+  status?: string
+  remark?: string
+}
+
+/** 字典类型 */
+export interface SysDictType {
+  id?: number
+  dictName: string
+  dictType: string
+  status?: string
+  remark?: string
+}
+
+/** 字典数据 */
+export interface SysDictData {
+  id?: number
+  dictType: string
+  dictLabel: string
+  dictValue: string
+  orderNum?: number
+  status?: string
+  remark?: string
+}
+
+// ─── IAM CRUD ───────────────────────────────────────────────
+
+export function pageUsers(pageNum = 1, pageSize = 10, keyword = '') {
+  return api.get<PageResult<SysUser>>('/system/user', { params: { pageNum, pageSize, keyword } })
+}
+
+export function getUser(id: number) {
+  return api.get<SysUser>(`/system/user/${id}`)
+}
+
+export function createUser(data: SysUser) {
+  return api.post<SysUser>('/system/user', data)
+}
+
+export function updateUser(id: number, data: SysUser) {
+  return api.put<SysUser>(`/system/user/${id}`, data)
+}
+
+export function deleteUser(id: number) {
+  return api.delete<void>(`/system/user/${id}`)
+}
+
+export function pageRoles(pageNum = 1, pageSize = 10, keyword = '') {
+  return api.get<PageResult<SysRole>>('/system/role', { params: { pageNum, pageSize, keyword } })
+}
+
+export function listAllRoles() {
+  return api.get<SysRole[]>('/system/role/all')
+}
+
+export function createRole(data: SysRole) {
+  return api.post<SysRole>('/system/role', data)
+}
+
+export function updateRole(id: number, data: SysRole) {
+  return api.put<SysRole>(`/system/role/${id}`, data)
+}
+
+export function deleteRole(id: number) {
+  return api.delete<void>(`/system/role/${id}`)
+}
+
+export function listMenuTree() {
+  return api.get<SysMenu[]>('/system/menu')
+}
+
+export function createMenu(data: SysMenu) {
+  return api.post<SysMenu>('/system/menu', data)
+}
+
+export function updateMenu(id: number, data: SysMenu) {
+  return api.put<SysMenu>(`/system/menu/${id}`, data)
+}
+
+export function deleteMenu(id: number) {
+  return api.delete<void>(`/system/menu/${id}`)
+}
+
+export function listDepts() {
+  return api.get<SysDept[]>('/system/dept')
+}
+
+export function createDept(data: SysDept) {
+  return api.post<SysDept>('/system/dept', data)
+}
+
+export function updateDept(id: number, data: SysDept) {
+  return api.put<SysDept>(`/system/dept/${id}`, data)
+}
+
+export function deleteDept(id: number) {
+  return api.delete<void>(`/system/dept/${id}`)
+}
+
+export function pagePosts(pageNum = 1, pageSize = 10, keyword = '') {
+  return api.get<PageResult<SysPost>>('/system/post', { params: { pageNum, pageSize, keyword } })
+}
+
+export function createPost(data: SysPost) {
+  return api.post<SysPost>('/system/post', data)
+}
+
+export function updatePost(id: number, data: SysPost) {
+  return api.put<SysPost>(`/system/post/${id}`, data)
+}
+
+export function deletePost(id: number) {
+  return api.delete<void>(`/system/post/${id}`)
+}
+
+export function pageDictTypes(pageNum = 1, pageSize = 10, keyword = '') {
+  return api.get<PageResult<SysDictType>>('/system/dict/type', { params: { pageNum, pageSize, keyword } })
+}
+
+export function listDictData(dictType: string) {
+  return api.get<SysDictData[]>(`/system/dict/data/${dictType}`)
+}
+
+export function createDictType(data: SysDictType) {
+  return api.post<SysDictType>('/system/dict/type', data)
+}
+
+export function updateDictType(id: number, data: SysDictType) {
+  return api.put<SysDictType>(`/system/dict/type/${id}`, data)
+}
+
+export function deleteDictType(id: number) {
+  return api.delete<void>(`/system/dict/type/${id}`)
+}
+
+export function createDictData(data: SysDictData) {
+  return api.post<SysDictData>('/system/dict/data', data)
+}
+
+export function updateDictData(id: number, data: SysDictData) {
+  return api.put<SysDictData>(`/system/dict/data/${id}`, data)
+}
+
+export function deleteDictData(id: number) {
+  return api.delete<void>(`/system/dict/data/${id}`)
+}
+
+// ─── 运维中心（原有） ───────────────────────────────────────
+
 interface TaskListParams {
   page?: number
   size?: number

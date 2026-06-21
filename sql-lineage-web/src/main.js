@@ -7,6 +7,7 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
+import { setupHasPermi } from './directives/hasPermi'
 import './styles/variables.css'
 import './styles/dark.css'
 import './styles/table.css'
@@ -19,6 +20,8 @@ app.use(pinia)
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component)
 }
+
+setupHasPermi(app)
 
 app.use(ElementPlus, { locale: zhCn })
 app.use(router)

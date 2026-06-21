@@ -7,55 +7,18 @@
       :collapse-transition="false"
       class="sidebar-menu"
     >
-      <!-- 核心业务分组 -->
-      <div class="menu-group">
-        <div v-if="!collapsed" class="menu-group-title">核心业务</div>
-        <el-menu-item index="/">
-          <el-icon><DataAnalysis /></el-icon>
-          <template #title>工作台</template>
-        </el-menu-item>
-        <el-menu-item index="/lineage">
-          <el-icon><List /></el-icon>
-          <template #title>血缘分析</template>
-        </el-menu-item>
-        <el-menu-item index="/data-browser">
-          <el-icon><Share /></el-icon>
-          <template #title>血缘浏览</template>
-        </el-menu-item>
-        <el-menu-item index="/flow-tracking">
-          <el-icon><Operation /></el-icon>
-          <template #title>流程跟踪</template>
-        </el-menu-item>
-      </div>
-
-      <el-divider class="menu-divider" />
-
-      <!-- 智能分析分组 -->
-      <div class="menu-group">
-        <div v-if="!collapsed" class="menu-group-title">智能分析</div>
-        <el-menu-item index="/realtime">
-          <el-icon><Monitor /></el-icon>
-          <template #title>实时血缘</template>
-        </el-menu-item>
-      </div>
-
-      <el-divider class="menu-divider" />
-
-      <!-- 系统分组 -->
-      <div class="menu-group">
-        <div v-if="!collapsed" class="menu-group-title">系统</div>
-        <el-menu-item index="/ops">
-          <el-icon><Tools /></el-icon>
-          <template #title>运维中心</template>
-        </el-menu-item>
-        <el-menu-item index="/settings">
-          <el-icon><Setting /></el-icon>
-          <template #title>设置</template>
-        </el-menu-item>
-      </div>
+      <template v-if="menus.length">
+        <SidebarMenuItem
+          v-for="menu in menus"
+          :key="menu.id ?? menu.path"
+          :menu="menu"
+        />
+      </template>
+      <template v-else>
+        <SidebarFallbackMenu :collapsed="collapsed" />
+      </template>
     </el-menu>
 
-    <!-- 底部版本号 -->
     <div class="sidebar-footer">
       <span class="version-text">v3.5.0</span>
     </div>
@@ -65,7 +28,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { DataAnalysis, List, Share, Monitor, Tools, Setting, Operation } from '@element-plus/icons-vue'
+import { useAuthStore } from '../../stores/auth'
+import SidebarMenuItem from './SidebarMenuItem.vue'
+import SidebarFallbackMenu from './SidebarFallbackMenu.vue'
 
 defineProps({
   collapsed: {
@@ -75,8 +40,9 @@ defineProps({
 })
 
 const route = useRoute()
+const auth = useAuthStore()
 
-// 当前路由路径（高亮导航）
+const menus = computed(() => auth.dynamicMenus)
 const currentRoute = computed(() => route.path)
 </script>
 
@@ -108,47 +74,24 @@ const currentRoute = computed(() => route.path)
   width: 220px;
 }
 
-/* 侧栏菜单文字颜色 */
-.sidebar-menu .el-menu-item {
+.sidebar-menu :deep(.el-menu-item),
+.sidebar-menu :deep(.el-sub-menu__title) {
   color: var(--color-shell-text-muted-on-deep);
 }
 
-.sidebar-menu .el-menu-item:hover {
+.sidebar-menu :deep(.el-menu-item:hover),
+.sidebar-menu :deep(.el-sub-menu__title:hover) {
   color: var(--color-shell-text-on-deep);
   background: rgba(255, 255, 255, 0.08);
 }
 
-.sidebar-menu .el-menu-item.is-active {
+.sidebar-menu :deep(.el-menu-item.is-active) {
   color: #409eff;
   background: rgba(64, 158, 255, 0.1);
 }
 
-.menu-group {
-  padding: 4px 0;
-}
-
-.menu-group-title {
-  padding: 8px 16px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-shell-text-muted-on-deep);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.menu-divider {
-  margin: 4px 12px;
-  border-color: rgba(255, 255, 255, 0.06);
-}
-
-/* el-menu-item 在折叠时不显示 Tooltip（防止与自定义 Tooltip 冲突） */
-.sidebar-menu.el-menu--collapse .el-menu-item {
+.sidebar-menu.el-menu--collapse :deep(.el-menu-item) {
   padding: 0 12px;
-}
-
-/* 折叠状态下 el-menu-item 文字显示为图标 */
-.sidebar-menu.el-menu--collapse .el-menu-item .el-icon {
-  color: var(--color-shell-text-muted-on-deep);
 }
 
 .sidebar-footer {
