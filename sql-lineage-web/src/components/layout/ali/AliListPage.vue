@@ -7,12 +7,17 @@
           <slot name="actions" />
         </div>
       </div>
-      <div v-if="$slots.filter" class="ali-list-page__filter">
-        <slot name="filter" />
+    <div v-if="$slots.filter" class="ali-list-page__filter filter-bar__panel">
+      <slot name="filter" />
+      <div v-if="$slots.filterActions" class="filter-bar__actions">
+        <slot name="filterActions" />
       </div>
+    </div>
     </header>
     <div class="ali-list-page__body">
-      <slot />
+      <div class="ali-list-page__table-card">
+        <slot />
+      </div>
     </div>
     <footer v-if="$slots.footer" class="ali-list-page__footer">
       <slot name="footer" />

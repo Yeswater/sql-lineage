@@ -1,6 +1,9 @@
 <template>
-  <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">血缘工作台</div>
+  <el-sub-menu index="submenu-1">
+    <template #title>
+      <el-icon><DataAnalysis /></el-icon>
+      <span>血缘工作台</span>
+    </template>
     <el-menu-item index="/dashboard">
       <el-icon><DataAnalysis /></el-icon>
       <template #title>AI 工作区</template>
@@ -21,53 +24,82 @@
       <el-icon><Monitor /></el-icon>
       <template #title>实时血缘</template>
     </el-menu-item>
-  </div>
+  </el-sub-menu>
 
-  <el-divider class="menu-divider" />
-
-  <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">运维观测</div>
-    <el-menu-item index="/ops">
+  <el-sub-menu index="submenu-20">
+    <template #title>
       <el-icon><Tools /></el-icon>
-      <template #title>运维中心</template>
+      <span>运维中心</span>
+    </template>
+    <el-menu-item index="/ops/error-logs">
+      <el-icon><Warning /></el-icon>
+      <template #title>错误日志</template>
     </el-menu-item>
-  </div>
+    <el-menu-item index="/ops/monitoring">
+      <el-icon><DataLine /></el-icon>
+      <template #title>监控大盘</template>
+    </el-menu-item>
+  </el-sub-menu>
 
-  <el-divider class="menu-divider" />
-
-  <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">设置中心</div>
-    <el-menu-item index="/settings">
+  <el-sub-menu index="submenu-22">
+    <template #title>
       <el-icon><Setting /></el-icon>
-      <template #title>设置中心</template>
-    </el-menu-item>
-  </div>
+      <span>设置中心</span>
+    </template>
+    <el-sub-menu index="submenu-221">
+      <template #title>个人偏好</template>
+      <el-menu-item
+        v-for="item in personalNav"
+        :key="item.path"
+        :index="item.path"
+      >
+        <template #title>{{ item.title }}</template>
+      </el-menu-item>
+    </el-sub-menu>
+    <el-sub-menu v-if="adminNav.length" index="submenu-222">
+      <template #title>系统管理</template>
+      <el-menu-item
+        v-for="item in adminNav"
+        :key="item.path"
+        :index="item.path"
+      >
+        <template #title>{{ item.title }}</template>
+      </el-menu-item>
+    </el-sub-menu>
+  </el-sub-menu>
 </template>
 
 <script setup>
-import { DataAnalysis, List, Share, Monitor, Tools, Setting, Operation } from '@element-plus/icons-vue'
+import {
+  DataAnalysis,
+  List,
+  Share,
+  Monitor,
+  Tools,
+  Setting,
+  Operation,
+  Warning,
+  DataLine
+} from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import { useAuthStore } from '../../stores/auth'
+import { HUB_PERSONAL_NAV, HUB_ADMIN_NAV } from '../../shared/settingsHubNav'
 
 defineProps({
   collapsed: { type: Boolean, default: false }
 })
+
+const auth = useAuthStore()
+const personalNav = HUB_PERSONAL_NAV
+const adminNav = computed(() => {
+  return HUB_ADMIN_NAV.filter((item) => {
+    if (auth.isAdmin) {
+      return true
+    }
+    if (!item.perm) {
+      return true
+    }
+    return auth.permissions.includes(item.perm)
+  })
+})
 </script>
-
-<style scoped>
-.menu-group {
-  padding: 4px 0;
-}
-
-.menu-group-title {
-  padding: 8px 16px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-shell-text-muted-on-deep);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.menu-divider {
-  margin: 4px 12px;
-  border-color: rgba(255, 255, 255, 0.06);
-}
-</style>

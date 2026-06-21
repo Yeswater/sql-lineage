@@ -5,6 +5,8 @@
     </template>
     <template #filter>
       <el-input v-model="keyword" placeholder="搜索字典名称 / 类型" clearable style="width: 240px" @keyup.enter="loadTypes" />
+    </template>
+    <template #filterActions>
       <el-button type="primary" @click="loadTypes">查询</el-button>
     </template>
 
@@ -28,10 +30,11 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" :width="120" fixed="right">
+          <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
-              <el-button text size="small" @click.stop="openTypeDialog(row)">编辑</el-button>
-              <el-button text size="small" type="danger" @click.stop="handleDeleteType(row)">删除</el-button>
+              <div @click.stop>
+                <TableActionMenu v-bind="buildTypeActions(row)" />
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -67,10 +70,9 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" :width="120" fixed="right">
+          <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
-              <el-button text size="small" @click="openDataDialog(row)">编辑</el-button>
-              <el-button text size="small" type="danger" @click="handleDeleteData(row)">删除</el-button>
+              <TableActionMenu v-bind="buildDataActions(row)" />
             </template>
           </el-table-column>
         </el-table>
@@ -126,11 +128,13 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
 import AppPagination from '../../../components/common/AppPagination.vue'
+import TableActionMenu from '../../../components/common/TableActionMenu.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
+import { hasPermi } from '../../../shared/permission'
 import { DEFAULT_PAGE_SIZE } from '../../../shared/pagination'
 import {
   pageDictTypes, listDictData, createDictType, updateDictType, deleteDictType,
@@ -240,15 +244,45 @@ async function handleSaveData() {
   }
 }
 
+/** 构建字典类型行操作菜单 */
+function buildTypeActions(row: SysDictType) {
+  const primary = hasPermi('system:dict:edit')
+    ? { label: '编辑', onClick: () => openTypeDialog(row) }
+    : null
+  const items = hasPermi('system:dict:remove')
+    ? [{
+        label: '删除',
+        type: 'danger',
+        confirm: `确认删除字典类型「${row.dictName}」？`,
+        onClick: () => handleDeleteType(row)
+      }]
+    : []
+  return { primary, items }
+}
+
+/** 构建字典数据行操作菜单 */
+function buildDataActions(row: SysDictData) {
+  const primary = hasPermi('system:dict:edit')
+    ? { label: '编辑', onClick: () => openDataDialog(row) }
+    : null
+  const items = hasPermi('system:dict:remove')
+    ? [{
+        label: '删除',
+        type: 'danger',
+        confirm: `确认删除字典数据「${row.dictLabel}」？`,
+        onClick: () => handleDeleteData(row)
+      }]
+    : []
+  return { primary, items }
+}
+
 async function handleDeleteType(row: SysDictType) {
-  await ElMessageBox.confirm(`确认删除字典类型「${row.dictName}」？`, '提示', { type: 'warning' })
   await deleteDictType(row.id!)
   ElMessage.success('删除成功')
   loadTypes()
 }
 
 async function handleDeleteData(row: SysDictData) {
-  await ElMessageBox.confirm(`确认删除字典数据「${row.dictLabel}」？`, '提示', { type: 'warning' })
   await deleteDictData(row.id!)
   ElMessage.success('删除成功')
   onTypeSelect(selectedType.value)

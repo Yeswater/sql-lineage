@@ -2,6 +2,7 @@
   <div class="sidebar-container" :class="{ collapsed }">
     <el-menu
       :default-active="currentRoute"
+      :default-openeds="defaultOpeneds"
       router
       :collapse="collapsed"
       :collapse-transition="false"
@@ -31,6 +32,7 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import SidebarMenuItem from './SidebarMenuItem.vue'
 import SidebarFallbackMenu from './SidebarFallbackMenu.vue'
+import { collectDefaultOpeneds, FALLBACK_DEFAULT_OPENEDS } from '../../utils/permission'
 
 defineProps({
   collapsed: {
@@ -44,6 +46,9 @@ const auth = useAuthStore()
 
 const menus = computed(() => auth.dynamicMenus)
 const currentRoute = computed(() => route.path)
+const defaultOpeneds = computed(() =>
+  menus.value.length ? collectDefaultOpeneds(menus.value) : FALLBACK_DEFAULT_OPENEDS
+)
 </script>
 
 <style scoped>

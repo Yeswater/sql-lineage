@@ -85,6 +85,17 @@ const layoutChildren = [
   {
     path: '/review',
     redirect: { path: '/lineage' }
+  },
+  {
+    path: '/ops',
+    redirect: (to) => {
+      const tab = to.query?.tab
+      if (tab === 'monitoring' || tab === 'health' || tab === 'thread-pool') {
+        return { path: '/ops/monitoring' }
+      }
+      return { path: '/ops/error-logs' }
+    },
+    meta: { hidden: true }
   }
 ]
 

@@ -1,66 +1,61 @@
 <template>
   <PageShell layout="table">
     <template #header>
-      <div class="header-row">
-        <div class="header-left">
-          <strong>流程跟踪</strong>
-          <el-tag type="info" size="small">一次导入 = 一个任务，每条 SQL = 子任务</el-tag>
-        </div>
-        <div class="header-right">
-          <el-select v-model="statusFilter" clearable placeholder="状态" size="small" style="width: 130px">
-            <el-option label="全部" value="" />
-            <el-option label="运行中" value="RUNNING" />
-            <el-option label="已完成" value="COMPLETED" />
-            <el-option label="有失败" value="COMPLETED_WITH_ERRORS" />
-            <el-option label="失败" value="FAILED" />
-            <el-option label="待处理" value="PENDING" />
-          </el-select>
+      <PageHeader
+        title="流程跟踪"
+        subtitle="一次导入 = 一个任务，每条 SQL = 子任务"
+      >
+        <template #actions>
           <el-tag v-if="flowTrackingAutoRefresh" type="success" size="small">自动刷新 10s</el-tag>
-          <el-button size="small" @click="fetchData" :loading="loading">
+          <el-button @click="fetchData" :loading="loading">
             <el-icon><Refresh /></el-icon> 刷新
           </el-button>
-          <el-input
-            v-model="searchTaskId"
-            placeholder="任务 ID"
-            clearable
-            size="small"
-            style="width: 200px"
-            @keyup.enter="fetchData"
-          >
-            <template #prefix><el-icon><Search /></el-icon></template>
-          </el-input>
-        </div>
-      </div>
+        </template>
+      </PageHeader>
+
+      <FilterBar :active-count="statusFilter || searchTaskId ? 1 : 0">
+        <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 130px">
+          <el-option label="全部" value="" />
+          <el-option label="运行中" value="RUNNING" />
+          <el-option label="已完成" value="COMPLETED" />
+          <el-option label="有失败" value="COMPLETED_WITH_ERRORS" />
+          <el-option label="失败" value="FAILED" />
+          <el-option label="待处理" value="PENDING" />
+        </el-select>
+        <el-input
+          v-model="searchTaskId"
+          placeholder="任务 ID"
+          clearable
+          style="width: 200px"
+          @keyup.enter="fetchData"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <template #actions>
+          <el-button type="primary" @click="fetchData">查询</el-button>
+        </template>
+      </FilterBar>
     </template>
 
-    <div class="flow-tracking-root">
-      <HorizontalSplitPane
-        v-if="!isNarrow"
-        class="flow-tracking-main-split"
-        :default-ratio="0.42"
-        storage-key="flow-tracking-main-split"
-        :min-left="360"
-        :min-right="480"
+    <PageCard class="flow-tracking-card">
+      <VerticalSplitPane
+        class="left-split-pane"
+        :default-ratio="0.5"
+        storage-key="flow-tracking-left-split"
       >
-        <template #left>
-          <div class="flow-tracking-left">
-            <VerticalSplitPane
-              class="left-split-pane"
-              :default-ratio="0.5"
-              storage-key="flow-tracking-left-split"
+        <template #top>
+          <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
+            <el-table
+              ref="batchTableRef"
+              :data="filteredTasks"
+              v-loading="loading"
+              stripe
+              size="small"
+              row-key="taskId"
+              highlight-current-row
+              :height="tableHeight"
+              @row-click="onBatchRowClick"
             >
-              <template #top>
-                <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
-                  <el-table
-                    ref="batchTableRef"
-                    :data="filteredTasks"
-                    v-loading="loading"
-                    stripe
-                    row-key="taskId"
-                    highlight-current-row
-                    :height="tableHeight"
-                    @row-click="onBatchRowClick"
-                  >
               <el-table-column label="任务 ID" width="110">
                 <template #default="{ row }">
                   <div class="task-id-cell">
@@ -93,120 +88,28 @@
               <el-table-column prop="createdAt" label="创建时间" width="160">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
-                  </el-table>
-                </TableScrollWrap>
-              </template>
-              <template #bottom>
-                <div class="sub-task-section">
-                  <div class="sub-task-section__header">
-                    <span class="sub-task-section__title">
-                      子任务
-                      <template v-if="selectedBatch">· {{ selectedBatch.taskName }}</template>
-                    </span>
-                  </div>
-                  <FlowTrackingSubTaskList
-                    :batch-task-id="selectedBatchTaskId"
-                    :items="subTasks"
-                    :loading="subTasksLoading"
-                    :selected-sub-task-id="selectedSubTaskId"
-                    @select="onSubTaskSelect"
-                  />
-                </div>
-              </template>
-            </VerticalSplitPane>
-          </div>
+            </el-table>
+          </TableScrollWrap>
         </template>
-        <template #right>
-          <div class="flow-tracking-right">
-            <FlowTrackingDetailPanel
+        <template #bottom>
+          <div class="sub-task-section">
+            <div class="sub-task-section__header">
+              <span class="sub-task-section__title">
+                子任务
+                <template v-if="selectedBatch">· {{ selectedBatch.taskName }}</template>
+              </span>
+            </div>
+            <FlowTrackingSubTaskList
               :batch-task-id="selectedBatchTaskId"
-              :batch-task-name="selectedBatch?.taskName || ''"
-              :sub-task-id="selectedSub?.subTaskId || ''"
-              :analysis-id="selectedSub?.analysisId"
-              :sub-task-sql="selectedSub?.sqlPreview || ''"
-              :sub-task-status="selectedSub?.status || ''"
-              :sub-task-index="selectedSub?.sqlIndex"
-              :sub-task-error="selectedSub?.errorMessage || ''"
+              :items="subTasks"
+              :loading="subTasksLoading"
+              :selected-sub-task-id="selectedSubTaskId"
+              @select="onSubTaskSelect"
             />
           </div>
         </template>
-      </HorizontalSplitPane>
-
-      <div v-else class="flow-tracking-split is-narrow">
-        <div class="flow-tracking-left">
-          <VerticalSplitPane
-            class="left-split-pane"
-            :default-ratio="0.5"
-            storage-key="flow-tracking-left-split"
-          >
-            <template #top>
-              <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
-                <el-table
-                  ref="batchTableRef"
-                  :data="filteredTasks"
-                  v-loading="loading"
-                  stripe
-                  row-key="taskId"
-                  highlight-current-row
-                  :height="tableHeight"
-                  @row-click="onBatchRowClick"
-                >
-                  <el-table-column label="任务 ID" width="110">
-                    <template #default="{ row }">
-                      <div class="task-id-cell">
-                        <span class="task-id-short" :title="row.taskId">{{ shortTaskId(row.taskId) }}</span>
-                        <el-button link type="primary" size="small" @click.stop="copyTaskId(row.taskId)">
-                          复制
-                        </el-button>
-                      </div>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="taskName" label="任务名称" min-width="120" show-overflow-tooltip />
-                  <el-table-column label="进度" min-width="120">
-                    <template #default="{ row }">
-                      <div class="progress-cell">
-                        <el-progress
-                          :percentage="progressPercent(row)"
-                          :status="progressStatus(row)"
-                          :stroke-width="6"
-                          :show-text="false"
-                        />
-                        <span class="progress-text">{{ row.successCount || 0 }}/{{ row.totalCount || 0 }}</span>
-                      </div>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="taskStatus" label="状态" width="90">
-                    <template #default="{ row }">
-                      <el-tag :type="statusType(row.taskStatus)" size="small">{{ taskStatusLabel(row.taskStatus) }}</el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="createdAt" label="创建时间" width="160">
-                    <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-                  </el-table-column>
-                </el-table>
-              </TableScrollWrap>
-            </template>
-            <template #bottom>
-              <div class="sub-task-section">
-                <div class="sub-task-section__header">
-                  <span class="sub-task-section__title">
-                    子任务
-                    <template v-if="selectedBatch">· {{ selectedBatch.taskName }}</template>
-                  </span>
-                </div>
-                <FlowTrackingSubTaskList
-                  :batch-task-id="selectedBatchTaskId"
-                  :items="subTasks"
-                  :loading="subTasksLoading"
-                  :selected-sub-task-id="selectedSubTaskId"
-                  @select="onSubTaskSelect"
-                />
-              </div>
-            </template>
-          </VerticalSplitPane>
-        </div>
-      </div>
-    </div>
+      </VerticalSplitPane>
+    </PageCard>
 
     <template #footer>
       <AppPagination
@@ -217,16 +120,14 @@
       />
     </template>
 
-    <el-drawer
-      v-model="mobileDrawerVisible"
+    <ContextDrawer
+      v-model="detailDrawerVisible"
       :title="drawerTitle"
-      direction="rtl"
       size="min(92vw, 720px)"
-      destroy-on-close
-      class="flow-detail-drawer"
+      storage-key="flow-tracking-detail-drawer-width"
     >
       <FlowTrackingDetailPanel
-        v-if="mobileDrawerVisible && selectedSub"
+        v-if="detailDrawerVisible && selectedSub"
         :batch-task-id="selectedBatchTaskId"
         :batch-task-name="selectedBatch?.taskName || ''"
         :sub-task-id="selectedSub?.subTaskId || ''"
@@ -236,7 +137,7 @@
         :sub-task-index="selectedSub?.sqlIndex"
         :sub-task-error="selectedSub?.errorMessage || ''"
       />
-    </el-drawer>
+    </ContextDrawer>
   </PageShell>
 </template>
 
@@ -254,13 +155,14 @@ import FlowTrackingSubTaskList from '../components/ops/FlowTrackingSubTaskList.v
 import FlowTrackingDetailPanel from '../components/ops/FlowTrackingDetailPanel.vue'
 import AppPagination from '../components/common/AppPagination.vue'
 import PageShell from '../components/layout/PageShell.vue'
+import PageHeader from '../components/layout/PageHeader.vue'
+import FilterBar from '../components/layout/FilterBar.vue'
+import PageCard from '../components/layout/PageCard.vue'
+import ContextDrawer from '../components/layout/ContextDrawer.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
-import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
 import { formatTime } from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
-
-const NARROW_BREAKPOINT = 1200
 
 const route = useRoute()
 const notificationStore = useNotificationStore()
@@ -283,8 +185,7 @@ const selectedSub = ref(null)
 const subTasks = ref([])
 const subTasksLoading = ref(false)
 
-const isNarrow = ref(false)
-const mobileDrawerVisible = ref(false)
+const detailDrawerVisible = ref(false)
 const batchTableRef = ref(null)
 
 let refreshTimer = null
@@ -413,7 +314,7 @@ function clearSelection() {
   selectedSubTaskId.value = ''
   selectedSub.value = null
   subTasks.value = []
-  mobileDrawerVisible.value = false
+  detailDrawerVisible.value = false
 }
 
 async function selectBatch(row, autoPickSub = false) {
@@ -424,7 +325,7 @@ async function selectBatch(row, autoPickSub = false) {
   await loadSubTasks(row.taskId)
   if (autoPickSub && subTasks.value.length) {
     const running = subTasks.value.find(s => s.status === 'RUNNING')
-    selectSubTask(running || subTasks.value[0], isNarrow.value)
+    selectSubTask(running || subTasks.value[0], true)
   }
 }
 
@@ -432,8 +333,8 @@ function selectSubTask(sub, openDrawer = true) {
   if (!sub?.subTaskId) return
   selectedSubTaskId.value = sub.subTaskId
   selectedSub.value = { ...sub }
-  if (isNarrow.value && openDrawer) {
-    mobileDrawerVisible.value = true
+  if (openDrawer) {
+    detailDrawerVisible.value = true
   }
 }
 
@@ -441,19 +342,12 @@ function onBatchRowClick(row) {
   if (row.taskId === selectedBatchTaskId.value) return
   selectedSubTaskId.value = ''
   selectedSub.value = null
-  mobileDrawerVisible.value = false
+  detailDrawerVisible.value = false
   selectBatch(row, false)
 }
 
 function onSubTaskSelect(sub) {
   selectSubTask(sub, true)
-}
-
-function updateViewportMode() {
-  isNarrow.value = window.innerWidth < NARROW_BREAKPOINT
-  if (!isNarrow.value) {
-    mobileDrawerVisible.value = false
-  }
 }
 
 function setupRefreshTimer() {
@@ -470,8 +364,6 @@ onMounted(() => {
   if (route.query.taskId) {
     searchTaskId.value = String(route.query.taskId)
   }
-  updateViewportMode()
-  window.addEventListener('resize', updateViewportMode)
   notificationStore.connectWebSocket()
   fetchData()
   setupRefreshTimer()
@@ -515,66 +407,15 @@ watch(flowNodeUpdateSeq, () => {
 
 onBeforeUnmount(() => {
   if (refreshTimer) clearInterval(refreshTimer)
-  window.removeEventListener('resize', updateViewportMode)
 })
 </script>
 
 <style scoped>
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.header-left,
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.flow-tracking-root {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.flow-tracking-main-split {
+.flow-tracking-card {
   flex: 1;
   min-height: 0;
-}
-
-.flow-tracking-split {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.flow-tracking-left {
   height: 100%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.flow-tracking-split.is-narrow .flow-tracking-left {
-  flex: 1;
-}
-
-.flow-tracking-right {
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  padding: 10px;
-  background: var(--el-fill-color-blank);
+  padding: 12px !important;
 }
 
 .left-split-pane {

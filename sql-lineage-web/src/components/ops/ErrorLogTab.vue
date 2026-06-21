@@ -17,24 +17,34 @@
     </div>
 
     <TableScrollWrap ref="tableWrapRef" v-slot="{ tableHeight }">
-      <el-table :data="errorLogs" v-loading="loading" stripe style="width: 100%" :height="tableHeight">
+      <el-table :data="errorLogs" v-loading="loading" stripe size="small" style="width: 100%" :height="tableHeight">
         <el-table-column prop="id" label="ID" width="60" />
-        <el-table-column prop="taskId" label="任务 ID" width="150" show-overflow-tooltip />
+        <el-table-column prop="taskId" label="任务 ID" width="150" :show-overflow-tooltip="cellOverflowTooltip" />
         <el-table-column prop="errorType" label="错误类型" width="100">
           <template #default="{ row }">
             <el-tag :type="errorTypeTag(row.errorType)" size="small">{{ row.errorType }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="errorMessage" label="错误信息" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="errorMessage" label="错误信息" min-width="200" :show-overflow-tooltip="cellOverflowTooltip" />
         <el-table-column prop="status" label="状态" width="80">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.status)" size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="发生时间" width="160" />
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column prop="createdAt" label="发生时间" width="160">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'PENDING'" text size="small" :loading="retryingId === row.id" @click="retry(row.id)">重试</el-button>
+            <el-button
+              v-if="row.status === 'PENDING'"
+              text
+              size="small"
+              :loading="retryingId === row.id"
+              @click="retry(row.id)"
+            >
+              重试
+            </el-button>
             <el-button text size="small" @click="diagnose(row)">AI 诊断</el-button>
             <el-button text size="small" @click="viewDetail(row)">查看</el-button>
           </template>
@@ -64,6 +74,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listErrorLogs, retryErrorLog } from '../../api/system'
+import { formatTime } from '../../shared/utils'
 import TableScrollWrap from '../layout/TableScrollWrap.vue'
 import OpsDiagnoseDialog from './OpsDiagnoseDialog.vue'
 
@@ -77,6 +88,12 @@ const pageSize = ref(20)
 const filterStatus = ref('')
 const tableWrapRef = ref(null)
 const diagnoseDialogRef = ref(null)
+
+/** 表格溢出预览：限制尺寸，随视口自适应 */
+const cellOverflowTooltip = {
+  popperClass: 'table-cell-tooltip',
+  placement: 'top-start'
+}
 
 function errorTypeTag(type) {
   const map = { PARSE: 'danger', TIMEOUT: 'warning', NETWORK: 'info', EXECUTION: 'warning' }

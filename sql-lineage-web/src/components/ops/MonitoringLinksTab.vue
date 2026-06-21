@@ -103,7 +103,7 @@ const statItems = computed(() => {
       key: 'errors',
       label: '错误数',
       value: stats.value.errorCount ?? 0,
-      link: '/ops?tab=error-logs'
+      link: '/ops/error-logs'
     }
   ]
 })

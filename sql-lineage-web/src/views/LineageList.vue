@@ -1,158 +1,167 @@
 <template>
   <PageShell layout="table">
     <template #header>
-      <div class="header-row">
-        <span class="page-title"><strong>血缘分析</strong></span>
+      <PageHeader title="血缘分析">
+      <template #actions>
         <el-button type="primary" @click="showUnifiedImport = true">
           <el-icon><Upload /></el-icon> 导入分析
         </el-button>
         <el-button @click="compareDialogRef?.open()">分析对比</el-button>
-      </div>
+      </template>
+    </PageHeader>
 
-      <div class="filter-row">
-        <el-input
-          v-model="filterKeyword"
-          placeholder="搜索 SQL / 摘要"
-          clearable
-          style="width: 220px"
-          @keyup.enter="handleSearch"
+    <FilterBar collapsible :active-count="activeFilterCount">
+      <el-input
+        v-model="filterKeyword"
+        placeholder="搜索 SQL / 摘要"
+        clearable
+        style="width: 220px"
+        @keyup.enter="handleSearch"
+      />
+      <el-input
+        v-model="filterTaskId"
+        placeholder="任务 ID"
+        clearable
+        style="width: 160px"
+        @keyup.enter="handleSearch"
+      />
+      <el-select
+        v-model="filterConfidence"
+        placeholder="置信度"
+        clearable
+        style="width: 140px"
+        @change="handleSearch"
+      >
+        <el-option
+          v-for="opt in CONFIDENCE_FILTER_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
         />
-        <el-input
-          v-model="filterTaskId"
-          placeholder="任务 ID"
-          clearable
-          style="width: 160px"
-          @keyup.enter="handleSearch"
+      </el-select>
+      <el-select
+        v-model="filterParseSource"
+        placeholder="解析来源"
+        clearable
+        style="width: 120px"
+        @change="handleSearch"
+      >
+        <el-option
+          v-for="opt in PARSE_SOURCE_FILTER_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
         />
-        <el-select
-          v-model="filterConfidence"
-          placeholder="置信度"
-          clearable
-          style="width: 140px"
-          @change="handleSearch"
-        >
-          <el-option
-            v-for="opt in CONFIDENCE_FILTER_OPTIONS"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </el-select>
-        <el-select
-          v-model="filterParseSource"
-          placeholder="解析来源"
-          clearable
-          style="width: 120px"
-          @change="handleSearch"
-        >
-          <el-option
-            v-for="opt in PARSE_SOURCE_FILTER_OPTIONS"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </el-select>
-        <el-select
-          v-model="filterSqlType"
-          placeholder="SQL 类型"
-          clearable
-          style="width: 110px"
-          @change="handleSearch"
-        >
-          <el-option
-            v-for="opt in SQL_TYPE_FILTER_OPTIONS"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </el-select>
-        <el-select
-          v-model="filterFixAction"
-          placeholder="审核状态"
-          clearable
-          style="width: 120px"
-          @change="handleSearch"
-        >
-          <el-option
-            v-for="opt in AUDIT_STATUS_FILTER_OPTIONS"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </el-select>
+      </el-select>
+      <el-select
+        v-model="filterSqlType"
+        placeholder="SQL 类型"
+        clearable
+        style="width: 110px"
+        @change="handleSearch"
+      >
+        <el-option
+          v-for="opt in SQL_TYPE_FILTER_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        />
+      </el-select>
+      <el-select
+        v-model="filterFixAction"
+        placeholder="审核状态"
+        clearable
+        style="width: 120px"
+        @change="handleSearch"
+      >
+        <el-option
+          v-for="opt in AUDIT_STATUS_FILTER_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        />
+      </el-select>
+      <template #actions>
         <el-button type="primary" @click="handleSearch">筛选</el-button>
         <el-button @click="resetFilters">重置</el-button>
-      </div>
+      </template>
+      </FilterBar>
     </template>
 
-    <TableScrollWrap v-slot="{ tableHeight }">
-      <el-table
-        :data="analyses"
-        v-loading="loading"
-        stripe
-        style="width: 100%"
-        :height="tableHeight"
-        :default-sort="{ prop: 'createdAt', order: 'descending' }"
-      >
-        <el-table-column label="序号" width="60">
-          <template #default="{ $index }">{{ rowIndex($index) }}</template>
-        </el-table-column>
-        <el-table-column prop="sqlType" label="类型" width="76" />
-        <el-table-column prop="confidence" label="置信度" width="96">
-          <template #default="{ row }">
-            <el-tag v-if="row.confidence" size="small" :type="confidenceTagType(row.confidence)">
-              {{ confidenceLabel(row.confidence) }}
-            </el-tag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="parseSource" label="解析来源" width="90">
-          <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
-        </el-table-column>
-        <el-table-column label="冲突信息" :width="COL.conflict" show-overflow-tooltip>
-          <template #default="{ row }">{{ formatConflictInfo(row) }}</template>
-        </el-table-column>
-        <el-table-column label="审核状态" :width="COL.status">
-          <template #default="{ row }">
-            <el-tag size="small" :type="auditStatusTagType(row)">
-              {{ auditStatusLabel(row) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="taskId" label="任务 ID" :width="COL.taskId" show-overflow-tooltip />
-        <el-table-column prop="summary" label="摘要" :min-width="COL_MIN.summary" show-overflow-tooltip />
-        <el-table-column prop="createdAt" label="时间" :width="COL.time" sortable="custom">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              size="small"
-              type="primary"
-              link
-              :disabled="row.reviewRequired"
-              @click="goDetail(row.id)"
-            >
-              查看
-            </el-button>
-            <el-button
-              size="small"
-              type="warning"
-              link
-              :disabled="!canAudit(row)"
-              @click="goAudit(row.id)"
-            >
-              审核
-            </el-button>
-            <el-popconfirm title="确认删除此分析记录？" @confirm="handleDelete(row.id)">
-              <template #reference>
-                <el-button size="small" type="danger" link>删除</el-button>
-              </template>
-            </el-popconfirm>
-          </template>
-        </el-table-column>
-      </el-table>
-    </TableScrollWrap>
+    <PageCard class="page-card__body" :class="tableWidthClass">
+      <TableScrollWrap v-slot="{ tableHeight }">
+        <el-table
+          :key="tableBehaviorVersion"
+          :data="analyses"
+          v-loading="loading"
+          stripe
+          size="small"
+          :style="tableStyle"
+          :height="resolveTableHeight(tableHeight)"
+          :default-sort="{ prop: 'createdAt', order: 'descending' }"
+        >
+          <el-table-column v-if="colVisible('index')" label="序号" :width="colWidth('index', 60)">
+            <template #default="{ $index }">{{ rowIndex($index) }}</template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('sqlType')" prop="sqlType" label="类型" :width="colWidth('sqlType', 76)" />
+          <el-table-column v-if="colVisible('confidence')" prop="confidence" label="置信度" :width="colWidth('confidence', 96)">
+            <template #default="{ row }">
+              <el-tag v-if="row.confidence" size="small" :type="confidenceTagType(row.confidence)">
+                {{ confidenceLabel(row.confidence) }}
+              </el-tag>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('parseSource')" prop="parseSource" label="解析来源" :width="colWidth('parseSource', 90)">
+            <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('conflict')" label="冲突信息" :width="colWidth('conflict', 120)" show-overflow-tooltip>
+            <template #default="{ row }">{{ formatConflictInfo(row) }}</template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('auditStatus')" label="审核状态" :width="colWidth('auditStatus', 88)">
+            <template #default="{ row }">
+              <el-tag size="small" :type="auditStatusTagType(row)">
+                {{ auditStatusLabel(row) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('taskId')" prop="taskId" label="任务 ID" :width="colWidth('taskId', 150)" show-overflow-tooltip />
+          <el-table-column v-if="colVisible('summary')" prop="summary" label="摘要" :min-width="colWidth('summary', 220)" show-overflow-tooltip />
+          <el-table-column v-if="colVisible('createdAt')" prop="createdAt" label="时间" :width="colWidth('createdAt', 160)" sortable="custom">
+            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column v-if="colVisible('actions')" label="操作" :width="actionsColumnWidth" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                text
+                size="small"
+                :disabled="row.reviewRequired"
+                @click="goDetail(row.id)"
+              >
+                查看
+              </el-button>
+              <el-button
+                text
+                size="small"
+                type="warning"
+                :disabled="!canAudit(row)"
+                @click="goAudit(row.id)"
+              >
+                审核
+              </el-button>
+              <el-button
+                text
+                size="small"
+                type="danger"
+                @click="handleDelete(row.id)"
+              >
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </TableScrollWrap>
+    </PageCard>
 
     <template #footer>
       <AppPagination
@@ -161,7 +170,10 @@
         :total="total"
         @change="fetchData"
       />
-      <el-empty v-if="!total && !loading" description="暂无分析记录，点击「导入分析」开始" />
+      <AppEmpty
+        v-if="!total && !loading"
+        description="暂无分析记录，点击「导入分析」开始"
+      />
     </template>
 
     <UnifiedImportDialog
@@ -175,17 +187,21 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { Upload } from '@element-plus/icons-vue'
 import { listAnalyses, deleteAnalysis } from '../api/lineage'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import JsonImportDialog from '../components/json/JsonImportDialog.vue'
 import UnifiedImportDialog from '../components/list/UnifiedImportDialog.vue'
 import LineageCompareDialog from '../components/lineage/LineageCompareDialog.vue'
 import AppPagination from '../components/common/AppPagination.vue'
+import AppEmpty from '../components/common/AppEmpty.vue'
 import PageShell from '../components/layout/PageShell.vue'
+import PageHeader from '../components/layout/PageHeader.vue'
+import PageCard from '../components/layout/PageCard.vue'
+import FilterBar from '../components/layout/FilterBar.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import {
   formatTime,
@@ -205,10 +221,13 @@ import {
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 import { COL, COL_MIN } from '../shared/tableColumns'
 import { useNotificationStore } from '../stores/notificationStore'
+import { useAnalysisStore } from '../stores/analysisStore'
+import { getTablePageBehavior, TablePageKey } from '../shared/tableBehavior'
 
 const route = useRoute()
 const router = useRouter()
 const notificationStore = useNotificationStore()
+const analysisStore = useAnalysisStore()
 const { importProgressMap, flowNodeUpdateSeq } = storeToRefs(notificationStore)
 
 const loading = ref(true)
@@ -229,6 +248,67 @@ const filterToday = ref(false)
 const showUnifiedImport = ref(false)
 const compareDialogRef = ref(null)
 const showJsonImportDialog = ref(false)
+/** 表格行为版本号：每次配置变更后自增，强制 el-table 重渲染 */
+const tableBehaviorVersion = ref(0)
+
+const lineageTableBehavior = computed(() =>
+  getTablePageBehavior(analysisStore.tableBehaviorConfig, TablePageKey.LINEAGE)
+)
+
+const actionsColumnWidth = computed(() => {
+  const col = lineageTableBehavior.value.columns.find((c) => c.key === 'actions')
+  return col?.width || 200
+})
+
+const tableWidthClass = computed(() => {
+  const mode = lineageTableBehavior.value.tableWidthMode
+  if (mode === 'content') {
+    return 'page-card--table-content-fit'
+  }
+  return ''
+})
+
+const tableStyle = computed(() => {
+  const behavior = lineageTableBehavior.value
+  if (behavior.tableWidthMode === 'fixed' && behavior.tableWidth) {
+    return { width: `${behavior.tableWidth}px` }
+  }
+  if (behavior.tableWidthMode === 'content') {
+    return { width: 'auto', maxWidth: '100%' }
+  }
+  return { width: '100%' }
+})
+
+/** 按系统配置解析表格高度 */
+function resolveTableHeight(measured) {
+  const behavior = lineageTableBehavior.value
+  if (behavior.tableHeightMode === 'fixed' && behavior.tableHeight) {
+    return behavior.tableHeight
+  }
+  return measured
+}
+
+/** 从配置读取列宽（px / min-width），兼容 key 映射 */
+function colWidth(key: string, fallbackPx: number, fallbackMin = 0) {
+  const col = lineageTableBehavior.value.columns.find((c) => c.key === key)
+  if (!col) return fallbackPx
+  if (!col.visible) return 0 // 隐藏列宽度 0
+  if (col.minWidth != null) return col.minWidth > 0 ? col.minWidth : fallbackPx
+  return col.width || fallbackPx
+}
+
+/** 列是否在配置中可见 */
+function colVisible(key: string): boolean {
+  const col = lineageTableBehavior.value.columns.find((c) => c.key === key)
+  return col ? col.visible : true
+}
+
+/** 表格行为版本号监听：config 变更后自增 */
+watch(
+  () => analysisStore.tableBehaviorConfig,
+  () => { tableBehaviorVersion.value++ },
+  { deep: true }
+)
 
 watch(() => route.query, (q) => {
   if (q.taskId) filterTaskId.value = String(q.taskId)
@@ -251,6 +331,19 @@ function formatConflictInfo(row) {
 function canAudit(row) {
   return row.confidence === 'CONFLICT' && resolveAuditStatus(row) === 'PENDING'
 }
+
+/** 已激活筛选项数量（折叠态角标） */
+const activeFilterCount = computed(() => {
+  let n = 0
+  if (filterKeyword.value) n++
+  if (filterTaskId.value) n++
+  if (filterConfidence.value) n++
+  if (filterParseSource.value) n++
+  if (filterSqlType.value) n++
+  if (filterFixAction.value) n++
+  if (filterToday.value) n++
+  return n
+})
 
 function goDetail(id) {
   router.push(`/lineage/${id}`)
@@ -308,11 +401,12 @@ async function fetchData() {
 
 async function handleDelete(id) {
   try {
+    await ElMessageBox.confirm('确认删除此分析记录？', '提示', { type: 'warning' })
     await deleteAnalysis(id)
     ElMessage.success('已删除')
     fetchData()
   } catch {
-    /* 拦截器处理 */
+    /* 取消或拦截器处理 */
   }
 }
 
@@ -345,22 +439,3 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.page-title {
-  font-size: 16px;
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-</style>

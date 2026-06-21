@@ -25,10 +25,9 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="COL.actions" fixed="right">
+        <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button v-hasPermi="['system:dept:edit']" text size="small" @click="openDialog(row)">编辑</el-button>
-            <el-button v-hasPermi="['system:dept:remove']" text size="small" type="danger" @click="handleDelete(row)">删除</el-button>
+            <TableActionMenu v-bind="buildRowActions(row)" />
           </template>
         </el-table-column>
       </el-table>
@@ -76,10 +75,12 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
+import TableActionMenu from '../../../components/common/TableActionMenu.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
+import { hasPermi } from '../../../shared/permission'
 import { listDepts, createDept, updateDept, deleteDept, type SysDept } from '../../../api/system'
 
 const loading = ref(false)
@@ -156,8 +157,23 @@ async function handleSave() {
   }
 }
 
+/** 构建行操作菜单 */
+function buildRowActions(row: SysDept) {
+  const primary = hasPermi('system:dept:edit')
+    ? { label: '编辑', onClick: () => openDialog(row) }
+    : null
+  const items = hasPermi('system:dept:remove')
+    ? [{
+        label: '删除',
+        type: 'danger',
+        confirm: `确认删除部门「${row.deptName}」？`,
+        onClick: () => handleDelete(row)
+      }]
+    : []
+  return { primary, items }
+}
+
 async function handleDelete(row: SysDept) {
-  await ElMessageBox.confirm(`确认删除部门「${row.deptName}」？`, '提示', { type: 'warning' })
   await deleteDept(row.id!)
   ElMessage.success('删除成功')
   loadData()

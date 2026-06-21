@@ -3,6 +3,18 @@
     <template #actions>
       <el-button v-hasPermi="['system:aimodel:add']" type="primary" @click="openDialog()">新增模型</el-button>
     </template>
+    <template #filter>
+      <el-input
+        v-model="keyword"
+        placeholder="搜索模型名称 / 编码"
+        clearable
+        style="width: 220px"
+        @keyup.enter="loadData"
+      />
+    </template>
+    <template #filterActions>
+      <el-button type="primary" @click="loadData">查询</el-button>
+    </template>
 
     <el-alert
       v-if="apiUnavailable"
@@ -27,14 +39,22 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="COL.actions" fixed="right">
+        <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button v-hasPermi="['system:aimodel:edit']" text size="small" @click="openDialog(row)">编辑</el-button>
-            <el-button v-hasPermi="['system:aimodel:remove']" text size="small" type="danger" @click="handleDelete(row)">删除</el-button>
+            <TableActionMenu v-bind="buildRowActions(row)" />
           </template>
         </el-table-column>
       </el-table>
     </TableScrollWrap>
+
+    <template #footer>
+      <AppPagination
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :total="total"
+        @change="loadData"
+      />
+    </template>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑模型' : '新增模型'" width="520px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
@@ -70,16 +90,24 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
+import AppPagination from '../../../components/common/AppPagination.vue'
+import TableActionMenu from '../../../components/common/TableActionMenu.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
+import { hasPermi } from '../../../shared/permission'
+import { DEFAULT_PAGE_SIZE } from '../../../shared/pagination'
 import { listAiModelsPage, createAiModel, updateAiModel, deleteAiModel, type AiModel } from '../../../api/ai'
 
 const loading = ref(false)
 const saving = ref(false)
 const apiUnavailable = ref(false)
 const tableData = ref<AiModel[]>([])
+const total = ref(0)
+const pageNum = ref(1)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
+const keyword = ref('')
 const dialogVisible = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -104,10 +132,13 @@ async function loadData() {
   loading.value = true
   apiUnavailable.value = false
   try {
-    tableData.value = (await listAiModelsPage({ pageNum: 1, pageSize: 100 })).records || []
+    const res = await listAiModelsPage({ pageNum: pageNum.value, pageSize: pageSize.value, keyword: keyword.value || undefined })
+    tableData.value = res.records || []
+    total.value = res.total || 0
   } catch {
     apiUnavailable.value = true
     tableData.value = PLACEHOLDER
+    total.value = 0
   } finally {
     loading.value = false
   }
@@ -146,12 +177,27 @@ async function handleSave() {
   }
 }
 
+/** 构建行操作菜单 */
+function buildRowActions(row: AiModel) {
+  const primary = hasPermi('system:aimodel:edit')
+    ? { label: '编辑', onClick: () => openDialog(row) }
+    : null
+  const items = hasPermi('system:aimodel:remove')
+    ? [{
+        label: '删除',
+        type: 'danger',
+        confirm: `确认删除模型「${row.modelName}」？`,
+        onClick: () => handleDelete(row)
+      }]
+    : []
+  return { primary, items }
+}
+
 async function handleDelete(row: AiModel) {
   if (apiUnavailable.value || row.id === 0) {
     ElMessage.info('占位数据不可删除')
     return
   }
-  await ElMessageBox.confirm(`确认删除模型「${row.modelName}」？`, '提示', { type: 'warning' })
   await deleteAiModel(row.id!)
   ElMessage.success('删除成功')
   loadData()
