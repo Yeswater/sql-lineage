@@ -715,6 +715,26 @@ DELETE FROM lineage.sys_role_menu WHERE menu_id IN (2213, 2214, 38, 40, 41);
 DELETE FROM lineage.sys_menu WHERE id IN (2213, 2214, 38, 40, 41);
 UPDATE lineage.sys_menu SET parent_id = 2421 WHERE id = 2215;
 
+-- US933：权限管理 Hub，合并角色/部门/岗位/菜单四菜单
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon, status)
+SELECT 243, 30, '权限管理', 2, 'admin/permission', 'settings/PermissionHub', 'C', TRUE, 'system:role:list', 'Lock', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 243);
+
+UPDATE lineage.sys_menu
+SET path = 'admin/permission', component = 'settings/PermissionHub', visible = TRUE, menu_name = '权限管理', status = 'ACTIVE'
+WHERE id = 243;
+
+UPDATE lineage.sys_menu SET parent_id = 243 WHERE id IN (321, 322, 323, 324);
+
+DELETE FROM lineage.sys_role_menu WHERE menu_id IN (32, 33, 34, 35);
+DELETE FROM lineage.sys_menu WHERE id IN (32, 33, 34, 35);
+
+INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+SELECT 1, 243
+WHERE NOT EXISTS (
+    SELECT 1 FROM lineage.sys_role_menu WHERE role_id = 1 AND menu_id = 243
+);
+
 -- 字典种子
 INSERT INTO lineage.sys_dict_type (dict_name, dict_type, status)
 SELECT '用户状态', 'sys_user_status', 'ACTIVE'

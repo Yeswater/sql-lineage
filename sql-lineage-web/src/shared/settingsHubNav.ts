@@ -12,10 +12,7 @@ export const HUB_AI_PLATFORM_NAV = [
 /** 设置中心 · 系统管理子导航（perm 为空表示登录即可见） */
 export const HUB_ADMIN_NAV = [
   { path: '/settings/admin/user', title: '用户管理', perm: 'system:user:list' },
-  { path: '/settings/admin/role', title: '角色管理', perm: 'system:role:list' },
-  { path: '/settings/admin/menu', title: '菜单管理', perm: 'system:menu:list' },
-  { path: '/settings/admin/dept', title: '部门管理', perm: 'system:dept:list' },
-  { path: '/settings/admin/post', title: '岗位管理', perm: 'system:post:list' },
+  { path: '/settings/admin/permission', title: '权限管理', perm: 'system:role:list' },
   { path: '/settings/admin/dict', title: '字典管理', perm: 'system:dict:list' },
   { path: '/settings/admin/config', title: '系统参数', perm: 'system:config:list' },
   { path: '/settings/admin/table-ui', title: '表格行为', perm: 'system:config:list' }
@@ -24,10 +21,7 @@ export const HUB_ADMIN_NAV = [
 /** 旧 /system/* 路径 → 设置中心 admin 子路径 */
 export const LEGACY_SYSTEM_PATH_MAP: Record<string, string> = {
   user: '/settings/admin/user',
-  role: '/settings/admin/role',
-  menu: '/settings/admin/menu',
-  dept: '/settings/admin/dept',
-  post: '/settings/admin/post',
+  permission: '/settings/admin/permission',
   dict: '/settings/admin/dict',
   config: '/settings/admin/config',
   'ai-model': '/settings/ai-platform?tab=models',
@@ -35,4 +29,12 @@ export const LEGACY_SYSTEM_PATH_MAP: Record<string, string> = {
   knowledge: '/settings/ai-platform?tab=knowledge',
   ai: '/settings/ai-platform?tab=preferences',
   mcp: '/settings/ai-platform?tab=mcp'
+}
+
+/** 权限管理 Hub Tab → query.tab */
+export const PERMISSION_HUB_TAB_PATH_MAP: Record<string, string> = {
+  roles: '/settings/admin/permission?tab=roles',
+  depts: '/settings/admin/permission?tab=depts',
+  posts: '/settings/admin/permission?tab=posts',
+  menus: '/settings/admin/permission?tab=menus'
 }

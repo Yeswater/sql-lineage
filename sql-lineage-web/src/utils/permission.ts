@@ -309,11 +309,32 @@ export function finalizeSidebarMenus(routes: MenuRouter[], auth?: SidebarAuthCon
     menus = [...menus, buildAiPlatformSidebarGroup()]
   }
   const adminGroup = buildAdminSidebarGroup(ctx)
-  if (adminGroup && !hasSidebarMenuId(menus, SidebarMenuId.ADMIN_GROUP)) {
-    menus = [...menus, adminGroup]
+  if (adminGroup) {
+    if (!hasSidebarMenuId(menus, SidebarMenuId.ADMIN_GROUP)) {
+      menus = [...menus, adminGroup]
+    } else {
+      menus = mergeAdminSidebarChildren(menus, adminGroup)
+    }
   }
 
   return menus
+}
+
+/** 用 settingsHubNav 权威子项覆盖后端系统管理分组（避免 DB visible=false 隐藏 Hub 入口） */
+function mergeAdminSidebarChildren(menus: MenuRouter[], adminGroup: MenuRouter): MenuRouter[] {
+  return menus.map((menu) => {
+    if (menu.id === SidebarMenuId.ADMIN_GROUP) {
+      return {
+        ...menu,
+        alwaysShow: true,
+        children: adminGroup.children
+      }
+    }
+    if (menu.children?.length) {
+      return { ...menu, children: mergeAdminSidebarChildren(menu.children, adminGroup) }
+    }
+    return menu
+  })
 }
 
 /** 树中是否已有指定菜单 ID */
@@ -358,10 +379,7 @@ const STATIC_SETTINGS_RELATIVE_PATHS = new Set([
   'mcp-doc',
   'confidence-doc',
   'admin/user',
-  'admin/role',
-  'admin/menu',
-  'admin/dept',
-  'admin/post',
+  'admin/permission',
   'admin/dict',
   'admin/config',
   'admin/table-ui'

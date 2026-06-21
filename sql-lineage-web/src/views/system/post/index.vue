@@ -1,5 +1,5 @@
 <template>
-  <AliListPage title="岗位管理">
+  <AliListPage title="岗位管理" :embedded="embedded">
     <template #actions>
       <el-button v-hasPermi="['system:post:add']" type="primary" @click="openDialog()">新增岗位</el-button>
     </template>
@@ -75,6 +75,11 @@ import { COL, COL_MIN } from '../../../shared/tableColumns'
 import { hasPermi } from '../../../shared/permission'
 import { DEFAULT_PAGE_SIZE } from '../../../shared/pagination'
 import { pagePosts, createPost, updatePost, deletePost, type SysPost } from '../../../api/system'
+
+defineProps({
+  /** 嵌入权限管理 Hub 时隐藏页头 */
+  embedded: { type: Boolean, default: false }
+})
 
 const loading = ref(false)
 const saving = ref(false)

@@ -1,5 +1,5 @@
 <template>
-  <AliListPage title="菜单管理">
+  <AliListPage title="菜单管理" :embedded="embedded">
     <template #actions>
       <el-button v-hasPermi="['system:menu:add']" type="primary" @click="openDialog()">新增菜单</el-button>
     </template>
@@ -188,6 +188,11 @@ import {
 } from '@/shared/menuDragOrder'
 import { pageMenus, listMenuTree, createMenu, updateMenu, deleteMenu, type SysMenu } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
+
+defineProps({
+  /** 嵌入权限管理 Hub 时隐藏页头 */
+  embedded: { type: Boolean, default: false }
+})
 
 const authStore = useAuthStore()
 

@@ -81,4 +81,24 @@ describe('finalizeSidebarMenus', () => {
     expect(buildAiPlatformSidebarGroup().id).toBe(SidebarMenuId.AI_PLATFORM_GROUP)
     expect(buildAdminSidebarGroup({ isAdmin: true, permissions: [] })?.id).toBe(SidebarMenuId.ADMIN_GROUP)
   })
+
+  it('后端已有系统管理分组时用 HUB_ADMIN_NAV 覆盖子菜单（含权限管理）', () => {
+    const routes: MenuRouter[] = [
+      {
+        id: SidebarMenuId.ADMIN_GROUP,
+        path: '',
+        menuType: 'M',
+        meta: { title: '系统管理' },
+        children: [
+          { id: 31, path: 'admin/user', hidden: false, meta: { title: '用户管理' } },
+          { id: 243, path: 'admin/permission', hidden: true, meta: { title: '权限管理' } }
+        ]
+      }
+    ]
+
+    const menus = finalizeSidebarMenus(routes, { isAdmin: true, permissions: [] })
+    const admin = menus.find((m) => m.id === SidebarMenuId.ADMIN_GROUP)
+    expect(admin?.children?.some((c) => c.meta?.title === '权限管理')).toBe(true)
+    expect(admin?.children?.some((c) => c.path === 'admin/permission')).toBe(true)
+  })
 })

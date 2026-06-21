@@ -5,7 +5,9 @@ export const SidebarMenuId = {
   /** 个人偏好目录 */
   PERSONAL_GROUP: 221,
   /** 系统管理目录 */
-  ADMIN_GROUP: 30
+  ADMIN_GROUP: 30,
+  /** 权限管理 Hub */
+  PERMISSION_HUB: 243
 } as const
 
 /** 设置中心静态路由前缀 */

@@ -7,28 +7,10 @@ export const SETTINGS_ADMIN_ROUTES = [
     meta: { title: '用户管理', hubGroup: 'admin' }
   },
   {
-    path: 'admin/role',
-    name: 'SettingsAdminRole',
-    component: () => import('../views/system/role/index.vue'),
-    meta: { title: '角色管理', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/menu',
-    name: 'SettingsAdminMenu',
-    component: () => import('../views/system/menu/index.vue'),
-    meta: { title: '菜单管理', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/dept',
-    name: 'SettingsAdminDept',
-    component: () => import('../views/system/dept/index.vue'),
-    meta: { title: '部门管理', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/post',
-    name: 'SettingsAdminPost',
-    component: () => import('../views/system/post/index.vue'),
-    meta: { title: '岗位管理', hubGroup: 'admin' }
+    path: 'admin/permission',
+    name: 'SettingsAdminPermission',
+    component: () => import('../views/settings/PermissionHub.vue'),
+    meta: { title: '权限管理', hubGroup: 'admin' }
   },
   {
     path: 'admin/dict',
@@ -50,13 +32,9 @@ export const SETTINGS_ADMIN_ROUTES = [
   }
 ]
 
-/** 旧 /system/* 兼容重定向 */
+/** 旧 /system/* 兼容重定向（权限四页已删除，不再重定向） */
 export const LEGACY_SYSTEM_REDIRECTS = [
   { path: '/system/user', redirect: '/settings/admin/user' },
-  { path: '/system/role', redirect: '/settings/admin/role' },
-  { path: '/system/menu', redirect: '/settings/admin/menu' },
-  { path: '/system/dept', redirect: '/settings/admin/dept' },
-  { path: '/system/post', redirect: '/settings/admin/post' },
   { path: '/system/dict', redirect: '/settings/admin/dict' },
   { path: '/system/config', redirect: '/settings/admin/config' },
   {

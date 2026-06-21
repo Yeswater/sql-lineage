@@ -23,6 +23,33 @@ export interface SysUser {
   remark?: string
   createdAt?: string
   updatedAt?: string
+  roleIds?: number[]
+  postIds?: number[]
+  deptName?: string
+}
+
+/** 用户详情（含 RBAC 关联） */
+export interface SysUserDetail {
+  user: SysUser
+  deptId?: number
+  deptName?: string
+  roleIds: number[]
+  postIds: number[]
+}
+
+/** 用户保存请求 */
+export interface SysUserSavePayload {
+  deptId?: number
+  username: string
+  nickName?: string
+  password?: string
+  email?: string
+  phone?: string
+  avatar?: string
+  status?: string
+  remark?: string
+  roleIds?: number[]
+  postIds?: number[]
 }
 
 /** 系统角色 */
@@ -35,6 +62,25 @@ export interface SysRole {
   menuCheckStrictly?: boolean
   status?: string
   remark?: string
+}
+
+/** 角色详情（含菜单与数据权限部门） */
+export interface SysRoleDetail {
+  role: SysRole
+  menuIds: number[]
+  deptIds: number[]
+}
+
+/** 角色菜单授权请求 */
+export interface SysRoleMenuAssignPayload {
+  menuIds: number[]
+  menuCheckStrictly?: boolean
+}
+
+/** 角色数据权限请求 */
+export interface SysRoleDataScopePayload {
+  dataScope: string
+  deptIds?: number[]
 }
 
 /** 系统菜单 */
@@ -108,12 +154,20 @@ export function getUser(id: number) {
   return api.get<SysUser>(`/system/user/${id}`)
 }
 
-export function createUser(data: SysUser) {
+export function getUserDetail(id: number) {
+  return api.get<SysUserDetail>(`/system/user/${id}/detail`)
+}
+
+export function createUser(data: SysUserSavePayload) {
   return api.post<SysUser>('/system/user', data)
 }
 
-export function updateUser(id: number, data: SysUser) {
+export function updateUser(id: number, data: SysUserSavePayload) {
   return api.put<SysUser>(`/system/user/${id}`, data)
+}
+
+export function resetUserPassword(id: number, password: string) {
+  return api.put<void>(`/system/user/${id}/reset-password`, { password })
 }
 
 export function deleteUser(id: number) {
@@ -138,6 +192,18 @@ export function updateRole(id: number, data: SysRole) {
 
 export function deleteRole(id: number) {
   return api.delete<void>(`/system/role/${id}`)
+}
+
+export function getRoleDetail(id: number) {
+  return api.get<SysRoleDetail>(`/system/role/${id}/detail`)
+}
+
+export function assignRoleMenus(id: number, data: SysRoleMenuAssignPayload) {
+  return api.put<void>(`/system/role/${id}/menus`, data)
+}
+
+export function assignRoleDataScope(id: number, data: SysRoleDataScopePayload) {
+  return api.put<void>(`/system/role/${id}/data-scope`, data)
 }
 
 export function pageMenus(pageNum = 1, pageSize = 10, menuName = '', status = '', menuType = '') {
@@ -187,6 +253,10 @@ export function deleteDept(id: number) {
 
 export function pagePosts(pageNum = 1, pageSize = 10, keyword = '') {
   return api.get<PageResult<SysPost>>('/system/post', { params: { pageNum, pageSize, keyword } })
+}
+
+export function listAllPosts() {
+  return api.get<SysPost[]>('/system/post/all')
 }
 
 export function createPost(data: SysPost) {

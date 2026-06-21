@@ -47,10 +47,7 @@ alwaysApply: true
 | menu_name | path | perm |
 |-----------|------|------|
 | 用户管理 | `/settings/admin/user` | `system:user:list` |
-| 角色管理 | `/settings/admin/role` | `system:role:list` |
-| 菜单管理 | `/settings/admin/menu` | `system:menu:list` |
-| 部门管理 | `/settings/admin/dept` | `system:dept:list` |
-| 岗位管理 | `/settings/admin/post` | `system:post:list` |
+| 权限管理 | `/settings/admin/permission` | `system:role:list`（Tab 内按 role/dept/post/menu 细分） |
 | 字典管理 | `/settings/admin/dict` | `system:dict:list` |
 | 系统参数 | `/settings/admin/config` | `system:config:list` |
 | 表格行为 | `/settings/admin/table-ui` | `system:config:list` |
