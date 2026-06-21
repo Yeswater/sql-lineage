@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.ai.suggestion;
 
 import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.application.ai.rag.SchemaModelingRagService;
 import com.wateryes.sqllineage.application.metadata.KnownTableResolver;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
@@ -55,6 +56,9 @@ class SchemaSuggestionUseCaseTest {
     @Mock
     private SchemaSuggestionValidator schemaSuggestionValidator;
 
+    @Mock
+    private SchemaModelingRagService schemaModelingRagService;
+
     @InjectMocks
     private SchemaSuggestionUseCase useCase;
 
@@ -84,9 +88,10 @@ class SchemaSuggestionUseCaseTest {
 
         SchemaSuggestion suggested = new SchemaSuggestion("target", "目标表",
                 List.of(new SchemaSuggestion.SuggestedColumn("id", "BIGINT", true, null)));
-        when(aiSuggestionPort.suggestSchema(eq("target"), anyString(), anyString())).thenReturn(suggested);
+        when(aiSuggestionPort.suggestSchema(eq("target"), anyString(), anyString(), anyString())).thenReturn(suggested);
+        when(schemaModelingRagService.buildFewShotSection(eq("target"), anyString(), any())).thenReturn("");
 
-        UnknownTableResult result = useCase.suggestSchema(1L);
+        UnknownTableResult result = useCase.suggestSchema(1L, true);
 
         assertNotNull(result);
         assertEquals(2, result.getKnownTables().size());
@@ -110,13 +115,13 @@ class SchemaSuggestionUseCaseTest {
                 .thenReturn(Set.of("source", "ref", "target"));
         when(knownTableResolver.isKnownTable(anyString())).thenReturn(true);
 
-        UnknownTableResult result = useCase.suggestSchema(1L);
+        UnknownTableResult result = useCase.suggestSchema(1L, false);
 
         assertNotNull(result);
         assertEquals(3, result.getKnownTables().size());
         assertTrue(result.getUnknownTables().isEmpty());
         assertTrue(result.getSuggestions().isEmpty());
-        verify(aiSuggestionPort, never()).suggestSchema(anyString(), anyString(), anyString());
+        verify(aiSuggestionPort, never()).suggestSchema(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -125,13 +130,15 @@ class SchemaSuggestionUseCaseTest {
         when(analysisMapper.selectById(999L)).thenReturn(null);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> useCase.suggestSchema(999L));
+                () -> useCase.suggestSchema(999L, false));
         assertTrue(ex.getMessage().contains("不存在"));
     }
 
     @Test
     @DisplayName("确认 schema 应创建 ingested_table 并更新日志状态")
     void confirmSchema() {
+        when(analysisMapper.selectById(1L)).thenReturn(analysis);
+        when(metadataUseCase.extractTableNames(anyString())).thenReturn(Set.of("target"));
         AiSuggestionLogEntity logEntity = AiSuggestionLogEntity.builder()
                 .id(1L).analysisId(1L).tableName("target").status("PENDING").build();
         when(suggestionLogMapper.selectList(any())).thenReturn(List.of(logEntity));
@@ -146,6 +153,8 @@ class SchemaSuggestionUseCaseTest {
     @Test
     @DisplayName("忽略 schema 应更新日志状态为 IGNORED")
     void ignoreSchema() {
+        when(analysisMapper.selectById(1L)).thenReturn(analysis);
+        when(metadataUseCase.extractTableNames(anyString())).thenReturn(Set.of("target"));
         AiSuggestionLogEntity logEntity = AiSuggestionLogEntity.builder()
                 .id(1L).analysisId(1L).tableName("target").status("PENDING").build();
         when(suggestionLogMapper.selectList(any())).thenReturn(List.of(logEntity));

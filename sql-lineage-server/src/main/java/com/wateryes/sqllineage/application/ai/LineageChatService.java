@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.application.ai;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
@@ -29,7 +30,10 @@ public class LineageChatService {
     private static final Logger log = LoggerFactory.getLogger(LineageChatService.class);
 
     @Autowired
-    private ChatClient chatClient;
+    private AiModelRouter aiModelRouter;
+
+    @Autowired
+    private AiChatSessionUseCase aiChatSessionUseCase;
 
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
@@ -55,6 +59,21 @@ public class LineageChatService {
      * 基于分析上下文进行智能对话（可调用平台 Tool）
      */
     public String chat(Long analysisId, String message, String history) {
+        return chat(analysisId, null, null, message, history);
+    }
+
+    /**
+     * 带会话与模型选择的对话
+     */
+    public String chat(Long analysisId, Long sessionId, Long modelId, String message, String history) {
+        ChatClient client = resolveClient(modelId);
+        if (client == null) {
+            throw new com.wateryes.sqllineage.domain.shared.BusinessException(
+                    com.wateryes.sqllineage.domain.shared.BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置");
+        }
+        if (sessionId != null) {
+            aiChatSessionUseCase.appendMessage(sessionId, "user", message);
+        }
         String context = buildContext(analysisId);
         String systemPrompt = promptRegistryService.getPrompt(PromptKey.LINEAGE_CHAT);
 
@@ -67,8 +86,8 @@ public class LineageChatService {
                 如需查询影响/溯源/表血缘，请调用可用工具后再用中文汇总回答。
                 """.formatted(context != null ? context : "无特定分析上下文", message);
 
-        return aiApiCallHelper.executeWithRetry(
-                () -> chatClient.prompt()
+        String reply = aiApiCallHelper.executeWithRetry(
+                () -> client.prompt()
                         .system(systemPrompt)
                         .tools(lineageChatToolService)
                         .user(userContent)
@@ -76,6 +95,17 @@ public class LineageChatService {
                         .content(),
                 "LineageChatService.chat",
                 userContent.length());
+        if (sessionId != null && reply != null) {
+            aiChatSessionUseCase.appendMessage(sessionId, "assistant", reply);
+        }
+        return reply;
+    }
+
+    private ChatClient resolveClient(Long modelId) {
+        if (modelId != null) {
+            return aiModelRouter.getChatClientByModelId(modelId);
+        }
+        return aiModelRouter.getChatClient(AiScenarioEnum.CHAT);
     }
 
     /**
@@ -90,7 +120,7 @@ public class LineageChatService {
         String systemPrompt = promptRegistryService.getPrompt(PromptKey.LINEAGE_CHAT);
 
         return aiApiCallHelper.executeWithRetry(
-                () -> chatClient.prompt()
+                () -> resolveClient(null).prompt()
                         .system(systemPrompt)
                         .tools(lineageChatToolService)
                         .user("""

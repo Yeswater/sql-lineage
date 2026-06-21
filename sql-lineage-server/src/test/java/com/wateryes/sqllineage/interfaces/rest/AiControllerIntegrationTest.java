@@ -63,7 +63,7 @@ class AiControllerIntegrationTest {
                 List.of(new SchemaSuggestion("unknown_table", "测试表",
                         List.of(new SchemaSuggestion.SuggestedColumn("id", "BIGINT", true, null))))
         );
-        when(schemaSuggestionUseCase.suggestSchema(1L)).thenReturn(mockResult);
+        when(schemaSuggestionUseCase.suggestSchema(1L, false)).thenReturn(mockResult);
 
         mockMvc.perform(get("/api/v1/ai/analyses/1/suggest-schema"))
                 .andExpect(status().isOk())

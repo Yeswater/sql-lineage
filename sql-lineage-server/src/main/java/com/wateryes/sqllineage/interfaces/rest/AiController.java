@@ -1,7 +1,8 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.wateryes.sqllineage.application.ai.LineageChatService;
+import com.wateryes.sqllineage.application.ai.AiChatSessionUseCase;
+import com.wateryes.sqllineage.application.ai.AiModelUseCase;
 import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
 import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
 import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
@@ -17,7 +18,10 @@ import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeFlowGraphVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeSqlStreamPageVO;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.config.RealtimeProperties;
+import com.wateryes.sqllineage.application.ai.LineageChatService;
 import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatMessageEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatSessionEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -53,6 +57,12 @@ public class AiController {
 
     @Autowired
     private McpStatusService mcpStatusService;
+
+    @Autowired
+    private AiChatSessionUseCase aiChatSessionUseCase;
+
+    @Autowired
+    private AiModelUseCase aiModelUseCase;
 
     @Autowired(required = false)
     private LineageChatService aiChatService;
@@ -258,6 +268,10 @@ public class AiController {
 
         Long analysisId = request.get("analysisId") != null
                 ? Long.valueOf(request.get("analysisId").toString()) : null;
+        Long sessionId = request.get("sessionId") != null
+                ? Long.valueOf(request.get("sessionId").toString()) : null;
+        Long modelId = request.get("modelId") != null
+                ? Long.valueOf(request.get("modelId").toString()) : null;
         String message = request.get("message") != null
                 ? request.get("message").toString() : "";
         String history = request.get("history") != null
@@ -267,10 +281,48 @@ public class AiController {
             return Result.badRequest("消息不能为空");
         }
 
-        String reply = aiChatService.chat(analysisId, message, history);
+        String reply = aiChatService.chat(analysisId, sessionId, modelId, message, history);
         Map<String, String> result = new HashMap<>();
         result.put("reply", reply);
         return Result.success(result);
+    }
+
+    // ========== AI 对话会话 ==========
+
+    /**
+     * 当前用户的会话列表
+     */
+    @GetMapping("/chat/sessions")
+    public Result<List<AiChatSessionEntity>> listChatSessions() {
+        return Result.success(aiChatSessionUseCase.listMySessions());
+    }
+
+    /**
+     * 创建对话会话
+     */
+    @PostMapping("/chat/sessions")
+    public Result<AiChatSessionEntity> createChatSession(@RequestBody Map<String, Object> body) {
+        String title = body.get("title") != null ? body.get("title").toString() : null;
+        Long analysisId = body.get("analysisId") != null ? Long.valueOf(body.get("analysisId").toString()) : null;
+        Long modelId = body.get("modelId") != null ? Long.valueOf(body.get("modelId").toString()) : null;
+        return Result.success(aiChatSessionUseCase.createSession(title, analysisId, modelId));
+    }
+
+    /**
+     * 会话消息列表
+     */
+    @GetMapping("/chat/sessions/{sessionId}/messages")
+    public Result<List<AiChatMessageEntity>> listChatMessages(@PathVariable Long sessionId) {
+        return Result.success(aiChatSessionUseCase.listMessages(sessionId));
+    }
+
+    /**
+     * 删除会话
+     */
+    @DeleteMapping("/chat/sessions/{sessionId}")
+    public Result<String> deleteChatSession(@PathVariable Long sessionId) {
+        aiChatSessionUseCase.deleteSession(sessionId);
+        return Result.success("已删除");
     }
 
     // ========== AI 质量看板 ==========

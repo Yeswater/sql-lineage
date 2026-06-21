@@ -94,6 +94,21 @@
           </el-tag>
         </div>
         <div class="chat-input-row">
+          <el-select
+            v-if="activeModels.length"
+            v-model="selectedModelId"
+            placeholder="模型"
+            size="small"
+            style="width: 140px; margin-right: 8px"
+            clearable
+          >
+            <el-option
+              v-for="m in activeModels"
+              :key="m.id"
+              :label="m.modelName"
+              :value="m.id"
+            />
+          </el-select>
           <el-input
             v-model="inputMessage"
             type="textarea"
@@ -123,7 +138,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ChatDotRound, Delete, Minus, QuestionFilled, User, Promotion } from '@element-plus/icons-vue'
-import { sendChatMessage } from '../api/ai'
+import { sendChatMessage, listActiveAiModels, createChatSession, listChatSessions } from '../api/ai'
 import { ElMessage } from 'element-plus'
 
 /** localStorage 键：悬浮窗位置 */
@@ -144,6 +159,9 @@ const isThinking = ref(false)
 const messages = ref([])
 const inputMessage = ref('')
 const currentAnalysisId = ref(props.analysisId)
+const selectedModelId = ref(null)
+const activeModels = ref([])
+const currentSessionId = ref(null)
 const messagesRef = ref(null)
 const widgetRef = ref(null)
 
@@ -211,7 +229,9 @@ async function sendMessage(text) {
     const res = await sendChatMessage(
       currentAnalysisId.value,
       content,
-      history
+      history,
+      currentSessionId.value,
+      selectedModelId.value
     )
 
     // 添加 AI 回复
@@ -375,8 +395,20 @@ function onDragEnd() {
   }, 0)
 }
 
-onMounted(() => {
+onMounted(async () => {
   loadPosition()
+  try {
+    activeModels.value = await listActiveAiModels()
+    if (activeModels.value.length) {
+      selectedModelId.value = activeModels.value[0].id
+    }
+    const sessions = await listChatSessions()
+    if (sessions?.length) {
+      currentSessionId.value = sessions[0].id
+    }
+  } catch {
+    /* 未登录时忽略 */
+  }
 })
 
 // 清理

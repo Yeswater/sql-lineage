@@ -1,8 +1,95 @@
 import api from './request'
 
+/** AI 模型配置 */
+export interface AiModel {
+  id?: number
+  modelName: string
+  provider?: string
+  baseUrl?: string
+  modelCode?: string
+  temperature?: number
+  maxTokens?: number
+  status?: string
+  remark?: string
+}
+
+/** 分页查询 AI 模型 */
+export function listAiModelsPage(params: { pageNum?: number; pageSize?: number; keyword?: string } = {}) {
+  return api.get<{ records: AiModel[]; total: number }>('/ai/models', { params })
+}
+
+/** 可用模型列表 */
+export function listActiveAiModels() {
+  return api.get<AiModel[]>('/ai/models/active')
+}
+
+export function getAiModel(id: number) {
+  return api.get<AiModel>(`/ai/models/${id}`)
+}
+
+export function bindAiModelScenarios(id: number, scenarios: string[]) {
+  return api.put(`/ai/models/${id}/scenarios`, scenarios)
+}
+
+export function getAiModelScenarios(id: number) {
+  return api.get<string[]>(`/ai/models/${id}/scenarios`)
+}
+
+export function testAiModel(id: number) {
+  return api.post<string>(`/ai/models/${id}/test`)
+}
+
+export function createAiModel(data: AiModel & { apiKey?: string }) {
+  return api.post<AiModel>('/ai/models', data)
+}
+
+export function updateAiModel(id: number, data: AiModel & { apiKey?: string }) {
+  return api.put<AiModel>(`/ai/models/${id}`, data)
+}
+
+export function deleteAiModel(id: number) {
+  return api.delete<void>(`/ai/models/${id}`)
+}
+
+/** 对话会话 */
+export interface ChatSession {
+  id: number
+  title: string
+  analysisId?: number
+  modelId?: number
+}
+
+export function listChatSessions() {
+  return api.get<ChatSession[]>('/ai/chat/sessions')
+}
+
+export function createChatSession(payload: { title?: string; analysisId?: number; modelId?: number }) {
+  return api.post<ChatSession>('/ai/chat/sessions', payload)
+}
+
+export function listChatMessages(sessionId: number) {
+  return api.get<{ role: string; content: string }[]>(`/ai/chat/sessions/${sessionId}/messages`)
+}
+
+export function deleteChatSession(sessionId: number) {
+  return api.delete(`/ai/chat/sessions/${sessionId}`)
+}
+
 /** 发送 AI 聊天消息 */
-export function sendChatMessage(analysisId: number | string, message: string, history = '[]') {
-  return api.post('/ai/chat', { analysisId, message, history })
+export function sendChatMessage(
+  analysisId: number | string | null,
+  message: string,
+  history = '[]',
+  sessionId?: number | null,
+  modelId?: number | null
+) {
+  return api.post<{ reply: string }>('/ai/chat', {
+    analysisId,
+    message,
+    history,
+    sessionId,
+    modelId
+  })
 }
 
 /**
