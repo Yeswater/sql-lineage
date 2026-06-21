@@ -9,13 +9,75 @@
       </div>
 
       <div class="filter-row">
-        <el-input v-model="filterKeyword" placeholder="搜索 SQL / 摘要" clearable style="width: 240px" @keyup.enter="handleSearch" />
-        <el-input v-model="filterTaskId" placeholder="任务 ID" clearable style="width: 180px" @keyup.enter="handleSearch" />
-        <el-select v-model="filterConfidence" placeholder="置信度" clearable style="width: 140px" @change="handleSearch">
-          <el-option label="高置信" value="HIGH" />
-          <el-option label="中置信" value="MEDIUM" />
-          <el-option label="低置信" value="LOW" />
-          <el-option label="冲突待审" value="CONFLICT" />
+        <el-input
+          v-model="filterKeyword"
+          placeholder="搜索 SQL / 摘要"
+          clearable
+          style="width: 220px"
+          @keyup.enter="handleSearch"
+        />
+        <el-input
+          v-model="filterTaskId"
+          placeholder="任务 ID"
+          clearable
+          style="width: 160px"
+          @keyup.enter="handleSearch"
+        />
+        <el-select
+          v-model="filterConfidence"
+          placeholder="置信度"
+          clearable
+          style="width: 140px"
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="opt in CONFIDENCE_FILTER_OPTIONS"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
+        <el-select
+          v-model="filterParseSource"
+          placeholder="解析来源"
+          clearable
+          style="width: 120px"
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="opt in PARSE_SOURCE_FILTER_OPTIONS"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
+        <el-select
+          v-model="filterSqlType"
+          placeholder="SQL 类型"
+          clearable
+          style="width: 110px"
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="opt in SQL_TYPE_FILTER_OPTIONS"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
+        <el-select
+          v-model="filterFixAction"
+          placeholder="审核状态"
+          clearable
+          style="width: 120px"
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="opt in AUDIT_STATUS_FILTER_OPTIONS"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
         </el-select>
         <el-button type="primary" @click="handleSearch">筛选</el-button>
         <el-button @click="resetFilters">重置</el-button>
@@ -49,12 +111,11 @@
         <el-table-column label="冲突信息" :width="COL.conflict" show-overflow-tooltip>
           <template #default="{ row }">{{ formatConflictInfo(row) }}</template>
         </el-table-column>
-        <el-table-column prop="fixAction" label="审核状态" :width="COL.status">
+        <el-table-column label="审核状态" :width="COL.status">
           <template #default="{ row }">
-            <el-tag v-if="row.fixAction" size="small" :type="fixActionTag(row.fixAction)">
-              {{ fixActionLabel(row.fixAction) }}
+            <el-tag size="small" :type="auditStatusTagType(row)">
+              {{ auditStatusLabel(row) }}
             </el-tag>
-            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column prop="taskId" label="任务 ID" :width="COL.taskId" show-overflow-tooltip />
@@ -127,8 +188,17 @@ import {
   formatTime,
   confidenceLabel,
   parseSourceLabel,
+  auditStatusLabel,
+  auditStatusTagType,
+  resolveAuditStatus,
   relationTagType as confidenceTagType
 } from '../shared/utils'
+import {
+  CONFIDENCE_FILTER_OPTIONS,
+  PARSE_SOURCE_FILTER_OPTIONS,
+  SQL_TYPE_FILTER_OPTIONS,
+  AUDIT_STATUS_FILTER_OPTIONS
+} from '../shared/constants'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 import { COL, COL_MIN } from '../shared/tableColumns'
 import { useNotificationStore } from '../stores/notificationStore'
@@ -149,6 +219,9 @@ const pageSize = ref(DEFAULT_PAGE_SIZE)
 const filterKeyword = ref('')
 const filterTaskId = ref('')
 const filterConfidence = ref('')
+const filterParseSource = ref('')
+const filterSqlType = ref('')
+const filterFixAction = ref('')
 const filterToday = ref(false)
 const showUnifiedImport = ref(false)
 const showJsonImportDialog = ref(false)
@@ -160,7 +233,6 @@ watch(() => route.query, (q) => {
   filterToday.value = q.today === '1' || q.today === 'true'
 }, { immediate: true })
 
-/** 分页序号：始终从 1 递增，不随排序变化 */
 function rowIndex(index) {
   return (currentPage.value - 1) * pageSize.value + index + 1
 }
@@ -168,22 +240,12 @@ function rowIndex(index) {
 function formatConflictInfo(row) {
   if (row.conflictCount > 0) return `${row.conflictCount}处冲突`
   if (row.confidence === 'CONFLICT') return row.conflictSummary || '暂无冲突明细'
-  if (row.fixAction && row.fixAction !== 'PENDING') return '已处理冲突'
+  if (row.fixAction === 'APPLIED' || row.fixAction === 'REJECTED') return '已处理冲突'
   return '-'
 }
 
 function canAudit(row) {
-  return row.confidence === 'CONFLICT'
-    || row.reviewRequired
-    || !!row.fixAction
-    || (row.conflictCount != null && row.conflictCount > 0)
-}
-
-function fixActionLabel(action) {
-  return { PENDING: '待审核', APPLIED: '已采纳', REJECTED: '已忽略' }[action] || action
-}
-function fixActionTag(action) {
-  return { PENDING: 'warning', APPLIED: 'success', REJECTED: 'info' }[action] || 'info'
+  return row.confidence === 'CONFLICT' && resolveAuditStatus(row) === 'PENDING'
 }
 
 function goDetail(id) {
@@ -191,7 +253,7 @@ function goDetail(id) {
 }
 
 function goAudit(id) {
-  router.push(`/lineage/${id}/audit`)
+  router.push(`/lineage/${id}`)
 }
 
 function handleSearch() {
@@ -203,6 +265,9 @@ function resetFilters() {
   filterKeyword.value = ''
   filterTaskId.value = ''
   filterConfidence.value = ''
+  filterParseSource.value = ''
+  filterSqlType.value = ''
+  filterFixAction.value = ''
   filterToday.value = false
   router.replace({ path: '/lineage', query: {} })
   handleSearch()
@@ -220,6 +285,9 @@ async function fetchData() {
       keyword: filterKeyword.value.trim(),
       taskId: filterTaskId.value.trim(),
       confidence: filterConfidence.value,
+      parseSource: filterParseSource.value,
+      sqlType: filterSqlType.value,
+      fixAction: filterFixAction.value,
       today: filterToday.value ? '1' : ''
     })
     analyses.value = res?.records || []

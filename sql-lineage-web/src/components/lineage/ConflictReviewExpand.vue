@@ -22,7 +22,7 @@
       <el-button size="small" type="primary" :loading="row._analyzing" @click="handleAnalyze">
         AI 诊断
       </el-button>
-      <el-button size="small" @click="openManualDialog">人工诊断</el-button>
+      <el-button size="small" @click="openManualDialog" v-if="!hideManualResolve">人工诊断</el-button>
       <span v-if="inline" class="inline-hint">审核结果可多次修改</span>
     </div>
 
@@ -61,7 +61,7 @@
       </div>
     </div>
 
-    <el-dialog v-model="manualDialogVisible" title="人工诊断" width="480px" destroy-on-close append-to-body>
+    <el-dialog v-if="!hideManualResolve" v-model="manualDialogVisible" title="人工诊断" width="480px" destroy-on-close append-to-body>
       <p class="manual-hint">选择以哪一侧结果为准，或忽略本次冲突。可多次修改审核结果。</p>
       <el-radio-group v-model="manualResolution" class="manual-radio">
         <el-radio value="PARSER">采纳解析器结果</el-radio>
@@ -96,7 +96,9 @@ import { LINEAGE_REL_COL } from '../../shared/tableColumns'
 
 const props = defineProps({
   row: { type: Object, required: true },
-  inline: { type: Boolean, default: false }
+  inline: { type: Boolean, default: false },
+  /** 详情页内联场景：底栏固定采纳，隐藏人工诊断 Dialog */
+  hideManualResolve: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['refresh'])

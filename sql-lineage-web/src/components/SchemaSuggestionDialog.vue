@@ -15,7 +15,15 @@
     </template>
 
     <template v-else-if="result && result.unknownTables && result.unknownTables.length === 0">
-      <el-alert title="未发现未知表，SQL 中涉及的所有表均已存在于基线元数据中" type="success" show-icon />
+      <el-alert title="未发现未知表，SQL 中涉及的所有表均已存在于元数据中" type="success" show-icon />
+      <el-alert
+        v-if="result.metadataOnlyTables && result.metadataOnlyTables.length"
+        type="info"
+        show-icon
+        :closable="false"
+        style="margin-top: 12px"
+        :title="`其中 ${result.metadataOnlyTables.length} 张表已在数据源元数据树中同步（如 ${result.metadataOnlyTables.slice(0, 3).join('、')}），无需 AI 建模。`"
+      />
     </template>
 
     <template v-else-if="result">
@@ -32,9 +40,20 @@
           <span style="font-size: 12px; color: #909399">{{ suggestion.inferredPurpose }}</span>
         </div>
 
-        <el-table :data="suggestion.columns" size="small" style="width: 100%">
-          <el-table-column prop="columnName" label="列名" width="140" />
+        <el-table :data="suggestion.columns" size="small" stripe style="width: 100%">
+          <el-table-column prop="columnName" label="列名" :min-width="120" show-overflow-tooltip />
           <el-table-column prop="inferredType" label="推断类型" width="140" />
+          <el-table-column label="校验" width="88">
+            <template #default="{ row }">
+              <el-tooltip v-if="row.validationStatus === 'CONFLICT'" content="列名未出现在 Parser 结果中，请二次确认">
+                <el-tag size="small" type="danger">冲突</el-tag>
+              </el-tooltip>
+              <el-tooltip v-else-if="row.validationStatus === 'WARN'" content="与已有元数据类型不一致">
+                <el-tag size="small" type="warning">警告</el-tag>
+              </el-tooltip>
+              <el-tag v-else size="small" type="success">正常</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="主键" width="64">
             <template #default="{ row }">
               <el-tag v-if="row.primaryKey" size="small" type="danger">PK</el-tag>

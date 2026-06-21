@@ -1,6 +1,8 @@
 package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.ai.PromptRegistryService;
+import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
 import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
@@ -30,10 +32,13 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
 
+    @Autowired
+    private PromptRegistryService promptRegistryService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private static final String PROMPT_TEMPLATE = """
-            你是一个专业的 SQL 数据建模专家。基于以下上下文，推断表 `%s` 的列结构。
+    private static final String USER_TEMPLATE = """
+            基于以下上下文，推断表 `%s` 的列结构。
 
             SQL 上下文：
             ```
@@ -41,6 +46,8 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
             ```
 
             已知相关表的 schema：
+            %s
+
             %s
 
             请输出 JSON 格式的 schema 建议（只输出 JSON，不要其他文字）：
@@ -59,20 +66,23 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
             """;
 
     @Override
-    public SchemaSuggestion suggestSchema(String tableName, String sqlContext, String knownSchemaJson) {
+    public SchemaSuggestion suggestSchema(String tableName, String sqlContext,
+                                          String knownSchemaJson, String ragSection) {
         if (chatClient == null) {
             log.warn("ChatClient 未注入，返回默认 schema 建议");
             return new SchemaSuggestion(tableName, "AI 服务未启用，无法推断",
                     List.of(new SchemaSuggestion.SuggestedColumn("id", "BIGINT", true, null)));
         }
 
-        String prompt = PROMPT_TEMPLATE.formatted(tableName, sqlContext,
-                knownSchemaJson != null ? knownSchemaJson : "无已知 schema");
+        String ragText = ragSection != null && !ragSection.isBlank() ? ragSection : "";
+        String prompt = USER_TEMPLATE.formatted(tableName, sqlContext,
+                knownSchemaJson != null ? knownSchemaJson : "无已知 schema", ragText);
+        String systemPrompt = promptRegistryService.getPrompt(PromptKey.SCHEMA_SUGGEST);
 
         try {
             String response = aiApiCallHelper.executeWithRetry(
                     () -> chatClient.prompt()
-                            .system("你是一个专业的 SQL 数据建模专家。只输出 JSON。")
+                            .system(systemPrompt)
                             .user(prompt)
                             .call()
                             .content(),

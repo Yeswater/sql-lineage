@@ -4,7 +4,8 @@ import {
   CONFIDENCE_LABELS,
   CONFIDENCE_LINE_WIDTH,
   CONFIDENCE_TAG_TYPES,
-  PARSE_SOURCE_LABELS
+  PARSE_SOURCE_LABELS,
+  AUDIT_STATUS_LABELS
 } from './constants'
 
 /**
@@ -106,6 +107,47 @@ export function confidenceLineWidth(confidence: string | null | undefined) {
 export function parseSourceLabel(parseSource: string | null | undefined) {
   if (!parseSource) return '-'
   return PARSE_SOURCE_LABELS[parseSource.toLowerCase()] || parseSource
+}
+
+type AuditStatusKey = keyof typeof AUDIT_STATUS_LABELS
+
+/**
+ * 解析列表行有效审核状态
+ */
+export function resolveAuditStatus(row: {
+  confidence?: string | null
+  fixAction?: string | null
+}) {
+  if (row.confidence === 'CONFLICT') {
+    return (row.fixAction || 'PENDING') as AuditStatusKey
+  }
+  if (row.fixAction === 'APPLIED' || row.fixAction === 'REJECTED') {
+    return row.fixAction as AuditStatusKey
+  }
+  return 'NOT_REQUIRED' as AuditStatusKey
+}
+
+/** 审核状态中文标签 */
+export function auditStatusLabel(row: {
+  confidence?: string | null
+  fixAction?: string | null
+}) {
+  const key = resolveAuditStatus(row)
+  return AUDIT_STATUS_LABELS[key] || key
+}
+
+/** 审核状态 Tag 类型 */
+export function auditStatusTagType(row: {
+  confidence?: string | null
+  fixAction?: string | null
+}) {
+  const key = resolveAuditStatus(row)
+  return {
+    NOT_REQUIRED: 'info',
+    PENDING: 'warning',
+    APPLIED: 'success',
+    REJECTED: 'info'
+  }[key] || 'info'
 }
 
 /**

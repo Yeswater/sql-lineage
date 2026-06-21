@@ -1,5 +1,8 @@
 package com.wateryes.sqllineage.application.ai.suggestion;
 
+import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.application.metadata.KnownTableResolver;
+import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
 import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
 import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
@@ -20,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +46,15 @@ class SchemaSuggestionUseCaseTest {
     @Mock
     private AiSuggestionPort aiSuggestionPort;
 
+    @Mock
+    private MetadataUseCase metadataUseCase;
+
+    @Mock
+    private KnownTableResolver knownTableResolver;
+
+    @Mock
+    private SchemaSuggestionValidator schemaSuggestionValidator;
+
     @InjectMocks
     private SchemaSuggestionUseCase useCase;
 
@@ -63,9 +76,11 @@ class SchemaSuggestionUseCaseTest {
     @DisplayName("发现未知表应返回 AI schema 建议并持久化日志")
     void suggestSchemaWithUnknownTables() {
         when(analysisMapper.selectById(1L)).thenReturn(analysis);
-        when(ingestedTableMapper.existsByTableName("source")).thenReturn(true);
-        when(ingestedTableMapper.existsByTableName("ref")).thenReturn(true);
-        when(ingestedTableMapper.existsByTableName("target")).thenReturn(false);
+        when(metadataUseCase.extractTableNames(anyString()))
+                .thenReturn(Set.of("source", "ref", "target"));
+        when(knownTableResolver.isKnownTable("source")).thenReturn(true);
+        when(knownTableResolver.isKnownTable("ref")).thenReturn(true);
+        when(knownTableResolver.isKnownTable("target")).thenReturn(false);
 
         SchemaSuggestion suggested = new SchemaSuggestion("target", "目标表",
                 List.of(new SchemaSuggestion.SuggestedColumn("id", "BIGINT", true, null)));
@@ -91,9 +106,9 @@ class SchemaSuggestionUseCaseTest {
     @DisplayName("所有表均已知时应返回空未知表列表")
     void suggestSchemaAllKnown() {
         when(analysisMapper.selectById(1L)).thenReturn(analysis);
-        when(ingestedTableMapper.existsByTableName("source")).thenReturn(true);
-        when(ingestedTableMapper.existsByTableName("ref")).thenReturn(true);
-        when(ingestedTableMapper.existsByTableName("target")).thenReturn(true);
+        when(metadataUseCase.extractTableNames(anyString()))
+                .thenReturn(Set.of("source", "ref", "target"));
+        when(knownTableResolver.isKnownTable(anyString())).thenReturn(true);
 
         UnknownTableResult result = useCase.suggestSchema(1L);
 

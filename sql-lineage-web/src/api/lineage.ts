@@ -47,6 +47,9 @@ export function listAnalyses(page = 1, size = 20, filters: Record<string, string
   if (filters.keyword) params.keyword = filters.keyword
   if (filters.taskId) params.taskId = filters.taskId
   if (filters.confidence) params.confidence = filters.confidence
+  if (filters.parseSource) params.parseSource = filters.parseSource
+  if (filters.sqlType) params.sqlType = filters.sqlType
+  if (filters.fixAction) params.fixAction = filters.fixAction
   if (filters.today === '1' || filters.today === 'true') params.today = true
   return api.get('/sqllineage/analyses', { params })
 }

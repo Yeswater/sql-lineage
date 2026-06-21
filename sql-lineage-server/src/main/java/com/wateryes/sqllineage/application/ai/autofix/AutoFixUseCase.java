@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineageExplainSupport;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
@@ -220,8 +221,103 @@ public class AutoFixUseCase {
                         .eq(AutoFixLogEntity::getConflictAnalysisId, analysis.getId())
                         .orderByDesc(AutoFixLogEntity::getId)
                         .last("LIMIT 1"));
-        vo.setFixAction(logs.isEmpty() ? "PENDING" : logs.get(0).getFixAction());
+        if (ConfidenceLevel.CONFLICT.name().equals(analysis.getConfidence())) {
+            vo.setFixAction(logs.isEmpty() ? "PENDING" : logs.get(0).getFixAction());
+        } else if (!logs.isEmpty()) {
+            vo.setFixAction(logs.get(0).getFixAction());
+        } else {
+            vo.setFixAction(null);
+        }
         return vo;
+    }
+
+    /**
+     * 分页查询分析历史列表（含审核状态，支持多条件筛选）
+     *
+     * @param page        页码（1 起）
+     * @param size        每页条数
+     * @param keyword     SQL / 摘要关键词
+     * @param taskId      任务 ID
+     * @param confidence  置信度枚举
+     * @param parseSource 解析来源
+     * @param sqlType     SQL 类型
+     * @param fixAction   审核状态：PENDING / APPLIED / REJECTED / NOT_REQUIRED
+     * @param today       是否仅今日
+     * @return 分页 VO
+     */
+    public IPage<LineageAnalysisListVO> pageAnalysisList(int page, int size, String keyword, String taskId,
+                                                          String confidence, String parseSource, String sqlType,
+                                                          String fixAction, Boolean today) {
+        LambdaQueryWrapper<LineageAnalysisEntity> wrapper = buildAnalysisListWrapper(
+                keyword, taskId, confidence, parseSource, sqlType, today);
+
+        if (StringUtils.hasText(fixAction)) {
+            List<LineageAnalysisEntity> entities = analysisMapper.selectList(wrapper);
+            List<LineageAnalysisListVO> filtered = entities.stream()
+                    .map(this::toAnalysisListVO)
+                    .filter(vo -> matchesAnalysisListFixAction(vo, fixAction))
+                    .toList();
+            return sliceVoPage(filtered, page, size);
+        }
+
+        Page<LineageAnalysisEntity> pageParam = new Page<>(page, size);
+        IPage<LineageAnalysisEntity> result = analysisMapper.selectPage(pageParam, wrapper);
+        Page<LineageAnalysisListVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        voPage.setRecords(result.getRecords().stream().map(this::toAnalysisListVO).toList());
+        return voPage;
+    }
+
+    private LambdaQueryWrapper<LineageAnalysisEntity> buildAnalysisListWrapper(
+            String keyword, String taskId, String confidence, String parseSource, String sqlType, Boolean today) {
+        LambdaQueryWrapper<LineageAnalysisEntity> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(keyword)) {
+            wrapper.and(w -> w.like(LineageAnalysisEntity::getOriginalSql, keyword)
+                    .or().like(LineageAnalysisEntity::getSummary, keyword));
+        }
+        if (StringUtils.hasText(taskId)) {
+            wrapper.eq(LineageAnalysisEntity::getTaskId, taskId);
+        }
+        if (StringUtils.hasText(confidence)) {
+            wrapper.eq(LineageAnalysisEntity::getConfidence, confidence);
+        }
+        if (StringUtils.hasText(parseSource)) {
+            wrapper.eq(LineageAnalysisEntity::getParseSource, parseSource);
+        }
+        if (StringUtils.hasText(sqlType)) {
+            wrapper.eq(LineageAnalysisEntity::getSqlType, sqlType);
+        }
+        if (Boolean.TRUE.equals(today)) {
+            wrapper.ge(LineageAnalysisEntity::getCreatedAt,
+                    java.time.LocalDateTime.of(java.time.LocalDate.now(), java.time.LocalTime.MIN));
+        }
+        wrapper.orderByDesc(LineageAnalysisEntity::getCreatedAt);
+        return wrapper;
+    }
+
+    private boolean matchesAnalysisListFixAction(LineageAnalysisListVO vo, String fixAction) {
+        return fixAction.equalsIgnoreCase(resolveListFixAction(vo));
+    }
+
+    /**
+     * 列表审核状态：冲突待审 / 已采纳 / 已忽略 / 无需审核
+     */
+    private String resolveListFixAction(LineageAnalysisListVO vo) {
+        if (ConfidenceLevel.CONFLICT.name().equals(vo.getConfidence())) {
+            return vo.getFixAction() != null ? vo.getFixAction() : "PENDING";
+        }
+        if ("APPLIED".equals(vo.getFixAction()) || "REJECTED".equals(vo.getFixAction())) {
+            return vo.getFixAction();
+        }
+        return "NOT_REQUIRED";
+    }
+
+    private <T> IPage<T> sliceVoPage(List<T> all, int page, int size) {
+        int from = Math.max(0, (page - 1) * size);
+        int to = Math.min(from + size, all.size());
+        List<T> records = from >= all.size() ? List.of() : all.subList(from, to);
+        Page<T> voPage = new Page<>(page, size, all.size());
+        voPage.setRecords(records);
+        return voPage;
     }
 
     /**
@@ -240,6 +336,8 @@ public class AutoFixUseCase {
             item.setRelationType(rel.getRelationType());
             item.setConfidence(rel.getConfidence());
             item.setParseSource(rel.getParseSource());
+            item.setExplainSummary(LineageExplainSupport.buildExplainSummary(
+                    rel.getConfidence(), rel.getParseSource(), rel.getRelationType()));
             return item;
         }).collect(Collectors.toList());
     }

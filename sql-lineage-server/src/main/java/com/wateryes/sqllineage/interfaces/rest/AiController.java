@@ -6,6 +6,11 @@ import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
 import com.wateryes.sqllineage.application.ai.mcp.McpStatusService;
 import com.wateryes.sqllineage.application.ai.realtime.RealtimeLineageService;
 import com.wateryes.sqllineage.application.ai.suggestion.SchemaSuggestionUseCase;
+import com.wateryes.sqllineage.application.ai.AiQualityMetricsService;
+import com.wateryes.sqllineage.application.ai.PromptRegistryService;
+import com.wateryes.sqllineage.domain.ai.model.PromptKey;
+import com.wateryes.sqllineage.interfaces.rest.dto.AiQualityMetricsVO;
+import com.wateryes.sqllineage.interfaces.rest.dto.PromptVersionVO;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
 import com.wateryes.sqllineage.interfaces.rest.dto.RealtimeFlowGraphVO;
@@ -17,6 +22,7 @@ import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,17 +57,25 @@ public class AiController {
     @Autowired(required = false)
     private LineageChatService aiChatService;
 
+    @Autowired
+    private AiQualityMetricsService aiQualityMetricsService;
+
+    @Autowired
+    private PromptRegistryService promptRegistryService;
+
     // ========== 智能表识别 ==========
 
     /**
      * 对指定分析记录执行智能表识别——发现未知表并生成 AI schema 建议
      *
      * @param analysisId 分析记录 ID
+     * @param force      false 时读 PENDING 缓存不调 AI；true 时强制重新建模
      * @return 包含已知表、未知表及 AI schema 建议的结果
      */
     @GetMapping("/analyses/{analysisId}/suggest-schema")
-    public Result<UnknownTableResult> suggestSchema(@PathVariable Long analysisId) {
-        UnknownTableResult result = schemaSuggestionUseCase.suggestSchema(analysisId);
+    public Result<UnknownTableResult> suggestSchema(@PathVariable Long analysisId,
+                                                    @RequestParam(defaultValue = "false") boolean force) {
+        UnknownTableResult result = schemaSuggestionUseCase.suggestSchema(analysisId, force);
         return Result.success(result);
     }
 
@@ -257,5 +271,35 @@ public class AiController {
         Map<String, String> result = new HashMap<>();
         result.put("reply", reply);
         return Result.success(result);
+    }
+
+    // ========== AI 质量看板 ==========
+
+    /**
+     * AI 质量指标聚合（看板只读）
+     */
+    @GetMapping("/quality/metrics")
+    public Result<AiQualityMetricsVO> getQualityMetrics() {
+        return Result.success(aiQualityMetricsService.getMetrics());
+    }
+
+    /**
+     * 当前 Prompt 版本列表（只读）
+     */
+    @GetMapping("/prompts/versions")
+    public Result<PromptVersionVO.ListResponse> listPromptVersions() {
+        List<PromptVersionVO> items = new ArrayList<>();
+        for (PromptKey key : PromptKey.values()) {
+            String content = promptRegistryService.getPrompt(key);
+            String preview = content != null && content.length() > 120
+                    ? content.substring(0, 120) + "..." : content;
+            items.add(PromptVersionVO.builder()
+                    .promptKey(key.getConfigKey())
+                    .label(key.name())
+                    .version(promptRegistryService.getVersion(key))
+                    .contentPreview(preview)
+                    .build());
+        }
+        return Result.success(PromptVersionVO.ListResponse.builder().prompts(items).build());
     }
 }

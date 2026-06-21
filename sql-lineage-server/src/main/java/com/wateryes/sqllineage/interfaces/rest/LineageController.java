@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.application.ai.autofix.AutoFixUseCase;
+import com.wateryes.sqllineage.application.lineage.LineageExplainSupport;
 import com.wateryes.sqllineage.application.lineage.AuditReportService;
 import com.wateryes.sqllineage.application.lineage.BatchAnalyzeUseCase;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
@@ -169,30 +170,13 @@ public class LineageController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String taskId,
             @RequestParam(required = false) String confidence,
+            @RequestParam(required = false) String parseSource,
+            @RequestParam(required = false) String sqlType,
+            @RequestParam(required = false) String fixAction,
             @RequestParam(required = false) Boolean today) {
-        Page<LineageAnalysisEntity> pageParam = new Page<>(page, size);
-        LambdaQueryWrapper<LineageAnalysisEntity> wrapper = new LambdaQueryWrapper<>();
-        if (org.springframework.util.StringUtils.hasText(keyword)) {
-            wrapper.and(w -> w.like(LineageAnalysisEntity::getOriginalSql, keyword)
-                    .or().like(LineageAnalysisEntity::getSummary, keyword));
-        }
-        if (org.springframework.util.StringUtils.hasText(taskId)) {
-            wrapper.eq(LineageAnalysisEntity::getTaskId, taskId);
-        }
-        if (org.springframework.util.StringUtils.hasText(confidence)) {
-            wrapper.eq(LineageAnalysisEntity::getConfidence, confidence);
-        }
-        if (Boolean.TRUE.equals(today)) {
-            wrapper.ge(LineageAnalysisEntity::getCreatedAt, LocalDateTime.of(LocalDate.now(), LocalTime.MIN));
-        }
-        wrapper.orderByDesc(LineageAnalysisEntity::getCreatedAt);
-        IPage<LineageAnalysisEntity> result = analysisMapper.selectPage(pageParam, wrapper);
-
-        Page<LineageAnalysisListVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
-        voPage.setRecords(result.getRecords().stream()
-                .map(autoFixUseCase::toAnalysisListVO)
-                .toList());
-        return Result.success(voPage);
+        IPage<LineageAnalysisListVO> result = autoFixUseCase.pageAnalysisList(
+                page, size, keyword, taskId, confidence, parseSource, sqlType, fixAction, today);
+        return Result.success(result);
     }
 
     /**
@@ -207,6 +191,20 @@ public class LineageController {
 
         List<LineageTableNodeEntity> nodes = tableNodeMapper.selectByAnalysisId(id);
         List<LineageRelationEntity> relations = relationMapper.selectByAnalysisId(id);
+        List<Map<String, Object>> relationViews = relations.stream().map(rel -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", rel.getId());
+            row.put("sourceTable", rel.getSourceTable());
+            row.put("sourceColumn", rel.getSourceColumn());
+            row.put("targetTable", rel.getTargetTable());
+            row.put("targetColumn", rel.getTargetColumn());
+            row.put("relationType", rel.getRelationType());
+            row.put("confidence", rel.getConfidence());
+            row.put("parseSource", rel.getParseSource());
+            row.put("explainSummary", LineageExplainSupport.buildExplainSummary(
+                    rel.getConfidence(), rel.getParseSource(), rel.getRelationType()));
+            return row;
+        }).toList();
 
         // 收集所有涉及的表名，查询对应的基线元数据
         Set<String> tableNames = new LinkedHashSet<>();
@@ -225,7 +223,7 @@ public class LineageController {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("analysis", analysis);
         detail.put("nodes", nodes);
-        detail.put("relations", relations);
+        detail.put("relations", relationViews);
         detail.put("ingestedTables", ingestedTables);
         detail.put("conflictReview", autoFixUseCase.getConflictReview(id));
         return Result.success(detail);

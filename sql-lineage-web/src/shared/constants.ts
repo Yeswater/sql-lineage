@@ -60,6 +60,40 @@ export const PARSE_SOURCE_LABELS: Record<string, string> = {
   unknown: '未知'
 }
 
+/** 列表审核状态（与后端 fixAction 筛选值对应） */
+export const AUDIT_STATUS_LABELS: Record<string, string> = {
+  NOT_REQUIRED: '无需审核',
+  PENDING: '待审核',
+  APPLIED: '已采纳',
+  REJECTED: '已忽略'
+}
+
+/** 置信度筛选项（与表格展示一致） */
+export const CONFIDENCE_FILTER_OPTIONS = Object.entries(CONFIDENCE_LABELS).map(([value, label]) => ({
+  value,
+  label
+}))
+
+/** 解析来源筛选项 */
+export const PARSE_SOURCE_FILTER_OPTIONS = Object.entries(PARSE_SOURCE_LABELS).map(([value, label]) => ({
+  value,
+  label
+}))
+
+/** SQL 类型筛选项 */
+export const SQL_TYPE_FILTER_OPTIONS = [
+  { value: 'DDL', label: 'DDL' },
+  { value: 'DML', label: 'DML' },
+  { value: 'DQL', label: 'DQL' },
+  { value: 'SELECT', label: 'SELECT' }
+]
+
+/** 审核状态筛选项 */
+export const AUDIT_STATUS_FILTER_OPTIONS = Object.entries(AUDIT_STATUS_LABELS).map(([value, label]) => ({
+  value,
+  label
+}))
+
 /** 血缘关系类型映射 */
 export const RELATION_LABELS = {
   DIRECT: '直接依赖',

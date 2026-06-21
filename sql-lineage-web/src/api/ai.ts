@@ -5,8 +5,13 @@ export function sendChatMessage(analysisId: number | string, message: string, hi
   return api.post('/ai/chat', { analysisId, message, history })
 }
 
-export function suggestSchema(analysisId: number | string) {
-  return api.get(`/ai/analyses/${analysisId}/suggest-schema`)
+/**
+ * 智能表识别与 schema 建议
+ * @param analysisId 分析 ID
+ * @param force false 读缓存不调 AI；true 强制重新建模
+ */
+export function suggestSchema(analysisId: number | string, force = false) {
+  return api.get(`/ai/analyses/${analysisId}/suggest-schema`, { params: { force } })
 }
 
 export function confirmSchema(analysisId: number | string, tableName: string, schemaJson: unknown) {
@@ -56,6 +61,16 @@ export function rejectConflictFix(id: number | string) {
 /** 人工诊断冲突：PARSER / AI / REJECT */
 export function manualResolveConflict(id: number | string, payload: { resolution: string; comment?: string }) {
   return api.post(`/ai/conflicts/${id}/manual-resolve`, payload)
+}
+
+/** AI 质量看板指标 */
+export function getAiQualityMetrics() {
+  return api.get('/ai/quality/metrics')
+}
+
+/** Prompt 版本列表（只读） */
+export function listPromptVersions() {
+  return api.get('/ai/prompts/versions')
 }
 
 export default api

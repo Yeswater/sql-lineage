@@ -24,8 +24,14 @@
         <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType" />
         <el-table-column label="置信度" :width="LINEAGE_REL_COL.confidence">
           <template #default="{ row }">
-            <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
-            <span v-else>-</span>
+            <el-tooltip v-if="row.explainSummary" :content="row.explainSummary" placement="top">
+              <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
+              <span v-else>-</span>
+            </el-tooltip>
+            <template v-else>
+              <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
+              <span v-else>-</span>
+            </template>
           </template>
         </el-table-column>
       </el-table>

@@ -2,6 +2,9 @@ package com.wateryes.sqllineage.application.ai.suggestion;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.ai.rag.SchemaModelingRagService;
+import com.wateryes.sqllineage.application.metadata.KnownTableResolver;
+import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.ai.model.SchemaSuggestion;
 import com.wateryes.sqllineage.domain.ai.model.UnknownTableResult;
 import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
@@ -17,29 +20,29 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
-import java.util.regex.Pattern;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 智能表识别与自动建模用例
  * <p>
  * 职责：
- * 1. 识别 SQL 中的未知表（不在 ingested_table 中的表）
- * 2. 调用 AI 推断未知表的 schema
- * 3. 用户确认后创建基线元数据
- *
- * @author wateryes
+ * 1. 识别 SQL 中的未知表（不在 ingested_table / table_metadata 中的表）
+ * 2. 调用 AI 推断未知表的 schema（或读取缓存）
+ * 3. 用户确认后创建基线元数据并写入 Schema RAG
  */
 @Service
 public class SchemaSuggestionUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaSuggestionUseCase.class);
 
-    /** SQL 表名提取模式 */
-    private static final Pattern TABLE_PATTERN = Pattern.compile(
-            "(?:FROM|JOIN|INTO|UPDATE|TABLE\\s+IF\\s+NOT\\s+EXISTS|TABLE)\\s+[`\"']?([\\w.]+)[`\"']?",
-            Pattern.CASE_INSENSITIVE);
+    private static final String STATUS_PENDING = "PENDING";
 
     @Autowired
     private LineageAnalysisMapper analysisMapper;
@@ -53,75 +56,150 @@ public class SchemaSuggestionUseCase {
     @Autowired
     private AiSuggestionPort aiSuggestionPort;
 
+    @Autowired
+    private SchemaSuggestionValidator schemaSuggestionValidator;
+
+    @Autowired
+    private MetadataUseCase metadataUseCase;
+
+    @Autowired
+    private KnownTableResolver knownTableResolver;
+
+    @Autowired
+    private SchemaModelingRagService schemaModelingRagService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
-     * 对指定的分析记录执行智能表识别
+     * 对指定分析记录执行智能表识别
      *
      * @param analysisId 分析记录 ID
-     * @return 发现的未知表及 AI schema 建议
+     * @param force      true 时强制调用 AI；false 时优先读 PENDING 缓存
+     * @return 未知表及 schema 建议
      */
-    public UnknownTableResult suggestSchema(Long analysisId) {
+    public UnknownTableResult suggestSchema(Long analysisId, boolean force) {
         LineageAnalysisEntity analysis = analysisMapper.selectById(analysisId);
         if (analysis == null) {
             throw new IllegalArgumentException("分析记录不存在: " + analysisId);
         }
 
-        String sqlText = analysis.getOriginalSql();
-        Set<String> tablesInSql = extractTableNames(sqlText);
+        TableClassification classified = classifyTables(analysis.getOriginalSql());
+        if (classified.unknownTables.isEmpty()) {
+            UnknownTableResult empty = buildBaseResult(classified);
+            empty.setCached(false);
+            return empty;
+        }
 
-        // 区分已知表和未知表
-        List<String> knownTables = new ArrayList<>();
-        List<String> unknownTables = new ArrayList<>();
-        for (String tbl : tablesInSql) {
-            boolean known = ingestedTableMapper.existsByTableName(tbl);
-            if (known) {
-                knownTables.add(tbl);
-            } else {
-                unknownTables.add(tbl);
+        if (!force) {
+            UnknownTableResult cached = getCachedResult(analysisId, classified);
+            if (cached != null) {
+                return cached;
             }
+            UnknownTableResult idle = buildBaseResult(classified);
+            idle.setSuggestions(Collections.emptyList());
+            idle.setCached(false);
+            return idle;
         }
 
-        if (unknownTables.isEmpty()) {
-            return new UnknownTableResult(knownTables, Collections.emptyList(), Collections.emptyList());
-        }
+        clearPendingLogs(analysisId);
 
-        // 构建已知 schema 上下文（JSON）
-        String knownSchemaJson = buildKnownSchemaJson(knownTables);
+        String sqlText = analysis.getOriginalSql();
+        String knownSchemaJson = buildKnownSchemaJson(classified.knownTables);
+        Set<String> tablesInSql = metadataUseCase.extractTableNames(sqlText);
 
-        // 为每个未知表调用 AI 推断
         List<SchemaSuggestion> suggestions = new ArrayList<>();
-        for (String unknown : unknownTables) {
-            SchemaSuggestion suggestion = aiSuggestionPort.suggestSchema(unknown, sqlText, knownSchemaJson);
+        LocalDateTime lastModeledAt = null;
+        for (String unknown : classified.unknownTables) {
+            String tableRag = schemaModelingRagService.buildFewShotSection(unknown, sqlText, tablesInSql);
+            SchemaSuggestion suggestion = aiSuggestionPort.suggestSchema(
+                    unknown, sqlText, knownSchemaJson, tableRag);
+            schemaSuggestionValidator.validate(analysisId, suggestion);
             suggestions.add(suggestion);
 
-            // 持久化建议日志
             try {
                 AiSuggestionLogEntity logEntity = AiSuggestionLogEntity.builder()
                         .analysisId(analysisId)
                         .tableName(unknown)
                         .suggestedSchemaJson(objectMapper.writeValueAsString(suggestion))
-                        .status("PENDING")
+                        .status(STATUS_PENDING)
                         .build();
                 suggestionLogMapper.insert(logEntity);
+                if (logEntity.getGmtCreate() != null) {
+                    lastModeledAt = logEntity.getGmtCreate();
+                }
             } catch (Exception e) {
                 log.warn("持久化 AI 建议日志失败: {}", e.getMessage());
             }
         }
 
-        return new UnknownTableResult(knownTables, unknownTables, suggestions);
+        UnknownTableResult result = buildBaseResult(classified);
+        result.setSuggestions(suggestions);
+        result.setCached(false);
+        result.setLastModeledAt(lastModeledAt != null ? lastModeledAt : LocalDateTime.now());
+        return result;
     }
 
     /**
-     * 用户确认 schema 建议——创建 ingested_table 记录
-     *
-     * @param analysisId  分析记录 ID
-     * @param tableName   表名
-     * @param schemaJson  用户（可能编辑后）确认的 schema JSON
+     * 从 ai_suggestion_log 读取 PENDING 缓存并组装结果
+     */
+    public UnknownTableResult getCachedResult(Long analysisId, TableClassification classified) {
+        List<AiSuggestionLogEntity> logs = suggestionLogMapper.selectByAnalysisIdAndStatus(
+                analysisId, STATUS_PENDING);
+        if (logs == null || logs.isEmpty()) {
+            return null;
+        }
+
+        Map<String, AiSuggestionLogEntity> latestByTable = new HashMap<>();
+        LocalDateTime lastModeledAt = null;
+        for (AiSuggestionLogEntity logEntity : logs) {
+            if (!classified.unknownTables.contains(logEntity.getTableName())) {
+                continue;
+            }
+            latestByTable.putIfAbsent(logEntity.getTableName(), logEntity);
+            if (logEntity.getGmtCreate() != null
+                    && (lastModeledAt == null || logEntity.getGmtCreate().isAfter(lastModeledAt))) {
+                lastModeledAt = logEntity.getGmtCreate();
+            }
+        }
+        if (latestByTable.isEmpty()) {
+            return null;
+        }
+
+        List<SchemaSuggestion> suggestions = new ArrayList<>();
+        for (String unknown : classified.unknownTables) {
+            AiSuggestionLogEntity logEntity = latestByTable.get(unknown);
+            if (logEntity == null || logEntity.getSuggestedSchemaJson() == null) {
+                continue;
+            }
+            try {
+                SchemaSuggestion suggestion = objectMapper.readValue(
+                        logEntity.getSuggestedSchemaJson(), SchemaSuggestion.class);
+                suggestions.add(suggestion);
+            } catch (Exception e) {
+                log.warn("反序列化缓存 schema 失败: {}", e.getMessage());
+            }
+        }
+        if (suggestions.isEmpty()) {
+            return null;
+        }
+
+        UnknownTableResult result = buildBaseResult(classified);
+        result.setSuggestions(suggestions);
+        result.setCached(true);
+        result.setLastModeledAt(lastModeledAt);
+        return result;
+    }
+
+    /**
+     * 用户确认 schema 建议——创建 ingested_table 记录并写入 RAG
      */
     @Transactional
     public void confirmSchema(Long analysisId, String tableName, String schemaJson) {
-        // 创建 ingested_table 记录
+        LineageAnalysisEntity analysis = analysisMapper.selectById(analysisId);
+        if (analysis == null) {
+            throw new IllegalArgumentException("分析记录不存在: " + analysisId);
+        }
+
         IngestedTableEntity entity = IngestedTableEntity.builder()
                 .tableName(tableName)
                 .columns(schemaJson)
@@ -129,51 +207,99 @@ public class SchemaSuggestionUseCase {
                 .build();
         ingestedTableMapper.insert(entity);
 
-        // 更新建议日志状态
-        List<AiSuggestionLogEntity> logs = suggestionLogMapper.selectList(
-                new LambdaQueryWrapper<AiSuggestionLogEntity>()
-                        .eq(AiSuggestionLogEntity::getAnalysisId, analysisId)
-                        .eq(AiSuggestionLogEntity::getTableName, tableName));
-        for (AiSuggestionLogEntity logEntity : logs) {
-            logEntity.setStatus("CONFIRMED");
-            suggestionLogMapper.updateById(logEntity);
-        }
+        String outcome = resolveConfirmOutcome(analysisId, tableName, schemaJson);
+        Set<String> tablesInSql = metadataUseCase.extractTableNames(analysis.getOriginalSql());
+        schemaModelingRagService.recordOutcome(
+                analysisId, tableName, analysis.getOriginalSql(), tablesInSql, schemaJson, outcome);
+
+        updateLogStatus(analysisId, tableName, "CONFIRMED");
     }
 
     /**
-     * 忽略某个未知表的 schema 建议
-     *
-     * @param analysisId 分析记录 ID
-     * @param tableName  表名
+     * 忽略某个未知表的 schema 建议并写入 RAG
      */
     @Transactional
     public void ignoreSchema(Long analysisId, String tableName) {
+        LineageAnalysisEntity analysis = analysisMapper.selectById(analysisId);
+        if (analysis == null) {
+            throw new IllegalArgumentException("分析记录不存在: " + analysisId);
+        }
+
+        Set<String> tablesInSql = metadataUseCase.extractTableNames(analysis.getOriginalSql());
+        schemaModelingRagService.recordOutcome(
+                analysisId, tableName, analysis.getOriginalSql(), tablesInSql, "{}", "IGNORED");
+
+        updateLogStatus(analysisId, tableName, "IGNORED");
+    }
+
+    private void updateLogStatus(Long analysisId, String tableName, String status) {
         List<AiSuggestionLogEntity> logs = suggestionLogMapper.selectList(
                 new LambdaQueryWrapper<AiSuggestionLogEntity>()
                         .eq(AiSuggestionLogEntity::getAnalysisId, analysisId)
                         .eq(AiSuggestionLogEntity::getTableName, tableName));
         for (AiSuggestionLogEntity logEntity : logs) {
-            logEntity.setStatus("IGNORED");
+            logEntity.setStatus(status);
             suggestionLogMapper.updateById(logEntity);
         }
     }
 
-    // ========== 内部方法 ==========
-
-    /** 从 SQL 文本中提取所有表名 */
-    private Set<String> extractTableNames(String sqlText) {
-        if (sqlText == null || sqlText.isBlank()) return Collections.emptySet();
-        Set<String> tables = new HashSet<>();
-        java.util.regex.Matcher m = TABLE_PATTERN.matcher(sqlText);
-        while (m.find()) {
-            tables.add(m.group(1));
+    private String resolveConfirmOutcome(Long analysisId, String tableName, String schemaJson) {
+        List<AiSuggestionLogEntity> logs = suggestionLogMapper.selectList(
+                new LambdaQueryWrapper<AiSuggestionLogEntity>()
+                        .eq(AiSuggestionLogEntity::getAnalysisId, analysisId)
+                        .eq(AiSuggestionLogEntity::getTableName, tableName)
+                        .eq(AiSuggestionLogEntity::getStatus, STATUS_PENDING)
+                        .orderByDesc(AiSuggestionLogEntity::getGmtCreate)
+                        .last("LIMIT 1"));
+        if (logs.isEmpty() || logs.get(0).getSuggestedSchemaJson() == null) {
+            return "CONFIRMED";
         }
-        return tables;
+        try {
+            SchemaSuggestion original = objectMapper.readValue(
+                    logs.get(0).getSuggestedSchemaJson(), SchemaSuggestion.class);
+            String originalColumnsJson = objectMapper.writeValueAsString(original.getColumns());
+            return originalColumnsJson.equals(schemaJson) ? "CONFIRMED" : "CORRECTED";
+        } catch (Exception e) {
+            return "CONFIRMED";
+        }
     }
 
-    /** 构建已知表的 schema JSON 字符串 */
+    private void clearPendingLogs(Long analysisId) {
+        suggestionLogMapper.delete(
+                new LambdaQueryWrapper<AiSuggestionLogEntity>()
+                        .eq(AiSuggestionLogEntity::getAnalysisId, analysisId)
+                        .eq(AiSuggestionLogEntity::getStatus, STATUS_PENDING));
+    }
+
+    private TableClassification classifyTables(String sqlText) {
+        Set<String> tablesInSql = metadataUseCase.extractTableNames(sqlText);
+        List<String> knownTables = new ArrayList<>();
+        List<String> metadataOnlyTables = new ArrayList<>();
+        List<String> unknownTables = new ArrayList<>();
+        for (String tbl : tablesInSql) {
+            if (knownTableResolver.isKnownTable(tbl)) {
+                knownTables.add(tbl);
+                if (knownTableResolver.isOnlyInDatasourceMetadata(tbl)) {
+                    metadataOnlyTables.add(tbl);
+                }
+            } else {
+                unknownTables.add(tbl);
+            }
+        }
+        return new TableClassification(knownTables, metadataOnlyTables, unknownTables);
+    }
+
+    private UnknownTableResult buildBaseResult(TableClassification classified) {
+        UnknownTableResult result = new UnknownTableResult(
+                classified.knownTables, classified.unknownTables, new ArrayList<>());
+        result.setMetadataOnlyTables(classified.metadataOnlyTables);
+        return result;
+    }
+
     private String buildKnownSchemaJson(List<String> knownTableNames) {
-        if (knownTableNames.isEmpty()) return "{}";
+        if (knownTableNames.isEmpty()) {
+            return "{}";
+        }
         try {
             List<IngestedTableEntity> tables = knownTableNames.stream()
                     .map(ingestedTableMapper::selectByTableName)
@@ -183,6 +309,20 @@ public class SchemaSuggestionUseCase {
         } catch (Exception e) {
             log.warn("构建已知 schema JSON 失败: {}", e.getMessage());
             return "{}";
+        }
+    }
+
+    /** 表分类结果 */
+    static class TableClassification {
+        final List<String> knownTables;
+        final List<String> metadataOnlyTables;
+        final List<String> unknownTables;
+
+        TableClassification(List<String> knownTables, List<String> metadataOnlyTables,
+                            List<String> unknownTables) {
+            this.knownTables = knownTables;
+            this.metadataOnlyTables = metadataOnlyTables;
+            this.unknownTables = unknownTables;
         }
     }
 }
