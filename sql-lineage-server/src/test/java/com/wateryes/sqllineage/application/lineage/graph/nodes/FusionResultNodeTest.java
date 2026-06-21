@@ -1,6 +1,6 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
-import com.wateryes.sqllineage.application.lineage.fusion.ColumnLineageFuser;
+import com.wateryes.sqllineage.application.lineage.NodeSqlProvenanceEnricher;
 import com.wateryes.sqllineage.application.lineage.fusion.ConflictDetector;
 import com.wateryes.sqllineage.application.lineage.fusion.LineageFusionEngine;
 import com.wateryes.sqllineage.application.lineage.fusion.TableLineageFuser;
@@ -32,13 +32,16 @@ class FusionResultNodeTest {
     @Mock
     private com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService flowNodeService;
 
+    @Mock
+    private NodeSqlProvenanceEnricher provenanceEnricher;
+
     private FusionResultNode fusionResultNode;
 
     @BeforeEach
     void setUp() {
         LineageFusionEngine engine = new LineageFusionEngine(
                 new TableLineageFuser(), new ColumnLineageFuser(), new ConflictDetector());
-        fusionResultNode = new FusionResultNode(flowNodeService, engine);
+        fusionResultNode = new FusionResultNode(flowNodeService, engine, provenanceEnricher);
     }
 
     @Test

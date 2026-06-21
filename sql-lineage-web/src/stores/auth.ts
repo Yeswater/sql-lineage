@@ -11,6 +11,7 @@ import {
 import {
   filterAsyncRouter,
   finalizeSidebarMenus,
+  computeSidebarMenuKey,
   STATIC_ROUTE_PATHS,
   shouldSkipDynamicRoute
 } from '../utils/permission'
@@ -39,6 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
   const userInfo = ref<UserInfo | null>(null)
   const permissions = ref<string[]>([])
   const dynamicMenus = ref<MenuRouter[]>([])
+  const sidebarMenuKey = ref('')
   const dynamicRoutes = ref<RouteRecordRaw[]>([])
   const routesGenerated = ref(false)
 
@@ -67,6 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
     userInfo.value = null
     permissions.value = []
     dynamicMenus.value = []
+    sidebarMenuKey.value = ''
     dynamicRoutes.value = []
     routesGenerated.value = false
   }
@@ -86,6 +89,7 @@ export const useAuthStore = defineStore('auth', () => {
       isAdmin: isAdmin.value,
       permissions: permissions.value
     })
+    sidebarMenuKey.value = computeSidebarMenuKey(dynamicMenus.value)
     return routers
   }
 
@@ -112,6 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
   function resetRoutes() {
     dynamicRoutes.value = []
     dynamicMenus.value = []
+    sidebarMenuKey.value = ''
     routesGenerated.value = false
   }
 
@@ -120,6 +125,7 @@ export const useAuthStore = defineStore('auth', () => {
     userInfo,
     permissions,
     dynamicMenus,
+    sidebarMenuKey,
     dynamicRoutes,
     routesGenerated,
     isLoggedIn,

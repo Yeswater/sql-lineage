@@ -33,6 +33,9 @@ public class MenuRouterDTO {
     /** 组件路径 */
     private String component;
 
+    /** 菜单类型：M 目录 / C 菜单 / F 按钮 */
+    private String menuType;
+
     /** 是否始终显示 */
     private Boolean alwaysShow;
 

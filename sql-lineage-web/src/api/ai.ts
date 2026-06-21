@@ -14,7 +14,12 @@ export interface AiModel {
 }
 
 /** 分页查询 AI 模型 */
-export function listAiModelsPage(params: { pageNum?: number; pageSize?: number; keyword?: string } = {}) {
+export function listAiModelsPage(params: {
+  pageNum?: number
+  pageSize?: number
+  keyword?: string
+  status?: string
+} = {}) {
   return api.get<{ records: AiModel[]; total: number }>('/ai/models', { params })
 }
 

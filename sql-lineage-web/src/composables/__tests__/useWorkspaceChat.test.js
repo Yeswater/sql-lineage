@@ -95,6 +95,31 @@ describe('useWorkspaceChat', () => {
     expect(chat.activeSessionId.value).toBe(20)
   })
 
+  it('stopGeneration 应中断流式生成并标记已中断', async () => {
+    streamChatMessage.mockImplementationOnce((_a, _b, _c, _d, _e, handlers, _scene, signal) => {
+      handlers.onChunk('部分')
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
+    })
+
+    const chat = useWorkspaceChat()
+    const sendPromise = chat.sendMessage('测试中断')
+
+    await vi.waitFor(() => expect(streamChatMessage).toHaveBeenCalled())
+    expect(chat.isThinking.value).toBe(true)
+
+    chat.stopGeneration()
+    await sendPromise
+
+    expect(streamChatMessage.mock.calls[0][7]?.aborted).toBe(true)
+    expect(chat.isThinking.value).toBe(false)
+    const assistant = chat.messages.value.find(m => m.role === 'assistant')
+    expect(assistant?.content).toContain('（已中断）')
+  })
+
   it('submitSqlAnalysis 应创建任务消息', async () => {
     const chat = useWorkspaceChat()
     await chat.submitSqlAnalysis('SELECT 1')

@@ -190,3 +190,23 @@ html.dark .el-table__body tr:hover > td {
   line-height: 1.5;
   text-align: left;
 }
+
+/* ── 列宽拖拽：启用 EP border 逻辑，视觉保持无边框极简 ── */
+.el-table.app-table--resizable td.el-table__cell,
+.el-table.app-table--resizable th.el-table__cell {
+  border-right: none;
+  border-left: none;
+}
+
+.el-table.app-table--resizable .el-table__body td.el-table__cell {
+  border-bottom: none;
+}
+
+.el-table.app-table--resizable .el-table__inner-wrapper::before,
+.el-table.app-table--resizable .el-table__border-left-patch {
+  display: none;
+}
+
+.el-table.app-table--resizable th.el-table__cell {
+  border-bottom: 1px solid var(--color-border-light);
+}

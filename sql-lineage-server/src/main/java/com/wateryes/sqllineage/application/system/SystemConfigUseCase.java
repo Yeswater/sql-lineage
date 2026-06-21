@@ -34,7 +34,8 @@ public class SystemConfigUseCase {
             "ai_max_input_sql_length",
             "ui_table_header_align",
             "ui_table_body_align",
-            "ui_table_behavior"
+            "ui_table_behavior",
+            "workspace_composer_enter_submit"
     );
 
     private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY", "AUTO");
@@ -168,7 +169,8 @@ public class SystemConfigUseCase {
                 }
             }
             case "flow_tracking_auto_refresh", "lineage_graph_wheel_zoom",
-                    "lineage_graph_show_edge_type", "lineage_graph_node_full_name" -> {
+                    "lineage_graph_show_edge_type", "lineage_graph_node_full_name",
+                    "workspace_composer_enter_submit" -> {
                 if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
                     throw new BusinessException(BizCode.BAD_REQUEST, key + " 须为 true/false");
                 }

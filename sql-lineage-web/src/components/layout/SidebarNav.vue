@@ -1,6 +1,7 @@
 <template>
   <div class="sidebar-container" :class="{ collapsed }">
     <el-menu
+      :key="sidebarMenuKey"
       :default-active="currentRoute"
       :default-openeds="defaultOpeneds"
       router
@@ -28,6 +29,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import SidebarMenuItem from './SidebarMenuItem.vue'
@@ -43,8 +45,9 @@ defineProps({
 
 const route = useRoute()
 const auth = useAuthStore()
+const { dynamicMenus, sidebarMenuKey } = storeToRefs(auth)
 
-const menus = computed(() => auth.dynamicMenus)
+const menus = computed(() => dynamicMenus.value)
 const currentRoute = computed(() => route.path)
 const defaultOpeneds = computed(() =>
   menus.value.length ? collectDefaultOpeneds(menus.value) : FALLBACK_DEFAULT_OPENEDS

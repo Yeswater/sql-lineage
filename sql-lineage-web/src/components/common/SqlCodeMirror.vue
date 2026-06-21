@@ -11,8 +11,8 @@
 
 <script setup>
 import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
-import { EditorView, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection } from '@codemirror/view'
-import { EditorState } from '@codemirror/state'
+import { EditorView, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection, Decoration } from '@codemirror/view'
+import { EditorState, StateEffect, StateField } from '@codemirror/state'
 import { sql, PostgreSQL, MySQL, StandardSQL } from '@codemirror/lang-sql'
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
 import { ElMessage } from 'element-plus'
@@ -29,8 +29,36 @@ const props = defineProps({
   /** 是否显示顶栏 */
   showHeader: { type: Boolean, default: true },
   /** 是否显示复制按钮 */
-  copyable: { type: Boolean, default: true }
+  copyable: { type: Boolean, default: true },
+  /** 高亮字符区间 { start, end }（基于 doc 偏移） */
+  highlightRange: { type: Object, default: null }
 })
+
+const setHighlightEffect = StateEffect.define()
+
+const highlightField = StateField.define({
+  create() {
+    return Decoration.none
+  },
+  update(deco, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setHighlightEffect)) {
+        return effect.value
+      }
+    }
+    return deco.map(tr.changes)
+  },
+  provide: f => EditorView.decorations.from(f)
+})
+
+function buildHighlightDecoration(range) {
+  if (!range || range.start == null || range.end == null || range.end <= range.start) {
+    return Decoration.none
+  }
+  return Decoration.set([
+    Decoration.mark({ class: 'cm-sql-highlight-range' }).range(range.start, range.end)
+  ])
+}
 
 const editorHost = ref(null)
 let editorView = null
@@ -61,6 +89,7 @@ function buildExtensions() {
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     sql({ dialect: resolveSqlDialect(), upperCaseKeywords: true }),
     EditorView.lineWrapping,
+    highlightField,
     EditorView.theme({
       '&': {
         height: '100%',
@@ -77,6 +106,10 @@ function buildExtensions() {
       },
       '.cm-content': {
         padding: '8px 0'
+      },
+      '.cm-sql-highlight-range': {
+        backgroundColor: 'rgba(250, 173, 20, 0.28)',
+        borderRadius: '2px'
       }
     })
   ]
@@ -84,6 +117,20 @@ function buildExtensions() {
     extensions.push(EditorState.readOnly.of(true))
   }
   return extensions
+}
+
+function applyHighlightRange() {
+  if (!editorView) return
+  const deco = buildHighlightDecoration(props.highlightRange)
+  editorView.dispatch({
+    effects: setHighlightEffect.of(deco)
+  })
+  if (props.highlightRange?.start != null) {
+    editorView.dispatch({
+      scrollIntoView: true,
+      selection: { anchor: props.highlightRange.start, head: props.highlightRange.end ?? props.highlightRange.start }
+    })
+  }
 }
 
 function mountEditor() {
@@ -96,9 +143,10 @@ function mountEditor() {
     }),
     parent: editorHost.value
   })
+  applyHighlightRange()
 }
 
-watch(() => [props.sql, props.dialect, props.readonly], () => {
+watch(() => [props.sql, props.dialect, props.readonly, props.highlightRange], () => {
   mountEditor()
 })
 

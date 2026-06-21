@@ -1,6 +1,6 @@
 <template>
   <div class="ali-form-panel">
-    <h2 class="ali-form-panel__title">{{ title }}</h2>
+    <h2 v-if="title" class="ali-form-panel__title">{{ title }}</h2>
     <p v-if="description" class="ali-form-panel__desc">{{ description }}</p>
     <slot />
     <footer v-if="$slots.footer" class="ali-form-panel__foot">

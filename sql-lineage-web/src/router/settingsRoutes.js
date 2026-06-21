@@ -47,24 +47,6 @@ export const SETTINGS_ADMIN_ROUTES = [
     name: 'SettingsAdminTableUi',
     component: () => import('../views/settings/admin/TableBehaviorSettings.vue'),
     meta: { title: '表格行为', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/ai-model',
-    name: 'SettingsAdminAiModel',
-    component: () => import('../views/system/ai-model/index.vue'),
-    meta: { title: '模型资源', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/prompts',
-    name: 'SettingsAdminPrompts',
-    component: () => import('../views/settings/PromptStudio.vue'),
-    meta: { title: 'Prompt 工程台', hubGroup: 'admin' }
-  },
-  {
-    path: 'admin/knowledge',
-    name: 'SettingsAdminKnowledge',
-    component: () => import('../views/settings/admin/KnowledgeGovernance.vue'),
-    meta: { title: 'RAG 知识治理', hubGroup: 'admin' }
   }
 ]
 
@@ -77,7 +59,6 @@ export const LEGACY_SYSTEM_REDIRECTS = [
   { path: '/system/post', redirect: '/settings/admin/post' },
   { path: '/system/dict', redirect: '/settings/admin/dict' },
   { path: '/system/config', redirect: '/settings/admin/config' },
-  { path: '/system/ai-model', redirect: '/settings/admin/ai-model' },
   {
     path: '/system',
     redirect: '/settings/admin/user'

@@ -63,6 +63,9 @@ public class SystemConfigInitializer {
         seedIfAbsent("ai_max_input_sql_length", "20000", "INT", "AI 输入 SQL 最大长度",
                 "发送给大模型的 SQL 文本字符上限，超出部分截断并追加省略注释。默认 20000；可增至 65536，需兼顾模型上下文窗口。",
                 "ai");
+        seedIfAbsent("workspace_composer_enter_submit", "false", "BOOLEAN", "Enter 键发送消息",
+                "开启后 AI 工作区输入框按 Enter 发送消息（Shift+Enter 换行）；关闭时 Enter 仅换行，需点击发送按钮。默认关闭。",
+                "ai");
         seedPromptDefaults();
     }
 

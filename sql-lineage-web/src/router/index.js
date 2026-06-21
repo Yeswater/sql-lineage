@@ -29,16 +29,10 @@ const layoutChildren = [
         meta: { title: '解析引擎', hubGroup: 'personal' }
       },
       {
-        path: 'ai',
-        name: 'SettingsAi',
-        component: () => import('../views/settings/SettingsAi.vue'),
-        meta: { title: 'AI 分析配置', hubGroup: 'personal' }
-      },
-      {
-        path: 'mcp',
-        name: 'SettingsMcp',
-        component: () => import('../views/settings/SettingsMcp.vue'),
-        meta: { title: 'MCP 配置', hubGroup: 'personal' }
+        path: 'ai-platform',
+        name: 'AiPlatformHub',
+        component: () => import('../views/settings/AiPlatformHub.vue'),
+        meta: { title: 'AI 平台', hubGroup: 'ai-platform' }
       },
       ...SETTINGS_ADMIN_ROUTES,
       {
@@ -47,7 +41,7 @@ const layoutChildren = [
         component: () => import('../views/McpDocView.vue'),
         meta: {
           title: '接入文档',
-          parent: { title: 'MCP 配置', path: '/settings/mcp' }
+          parent: { title: 'AI 平台', path: '/settings/ai-platform', query: { tab: 'mcp' } }
         }
       },
       {

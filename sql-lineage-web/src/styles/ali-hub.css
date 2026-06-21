@@ -121,6 +121,18 @@
   flex-shrink: 0;
 }
 
+.ali-list-page__embedded-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ali-list-page--embedded .ali-list-page__filter {
+  margin-top: 0;
+}
+
 .ali-list-page__filter {
   display: flex;
   align-items: center;

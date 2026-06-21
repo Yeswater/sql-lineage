@@ -1,8 +1,10 @@
 package com.wateryes.sqllineage.interfaces.rest.iam;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.wateryes.sqllineage.application.iam.SysMenuUseCase;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.iam.persistence.entity.SysMenuEntity;
+import com.wateryes.sqllineage.interfaces.rest.iam.dto.SysMenuTreeVO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -28,11 +31,23 @@ public class SysMenuController {
     }
 
     /**
-     * 查询菜单树
+     * 分页查询菜单树（根节点分页）
      */
     @GetMapping
-    public Result<List<SysMenuEntity>> listTree() {
-        return Result.success(sysMenuUseCase.listTree());
+    public Result<IPage<SysMenuTreeVO>> pageTree(@RequestParam(defaultValue = "1") int pageNum,
+                                                @RequestParam(defaultValue = "10") int pageSize,
+                                                @RequestParam(required = false) String menuName,
+                                                @RequestParam(required = false) String status,
+                                                @RequestParam(required = false) String menuType) {
+        return Result.success(sysMenuUseCase.pageTree(pageNum, pageSize, menuName, status, menuType));
+    }
+
+    /**
+     * 查询完整菜单树（上级菜单选择等）
+     */
+    @GetMapping("/tree")
+    public Result<List<SysMenuTreeVO>> listTreeAll() {
+        return Result.success(sysMenuUseCase.listTreeAll());
     }
 
     /**

@@ -68,12 +68,14 @@
             :recent-analyses="recentAnalyses"
             :active-task-id="ctx.activeTaskId"
             :busy="chat.isThinking.value"
+            :enter-to-submit="workspaceComposerEnterSubmit"
             @update:scene-mode="chat.sceneMode.value = $event"
             @update:selected-model-id="chat.selectedModelId.value = $event"
             @send-chat="chat.sendMessage"
             @submit-analyze="chat.submitSqlAnalysis"
             @bind-analysis="chat.bindAnalysis"
             @clear-analysis="chat.analysisId.value = null"
+            @stop="chat.stopGeneration"
           >
             <template #context-actions>
               <div class="workspace-context-triggers">
@@ -133,6 +135,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { listAnalyses } from '../../api/lineage'
 import HorizontalSplitPane from '../../components/layout/HorizontalSplitPane.vue'
 import VerticalSplitPane from '../../components/layout/VerticalSplitPane.vue'
@@ -146,10 +149,13 @@ import WorkspaceToolsPanel from '../../components/workspace/WorkspaceToolsPanel.
 import OpsDiagnoseDialog from '../../components/ops/OpsDiagnoseDialog.vue'
 import { useWorkspaceChat } from '../../composables/useWorkspaceChat'
 import { useWorkspaceContextStore } from '../../stores/workspaceContext'
+import { useAnalysisStore } from '../../stores/analysisStore'
 import { WORKSPACE_SLASH_COMMANDS } from '../../shared/enums/workspaceSceneMode'
 
 const chat = useWorkspaceChat()
 const ctx = useWorkspaceContextStore()
+const analysisStore = useAnalysisStore()
+const { workspaceComposerEnterSubmit } = storeToRefs(analysisStore)
 const composerRef = ref(null)
 const diagnoseDialogRef = ref(null)
 const rightTab = ref('flow')

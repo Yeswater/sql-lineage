@@ -88,9 +88,20 @@
           </button>
 
           <button
+            v-if="busy"
+            type="button"
+            class="agent-composer__stop"
+            aria-label="停止生成"
+            @click="emit('stop')"
+          >
+            停止
+          </button>
+
+          <button
+            v-else
             type="button"
             class="agent-composer__send"
-            :disabled="busy || !inputText.trim()"
+            :disabled="!inputText.trim()"
             :aria-label="isAnalyzeMode ? '提交' : '发送'"
             @click="isAnalyzeMode && looksLikeSql(inputText) ? onSubmitAnalyze() : onSendChat()"
           >
@@ -101,7 +112,8 @@
     </div>
 
     <p class="agent-composer__hint">
-      Enter 发送 · Shift+Enter 换行 · <kbd>/</kbd> 指令 · <kbd>@</kbd> 引用上下文
+      {{ enterHint }} · <kbd>/</kbd> 指令 · <kbd>@</kbd> 引用上下文
+      <span v-if="busy" class="agent-composer__hint-busy">· 生成中，点击「停止」可中断</span>
       <span v-if="activeHint" class="agent-composer__hint-mode">· {{ activeHint }}</span>
     </p>
   </div>
@@ -125,6 +137,8 @@ const props = defineProps({
   selectedModelId: { type: Number, default: null },
   analysisId: { type: [Number, String], default: null },
   busy: { type: Boolean, default: false },
+  /** Enter 是否发送（false 时 Enter 仅换行） */
+  enterToSubmit: { type: Boolean, default: false },
   /** 最近分析记录（@ 引用候选项） */
   recentAnalyses: { type: Array, default: () => [] },
   /** 当前跟踪任务 ID */
@@ -137,7 +151,8 @@ const emit = defineEmits([
   'send-chat',
   'submit-analyze',
   'bind-analysis',
-  'clear-analysis'
+  'clear-analysis',
+  'stop'
 ])
 
 const sceneOptions = SCENE_MODE_OPTIONS
@@ -152,9 +167,16 @@ const mentionIndex = ref(0)
 
 const isAnalyzeMode = computed(() => props.sceneMode === WorkspaceSceneMode.ANALYZE_SQL)
 const activeHint = computed(() => sceneOptions.find(o => o.value === props.sceneMode)?.hint || '')
+const enterHint = computed(() =>
+  props.enterToSubmit
+    ? 'Enter 发送 · Shift+Enter 换行'
+    : 'Enter 换行 · 点击发送按钮提交'
+)
 const placeholder = computed(() =>
   isAnalyzeMode.value
-    ? '粘贴 SQL，Enter 或点击「提交分析」创建异步血缘任务…'
+    ? props.enterToSubmit
+      ? '粘贴 SQL，Enter 或点击「提交分析」创建异步血缘任务…'
+      : '粘贴 SQL，点击「提交分析」创建异步血缘任务…'
     : '描述问题，或输入 / 选择指令、@ 引用分析上下文…'
 )
 
@@ -381,7 +403,7 @@ function onKeydown(e) {
     }
   }
 
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (props.enterToSubmit && e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     if (isAnalyzeMode.value && looksLikeSql(inputText.value)) {
       onSubmitAnalyze()
@@ -633,6 +655,29 @@ onMounted(() => {
   transform: scale(0.97);
 }
 
+.agent-composer__stop {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: var(--radius-sm, 4px);
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.agent-composer__stop:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.agent-composer__stop:active {
+  transform: scale(0.97);
+}
+
 .agent-composer__hint {
   margin: 8px 2px 0;
   font-size: var(--font-hint, 12px);
@@ -653,12 +698,17 @@ onMounted(() => {
   color: var(--color-text-secondary, #606266);
 }
 
+.agent-composer__hint-busy {
+  color: #dc2626;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .agent-composer__box,
   .agent-composer__mode,
   .agent-composer__model,
   .agent-composer__analyze,
   .agent-composer__send,
+  .agent-composer__stop,
   .agent-composer__menu-item {
     transition: none;
   }

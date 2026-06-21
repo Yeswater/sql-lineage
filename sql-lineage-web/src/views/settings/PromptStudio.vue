@@ -1,10 +1,12 @@
 <template>
-  <div class="prompt-studio">
+  <div class="prompt-studio" :class="{ 'prompt-studio--embedded': embedded }">
     <AliFormPanel
       v-loading="detailLoading"
-      title="Prompt 工程台"
-      :description="activeMeta?.label ? `编辑 ${activeMeta.label}（${activeMeta.promptKey}）` : '选择模板开始编辑'"
+      :title="embedded ? '' : 'Prompt 工程台'"
+      :description="embedded ? '' : (activeMeta?.label ? `编辑 ${activeMeta.label}（${activeMeta.promptKey}）` : '选择模板开始编辑')"
     >
+      <AiPlatformDocSection v-if="embedded" :doc="AI_PLATFORM_PROMPT_DOC" />
+
       <div class="prompt-studio__toolbar">
         <el-button size="small" @click="listDrawerOpen = true">模板列表</el-button>
       </div>
@@ -29,7 +31,7 @@
                 <el-input
                   v-model="form.content"
                   type="textarea"
-                  :rows="18"
+                  :rows="embedded ? 14 : 18"
                   :disabled="!canEdit"
                   placeholder="System Prompt 正文"
                 />
@@ -74,7 +76,9 @@ import { ElMessage } from 'element-plus'
 import ContextDrawer from '../../components/layout/ContextDrawer.vue'
 import AliFormPanel from '../../components/layout/ali/AliFormPanel.vue'
 import AliFieldHint from '../../components/layout/ali/AliFieldHint.vue'
+import AiPlatformDocSection from '../../components/settings/AiPlatformDocSection.vue'
 import PromptEvalTab from '../../components/settings/PromptEvalTab.vue'
+import { AI_PLATFORM_PROMPT_DOC } from '../../shared/aiPlatformDocs'
 import { useAuthStore } from '../../stores/auth'
 import {
   getPromptTemplate,
@@ -82,6 +86,11 @@ import {
   updatePromptTemplate,
   type PromptTemplate
 } from '../../api/prompt'
+
+defineProps({
+  /** 嵌入 AI 平台 Hub 时压缩布局 */
+  embedded: { type: Boolean, default: false }
+})
 
 const auth = useAuthStore()
 const canEdit = computed(() => auth.isAdmin)
@@ -169,6 +178,11 @@ onMounted(loadList)
 .prompt-studio {
   height: 100%;
   min-height: 480px;
+}
+
+.prompt-studio--embedded {
+  min-height: 0;
+  height: auto;
 }
 
 .prompt-studio__toolbar {

@@ -139,6 +139,7 @@
                 :nodes="detail.nodes || []"
                 :relations="detail.relations || []"
                 :baseline-nodes="detail.ingestedTables || []"
+                @node-click="handleGraphNodeClick"
               />
             </div>
           </div>
@@ -168,6 +169,21 @@
 
           <div class="left-tab-content">
             <div v-show="leftTab === 'sql' || leftTab === 'review'" class="left-tab-pane">
+              <el-alert
+                v-if="selectedNodeProvenance"
+                type="info"
+                :closable="false"
+                show-icon
+                class="sql-provenance-alert"
+                :title="`${selectedNodeProvenance.statementLabel} · ${selectedNodeLabel}`"
+              >
+                <template #default>
+                  <p class="sql-provenance-snippet">{{ selectedNodeProvenance.snippetPreview }}</p>
+                  <p v-if="!selectedNodeProvenance.highlight" class="sql-provenance-hint">
+                    未精确匹配字符区间，已展示所属语句片段
+                  </p>
+                </template>
+              </el-alert>
               <div v-if="sqlStats.charCount" class="sql-stats-bar">
                 <span class="sql-stats-text">共 {{ sqlStats.lineCount }} 行 / {{ sqlStats.charCount }} 字符</span>
                 <el-button size="small" @click="downloadSqlFile">
@@ -187,6 +203,7 @@
                 :sql="detail.analysis?.originalSql || ''"
                 dialect="postgresql"
                 title="原始 SQL"
+                :highlight-range="sqlHighlightRange"
               />
             </div>
 
@@ -201,6 +218,20 @@
                 >
                   <el-table-column prop="tableName" label="表名" min-width="120" show-overflow-tooltip />
                   <el-table-column prop="alias" label="别名" width="64" />
+                  <el-table-column label="来源语句" width="88">
+                    <template #default="{ row }">
+                      <el-button
+                        v-if="rowStatementLabel(row)"
+                        link
+                        type="primary"
+                        size="small"
+                        @click="focusNodeInSql(row)"
+                      >
+                        {{ rowStatementLabel(row) }}
+                      </el-button>
+                      <span v-else>-</span>
+                    </template>
+                  </el-table-column>
                   <el-table-column prop="nodeType" label="类型" width="72">
                     <template #default="{ row }">
                       <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
@@ -315,6 +346,10 @@ import { applySafeExcelCell, applyUrlExcelCell, sanitizeExcelCellValue } from '.
 import { confidenceColor, confidenceLabel, formatTime, parseSourceLabel } from '../shared/utils'
 import { LINEAGE_REL_COL } from '../shared/tableColumns'
 import { collectUnlinkedAnalysisTables } from '../shared/lineageGraphAdapter'
+import {
+  buildNodeSqlProvenanceView,
+  resolveAnalysisNodeByTableName
+} from '../shared/nodeSqlProvenance'
 
 const route = useRoute()
 const analysisStore = useAnalysisStore()
@@ -329,6 +364,20 @@ const manualComment = ref('')
 const manualSubmitting = ref(false)
 const detailDrawerOpen = ref(false)
 const copilotDrawerOpen = ref(false)
+const selectedGraphTable = ref('')
+const selectedNodeProvenance = ref(null)
+
+const selectedNodeLabel = computed(() => {
+  if (!selectedGraphTable.value) return ''
+  const node = resolveAnalysisNodeByTableName(detail.value?.nodes || [], selectedGraphTable.value)
+  if (!node) return selectedGraphTable.value
+  if (node.alias && node.alias !== node.tableName) {
+    return `${node.tableName} (${node.alias})`
+  }
+  return node.tableName || selectedGraphTable.value
+})
+
+const sqlHighlightRange = computed(() => selectedNodeProvenance.value?.highlight || null)
 
 const AI_MAX_INPUT_SQL_LENGTH_DEFAULT = 20000
 
@@ -411,6 +460,32 @@ async function submitManualResolve(resolution) {
   } finally {
     manualSubmitting.value = false
   }
+}
+
+function rowStatementLabel(row) {
+  if (row?.statementIndex != null && row.statementIndex >= 0) {
+    return `语句 #${row.statementIndex + 1}`
+  }
+  const view = buildNodeSqlProvenanceView(row, detail.value?.analysis?.originalSql || '')
+  return view?.statementLabel || ''
+}
+
+function focusNodeInSql(row) {
+  if (!row) return
+  const tableName = row.tableName || row.alias
+  if (tableName) handleGraphNodeClick(tableName)
+}
+
+function handleGraphNodeClick(tableName) {
+  if (!tableName || reviewBlocked.value) return
+  selectedGraphTable.value = tableName
+  const node = resolveAnalysisNodeByTableName(detail.value?.nodes || [], tableName)
+  selectedNodeProvenance.value = buildNodeSqlProvenanceView(
+    node,
+    detail.value?.analysis?.originalSql || ''
+  )
+  detailDrawerOpen.value = true
+  leftTab.value = 'sql'
 }
 
 function downloadSqlFile() {
@@ -812,6 +887,25 @@ onBeforeUnmount(() => {
 
 .detail-review-footer :deep(.el-textarea) {
   width: 100%;
+}
+
+.sql-provenance-alert {
+  margin-bottom: 8px;
+}
+
+.sql-provenance-snippet {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #606266;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-all;
+}
+
+.sql-provenance-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #909399;
 }
 
 .detail-review-footer__actions {

@@ -41,31 +41,46 @@
     </el-menu-item>
   </el-sub-menu>
 
-  <el-sub-menu index="submenu-22">
+  <el-sub-menu index="submenu-221">
     <template #title>
-      <el-icon><Setting /></el-icon>
-      <span>设置中心</span>
+      <el-icon><User /></el-icon>
+      <span>个人偏好</span>
     </template>
-    <el-sub-menu index="submenu-221">
-      <template #title>个人偏好</template>
-      <el-menu-item
-        v-for="item in personalNav"
-        :key="item.path"
-        :index="item.path"
-      >
-        <template #title>{{ item.title }}</template>
-      </el-menu-item>
-    </el-sub-menu>
-    <el-sub-menu v-if="adminNav.length" index="submenu-222">
-      <template #title>系统管理</template>
-      <el-menu-item
-        v-for="item in adminNav"
-        :key="item.path"
-        :index="item.path"
-      >
-        <template #title>{{ item.title }}</template>
-      </el-menu-item>
-    </el-sub-menu>
+    <el-menu-item
+      v-for="item in personalNav"
+      :key="item.path"
+      :index="item.path"
+    >
+      <template #title>{{ item.title }}</template>
+    </el-menu-item>
+  </el-sub-menu>
+
+  <el-sub-menu index="submenu-242">
+    <template #title>
+      <el-icon><MagicStick /></el-icon>
+      <span>AI 平台</span>
+    </template>
+    <el-menu-item
+      v-for="item in aiPlatformNav"
+      :key="item.path"
+      :index="item.path"
+    >
+      <template #title>{{ item.title }}</template>
+    </el-menu-item>
+  </el-sub-menu>
+
+  <el-sub-menu v-if="adminNav.length" index="submenu-30">
+    <template #title>
+      <el-icon><Tools /></el-icon>
+      <span>系统管理</span>
+    </template>
+    <el-menu-item
+      v-for="item in adminNav"
+      :key="item.path"
+      :index="item.path"
+    >
+      <template #title>{{ item.title }}</template>
+    </el-menu-item>
   </el-sub-menu>
 </template>
 
@@ -76,14 +91,15 @@ import {
   Share,
   Monitor,
   Tools,
-  Setting,
   Operation,
   Warning,
-  DataLine
+  DataLine,
+  User,
+  MagicStick
 } from '@element-plus/icons-vue'
 import { computed } from 'vue'
 import { useAuthStore } from '../../stores/auth'
-import { HUB_PERSONAL_NAV, HUB_ADMIN_NAV } from '../../shared/settingsHubNav'
+import { HUB_PERSONAL_NAV, HUB_ADMIN_NAV, HUB_AI_PLATFORM_NAV } from '../../shared/settingsHubNav'
 
 defineProps({
   collapsed: { type: Boolean, default: false }
@@ -91,6 +107,7 @@ defineProps({
 
 const auth = useAuthStore()
 const personalNav = HUB_PERSONAL_NAV
+const aiPlatformNav = HUB_AI_PLATFORM_NAV
 const adminNav = computed(() => {
   return HUB_ADMIN_NAV.filter((item) => {
     if (auth.isAdmin) {

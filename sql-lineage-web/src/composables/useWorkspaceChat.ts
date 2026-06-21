@@ -61,6 +61,24 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
   const isThinking = ref(false)
   const sessionsLoading = ref(false)
   const messagesLoading = ref(false)
+  let streamAbortController: AbortController | null = null
+
+  /** 是否为用户主动中断 */
+  function isAbortError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') {
+      return false
+    }
+    const name = (err as Error).name
+    return name === 'AbortError' || streamAbortController?.signal.aborted === true
+  }
+
+  /** 标记助手消息为已中断 */
+  function markAssistantInterrupted(assistantIdx: number) {
+    const current = messages.value[assistantIdx]?.content?.trim()
+    messages.value[assistantIdx].content = current
+      ? `${messages.value[assistantIdx].content}\n\n（已中断）`
+      : '（已中断）'
+  }
 
   /** 滚动消息区到底部 */
   function scrollToBottom() {
@@ -181,6 +199,15 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
     return session.id
   }
 
+  /** 中断当前 AI 生成 */
+  function stopGeneration() {
+    if (streamAbortController) {
+      streamAbortController.abort()
+      streamAbortController = null
+    }
+    isThinking.value = false
+  }
+
   /** 发送消息（优先 SSE 流式，失败降级同步） */
   async function sendMessage(text: string) {
     const content = text.trim()
@@ -195,8 +222,16 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
     const assistantIdx = messages.value.length
     messages.value.push({ role: 'assistant', content: '', toolCalls: [] })
 
+    streamAbortController = new AbortController()
+    const signal = streamAbortController.signal
+
     try {
       const sessionId = await ensureSession(content)
+      if (signal.aborted) {
+        markAssistantInterrupted(assistantIdx)
+        return
+      }
+
       const history = JSON.stringify(
         messages.value.slice(0, assistantIdx).map(m => ({ role: m.role, content: m.content }))
       )
@@ -211,11 +246,17 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
           selectedModelId.value,
           {
             onChunk: chunk => {
+              if (signal.aborted) {
+                return
+              }
               streamFailedEarly = false
               messages.value[assistantIdx].content += chunk
               scrollToBottom()
             },
             onDone: reply => {
+              if (signal.aborted) {
+                return
+              }
               if (reply.reply) {
                 messages.value[assistantIdx].content = reply.reply
               }
@@ -225,9 +266,14 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
               throw new Error(msg)
             }
           },
-          sceneMode.value
+          sceneMode.value,
+          signal
         )
       } catch (streamErr) {
+        if (isAbortError(streamErr) || signal.aborted) {
+          markAssistantInterrupted(assistantIdx)
+          return
+        }
         if (!streamFailedEarly && messages.value[assistantIdx].content.length > 0) {
           throw streamErr
         }
@@ -239,16 +285,30 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
           selectedModelId.value,
           sceneMode.value
         )
+        if (signal.aborted) {
+          markAssistantInterrupted(assistantIdx)
+          return
+        }
         messages.value[assistantIdx].content = res?.reply || '抱歉，我暂时无法回答这个问题。'
         messages.value[assistantIdx].toolCalls = res?.toolCalls || []
       }
 
+      if (signal.aborted) {
+        markAssistantInterrupted(assistantIdx)
+        return
+      }
+
       await loadSessions()
     } catch (e) {
+      if (isAbortError(e)) {
+        markAssistantInterrupted(assistantIdx)
+        return
+      }
       const err = e as Error
       ElMessage.error(`AI 回复失败: ${err.message || '请求错误'}`)
       messages.value[assistantIdx].content = '抱歉，AI 服务暂时不可用，请稍后重试。'
     } finally {
+      streamAbortController = null
       isThinking.value = false
       scrollToBottom()
     }
@@ -327,6 +387,7 @@ export function useWorkspaceChat(messagesContainerRef?: Ref<HTMLElement | null>)
     createSession,
     removeSession,
     sendMessage,
+    stopGeneration,
     submitSqlAnalysis,
     bindAnalysis,
     clearMessages,

@@ -3,6 +3,8 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineageTableNodePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.NodeSqlProvenanceEnricher;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
@@ -11,7 +13,6 @@ import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
-import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
@@ -50,6 +51,8 @@ public class PersistResultNode extends AbstractGraphNode {
 
     private final ContextMemoryService contextMemoryService;
 
+    private final NodeSqlProvenanceEnricher provenanceEnricher;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
@@ -57,12 +60,14 @@ public class PersistResultNode extends AbstractGraphNode {
                              LineageAnalysisMapper analysisMapper,
                              LineageTableNodeMapper tableNodeMapper,
                              LineageRelationMapper relationMapper,
-                             ContextMemoryService contextMemoryService) {
+                             ContextMemoryService contextMemoryService,
+                             NodeSqlProvenanceEnricher provenanceEnricher) {
         super("persist_result", "持久化结果", flowNodeService, 9);
         this.analysisMapper = analysisMapper;
         this.tableNodeMapper = tableNodeMapper;
         this.relationMapper = relationMapper;
         this.contextMemoryService = contextMemoryService;
+        this.provenanceEnricher = provenanceEnricher;
     }
 
     @Override
@@ -75,6 +80,8 @@ public class PersistResultNode extends AbstractGraphNode {
             updates.put("skipReason", "分析结果为空，无需持久化");
             return updates;
         }
+
+        provenanceEnricher.enrich(result);
 
         Long analysisId = doPersist(
                 result,
@@ -139,30 +146,14 @@ public class PersistResultNode extends AbstractGraphNode {
         // 批量保存源表节点
         if (result.getSourceTables() != null) {
             for (LineageTableNode node : result.getSourceTables()) {
-                LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                        .analysisId(analysisId)
-                        .tableName(node.getTableName())
-                        .alias(node.getAlias())
-                        .nodeType("source")
-                        .columns(node.getColumns() != null
-                                ? String.join(",", node.getColumns()) : null)
-                        .build();
-                tableNodeMapper.insert(entity);
+                tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, "source"));
             }
         }
 
         // 批量保存目标表节点
         if (result.getTargetTables() != null) {
             for (LineageTableNode node : result.getTargetTables()) {
-                LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                        .analysisId(analysisId)
-                        .tableName(node.getTableName())
-                        .alias(node.getAlias())
-                        .nodeType("target")
-                        .columns(node.getColumns() != null
-                                ? String.join(",", node.getColumns()) : null)
-                        .build();
-                tableNodeMapper.insert(entity);
+                tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, "target"));
             }
         }
 

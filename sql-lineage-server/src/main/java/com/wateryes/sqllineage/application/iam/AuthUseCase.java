@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -112,12 +113,7 @@ public class AuthUseCase {
         if (menuIds.isEmpty()) {
             return List.of();
         }
-        List<SysMenuEntity> menus = sysMenuMapper.selectList(
-                new LambdaQueryWrapper<SysMenuEntity>()
-                        .in(SysMenuEntity::getId, menuIds)
-                        .eq(SysMenuEntity::getStatus, CommonStatusEnum.ACTIVE.name())
-                        .in(SysMenuEntity::getMenuType, MenuTypeEnum.M.name(), MenuTypeEnum.C.name())
-                        .orderByAsc(SysMenuEntity::getOrderNum));
+        List<SysMenuEntity> menus = loadAccessibleMenusWithAncestors(menuIds);
         return buildRouterTree(menus, 0L);
     }
 
@@ -141,6 +137,41 @@ public class AuthUseCase {
         return menuIds;
     }
 
+    /** 加载用户可访问菜单并补齐祖先节点以构成完整侧栏树 */
+    private List<SysMenuEntity> loadAccessibleMenusWithAncestors(Set<Long> menuIds) {
+        List<SysMenuEntity> allActive = sysMenuMapper.selectList(
+                new LambdaQueryWrapper<SysMenuEntity>()
+                        .eq(SysMenuEntity::getStatus, CommonStatusEnum.ACTIVE.name())
+                        .in(SysMenuEntity::getMenuType, MenuTypeEnum.M.name(), MenuTypeEnum.C.name())
+                        .orderByAsc(SysMenuEntity::getOrderNum));
+        Map<Long, SysMenuEntity> byId = allActive.stream()
+                .collect(Collectors.toMap(SysMenuEntity::getId, menu -> menu, (a, b) -> a));
+        Set<Long> expanded = new HashSet<>();
+        for (Long menuId : menuIds) {
+            if (!byId.containsKey(menuId)) {
+                continue;
+            }
+            collectMenuAncestors(menuId, byId, expanded);
+        }
+        return allActive.stream().filter(menu -> expanded.contains(menu.getId())).collect(Collectors.toList());
+    }
+
+    /** 自指定菜单向上收集祖先链（已删除节点不在 byId 中，直接终止） */
+    private void collectMenuAncestors(Long id, Map<Long, SysMenuEntity> byId, Set<Long> keepIds) {
+        Long current = id;
+        while (current != null && current != 0L) {
+            SysMenuEntity node = byId.get(current);
+            if (node == null) {
+                break;
+            }
+            keepIds.add(current);
+            if (node.getParentId() == null || node.getParentId() == 0L) {
+                break;
+            }
+            current = node.getParentId();
+        }
+    }
+
     private List<MenuRouterDTO> buildRouterTree(List<SysMenuEntity> menus, Long parentId) {
         return menus.stream()
                 .filter(menu -> menu.getParentId().equals(parentId))
@@ -148,6 +179,7 @@ public class AuthUseCase {
                 .map(menu -> {
                     List<MenuRouterDTO> children = buildRouterTree(menus, menu.getId());
                     boolean isMenu = MenuTypeEnum.C.name().equals(menu.getMenuType());
+                    boolean isDirectory = MenuTypeEnum.M.name().equals(menu.getMenuType());
                     return MenuRouterDTO.builder()
                             .id(menu.getId())
                             .parentId(menu.getParentId())
@@ -155,14 +187,15 @@ public class AuthUseCase {
                             .path(menu.getPath())
                             .hidden(menu.getVisible() != null && !menu.getVisible())
                             .component(menu.getComponent())
-                            .alwaysShow(children.size() > 1 ? Boolean.TRUE : null)
+                            .menuType(menu.getMenuType())
+                            .alwaysShow(isDirectory || children.size() > 1 ? Boolean.TRUE : null)
                             .meta(MenuMetaDTO.builder()
                                     .title(menu.getMenuName())
                                     .icon(menu.getIcon())
                                     .noCache(menu.getIsCache() != null && !menu.getIsCache())
                                     .link(menu.getIsFrame() != null && menu.getIsFrame() ? menu.getPath() : null)
                                     .build())
-                            .children(children.isEmpty() ? null : children)
+                            .children(isDirectory && children.isEmpty() ? new ArrayList<>() : (children.isEmpty() ? null : children))
                             .build();
                 })
                 .collect(Collectors.toCollection(ArrayList::new));

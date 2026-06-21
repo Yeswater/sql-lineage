@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
+import com.wateryes.sqllineage.application.lineage.NodeSqlProvenanceEnricher;
 import com.wateryes.sqllineage.application.lineage.fusion.LineageFusionEngine;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
@@ -25,11 +26,15 @@ public class FusionResultNode extends AbstractGraphNode {
 
     private final LineageFusionEngine fusionEngine;
 
+    private final NodeSqlProvenanceEnricher provenanceEnricher;
+
     @Autowired
     public FusionResultNode(AnalysisFlowNodeService flowNodeService,
-                            LineageFusionEngine fusionEngine) {
+                            LineageFusionEngine fusionEngine,
+                            NodeSqlProvenanceEnricher provenanceEnricher) {
         super("fusion_result", "融合结果", flowNodeService, 8);
         this.fusionEngine = fusionEngine;
+        this.provenanceEnricher = provenanceEnricher;
     }
 
     @Override
@@ -55,6 +60,8 @@ public class FusionResultNode extends AbstractGraphNode {
 
         LineageConfidenceSupport.annotateFusionRelations(
                 merged.getRelations(), parserResult, aiResult, fusion, state.isHasSchema());
+
+        provenanceEnricher.enrich(merged);
 
         updates.put(LineageStateGraph.KEY_RESULT, merged);
         return updates;

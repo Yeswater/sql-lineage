@@ -127,11 +127,11 @@
             </template>
           </el-table-column>
           <el-table-column v-if="colVisible('taskId')" prop="taskId" label="任务 ID" :width="colWidth('taskId', 150)" show-overflow-tooltip />
-          <el-table-column v-if="colVisible('summary')" prop="summary" label="摘要" :min-width="colWidth('summary', 220)" show-overflow-tooltip :resizable="false" />
+          <el-table-column v-if="colVisible('summary')" prop="summary" label="摘要" :min-width="colWidth('summary', 220)" show-overflow-tooltip />
           <el-table-column v-if="colVisible('createdAt')" prop="createdAt" label="时间" :width="colWidth('createdAt', 160)" sortable="custom">
             <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column v-if="colVisible('actions')" label="操作" :width="actionsColumnWidth" fixed="right" :resizable="false">
+          <el-table-column v-if="colVisible('actions')" label="操作" :width="actionsColumnWidth" fixed="right">
             <template #default="{ row }">
               <el-button
                 text

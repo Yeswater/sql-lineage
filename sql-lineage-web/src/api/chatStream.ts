@@ -89,7 +89,16 @@ export async function streamChatMessage(
   }
 
   while (true) {
-    const { done, value } = await reader.read()
+    let readResult
+    try {
+      readResult = await reader.read()
+    } catch (err) {
+      if (signal?.aborted) {
+        return
+      }
+      throw err
+    }
+    const { done, value } = readResult
     if (done) {
       break
     }

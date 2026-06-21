@@ -12,7 +12,6 @@ import com.wateryes.sqllineage.infrastructure.lineage.JSqlParserAdapter;
 import com.wateryes.sqllineage.infrastructure.lineage.SqlGlotSidecarClient;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageRelationEntity;
-import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNodeEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
@@ -53,6 +52,9 @@ public class ParserLineageAnalysisUseCase {
 
     @Autowired
     private LineageRelationMapper relationMapper;
+
+    @Autowired
+    private NodeSqlProvenanceEnricher provenanceEnricher;
 
     /**
      * 使用混合解析引擎分析 SQL 血缘（无 AI 调用）
@@ -100,6 +102,7 @@ public class ParserLineageAnalysisUseCase {
             result = analyzeWithRuleEngine(sqlText, effectiveDialect, hasSchema);
         }
         result.setOriginalSql(sqlText);
+        provenanceEnricher.enrich(result);
         return result;
     }
 
@@ -231,14 +234,7 @@ public class ParserLineageAnalysisUseCase {
             return;
         }
         for (LineageTableNode node : nodes) {
-            LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                    .analysisId(analysisId)
-                    .tableName(node.getTableName())
-                    .alias(node.getAlias())
-                    .nodeType(nodeType)
-                    .columns(node.getColumns() != null ? String.join(",", node.getColumns()) : null)
-                    .build();
-            tableNodeMapper.insert(entity);
+            tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, nodeType));
         }
     }
 

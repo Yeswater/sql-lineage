@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.LineageExplainSupport;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineageTableNodePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.NodeSqlProvenanceEnricher;
 import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
 import com.wateryes.sqllineage.domain.lineage.model.ConfidenceLevel;
@@ -72,6 +74,9 @@ public class AutoFixUseCase {
 
     @Autowired
     private ConflictReviewSupport conflictReviewSupport;
+
+    @Autowired
+    private NodeSqlProvenanceEnricher provenanceEnricher;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -438,6 +443,7 @@ public class AutoFixUseCase {
                 .confidence(confidence.name())
                 .build();
         LineageConfidenceSupport.applyToResult(applied, confidence, parseSource);
+        provenanceEnricher.enrich(applied);
 
         replaceLineageDetails(conflictAnalysisId, applied);
 
@@ -479,14 +485,7 @@ public class AutoFixUseCase {
             return;
         }
         for (LineageTableNode node : nodes) {
-            LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                    .analysisId(analysisId)
-                    .tableName(node.getTableName())
-                    .alias(node.getAlias())
-                    .nodeType(nodeType)
-                    .columns(node.getColumns() != null ? String.join(",", node.getColumns()) : null)
-                    .build();
-            tableNodeMapper.insert(entity);
+            tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, nodeType));
         }
     }
 

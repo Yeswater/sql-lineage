@@ -5,6 +5,7 @@
     :stripe="stripe"
     :size="size"
     :fit="fit"
+    :border="border"
     :class="tableClass"
   >
     <slot />
@@ -26,7 +27,9 @@ const props = defineProps({
   /** 列宽是否撑满容器，全宽列表页 true，嵌入面板 false */
   fit: { type: Boolean, default: true },
   /** 按内容收缩（嵌入面板），配合 fit=false */
-  contentFit: { type: Boolean, default: false }
+  contentFit: { type: Boolean, default: false },
+  /** 列宽拖拽（默认开启，与全局 ElTable 一致） */
+  border: { type: Boolean, default: true }
 })
 
 const attrs = useAttrs()
@@ -44,6 +47,7 @@ const tableClass = computed(() => {
     }
   }
   if (props.contentFit) classes.push('el-table--content-fit')
+  classes.push('app-table--resizable')
   return classes
 })
 </script>

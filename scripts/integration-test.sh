@@ -421,7 +421,7 @@ test_frontend() {
   echo ""
   echo "【2.2】前端路由页面"
 
-  for route_info in "/dashboard:AI工作区" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings/appearance:外观设置" "/settings/parser:解析引擎" "/settings/ai:AI模型" "/settings/mcp:MCP配置"; do
+  for route_info in "/dashboard:AI工作区" "/lineage:血缘分析" "/data-browser:血缘浏览" "/settings/appearance:外观设置" "/settings/parser:解析引擎" "/settings/ai-platform:AI平台"; do
     local route="${route_info%%:*}"
     local name="${route_info##*:}"
     local rc

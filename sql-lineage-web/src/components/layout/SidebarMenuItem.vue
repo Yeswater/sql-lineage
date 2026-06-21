@@ -1,5 +1,5 @@
 <template>
-  <el-sub-menu v-if="menu.children?.length" :index="submenuIndex">
+  <el-sub-menu v-if="isSubMenu" :index="submenuIndex">
     <template #title>
       <el-icon v-if="iconComponent"><component :is="iconComponent" /></el-icon>
       <span>{{ menu.meta?.title || menu.path }}</span>
@@ -20,6 +20,7 @@
 <script setup>
 import { computed } from 'vue'
 import * as Icons from '@element-plus/icons-vue'
+import { SETTINGS_ROOT_GROUP_IDS, SETTINGS_ROUTE_BASE } from '../../shared/sidebarMenuIds'
 
 /** 递归菜单项：须声明 name，模板内可自引用 */
 defineOptions({ name: 'SidebarMenuItem' })
@@ -30,7 +31,20 @@ const props = defineProps({
 })
 
 /** 传给子级的路由前缀（与 el-menu router 的 index 无关） */
-const routeBasePath = computed(() => resolveRouteBase(props.menu.path, props.basePath))
+const routeBasePath = computed(() => {
+  if (SETTINGS_ROOT_GROUP_IDS.has(props.menu.id)) {
+    return SETTINGS_ROUTE_BASE
+  }
+  return resolveRouteBase(props.menu.path, props.basePath)
+})
+
+/** 目录或无子节点但需分组展示时使用 sub-menu */
+const isSubMenu = computed(() => {
+  if (props.menu.alwaysShow || props.menu.menuType === 'M') {
+    return true
+  }
+  return (props.menu.children?.length ?? 0) > 0
+})
 
 /** 子菜单折叠用唯一 index（避免多个空 path 目录均为 `/`） */
 const submenuIndex = computed(() => {

@@ -177,6 +177,10 @@ export interface AnalysisNodeInput {
   nodeType?: string
   columns?: string
   confidence?: string
+  statementIndex?: number | null
+  sourceSqlSnippet?: string | null
+  sqlOffsetStart?: number | null
+  sqlOffsetEnd?: number | null
 }
 
 export interface AnalysisRelationInput {

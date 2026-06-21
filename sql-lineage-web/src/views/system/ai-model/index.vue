@@ -1,5 +1,5 @@
 <template>
-  <AliListPage title="AI 模型管理">
+  <AliListPage :title="embedded ? '模型资源' : 'AI 模型管理'" :embedded="embedded">
     <template #actions>
       <el-button v-hasPermi="['system:aimodel:add']" type="primary" @click="openDialog()">新增模型</el-button>
     </template>
@@ -8,12 +8,23 @@
         v-model="keyword"
         placeholder="搜索模型名称 / 编码"
         clearable
-        style="width: 220px"
-        @keyup.enter="loadData"
+        style="width: 200px"
+        @keyup.enter="onSearch"
       />
+      <el-select
+        v-model="statusFilter"
+        placeholder="状态"
+        clearable
+        style="width: 120px"
+        @change="onSearch"
+      >
+        <el-option label="启用" :value="AiModelStatus.ACTIVE" />
+        <el-option label="停用" :value="AiModelStatus.DISABLED" />
+      </el-select>
     </template>
     <template #filterActions>
-      <el-button type="primary" @click="loadData">查询</el-button>
+      <el-button type="primary" @click="onSearch">查询</el-button>
+      <el-button @click="onResetFilter">重置</el-button>
     </template>
 
     <el-alert
@@ -34,8 +45,8 @@
         <el-table-column prop="baseUrl" label="API 地址" :min-width="COL_MIN.summary" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" :width="COL.status">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-              {{ row.status === 'ACTIVE' ? '启用' : '停用' }}
+            <el-tag size="small" :type="row.status === AiModelStatus.ACTIVE ? 'success' : 'info'">
+              {{ row.status === AiModelStatus.ACTIVE ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -72,8 +83,8 @@
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 100%">
-            <el-option label="启用" value="ACTIVE" />
-            <el-option label="停用" value="DISABLED" />
+            <el-option label="启用" :value="AiModelStatus.ACTIVE" />
+            <el-option label="停用" :value="AiModelStatus.DISABLED" />
           </el-select>
         </el-form-item>
         <el-form-item label="备注">
@@ -99,6 +110,12 @@ import { COL, COL_MIN } from '../../../shared/tableColumns'
 import { hasPermi } from '../../../shared/permission'
 import { DEFAULT_PAGE_SIZE } from '../../../shared/pagination'
 import { listAiModelsPage, createAiModel, updateAiModel, deleteAiModel, type AiModel } from '../../../api/ai'
+import { AiModelStatus } from '../../../shared/enums/aiModelStatus'
+
+const props = defineProps({
+  /** 嵌入 AI 平台 Hub 时隐藏页头 */
+  embedded: { type: Boolean, default: false }
+})
 
 const loading = ref(false)
 const saving = ref(false)
@@ -108,6 +125,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(DEFAULT_PAGE_SIZE)
 const keyword = ref('')
+const statusFilter = ref<string | undefined>(undefined)
 const dialogVisible = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -132,7 +150,12 @@ async function loadData() {
   loading.value = true
   apiUnavailable.value = false
   try {
-    const res = await listAiModelsPage({ pageNum: pageNum.value, pageSize: pageSize.value, keyword: keyword.value || undefined })
+    const res = await listAiModelsPage({
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+      keyword: keyword.value || undefined,
+      status: statusFilter.value || undefined
+    })
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch {
@@ -142,6 +165,18 @@ async function loadData() {
   } finally {
     loading.value = false
   }
+}
+
+function onSearch() {
+  pageNum.value = 1
+  loadData()
+}
+
+function onResetFilter() {
+  keyword.value = ''
+  statusFilter.value = undefined
+  pageNum.value = 1
+  loadData()
 }
 
 function openDialog(row?: AiModel) {

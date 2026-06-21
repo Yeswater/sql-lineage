@@ -565,6 +565,156 @@ FROM lineage.sys_role_menu r
 WHERE r.menu_id = 21
   AND NOT EXISTS (SELECT 1 FROM lineage.sys_role_menu WHERE role_id = r.role_id AND menu_id = 212);
 
+-- 009-005：设置中心个人偏好与系统管理纳入 sys_menu（侧栏与菜单管理统一数据源）
+UPDATE lineage.sys_menu
+SET menu_type = 'M',
+    component = NULL,
+    menu_name = '设置中心',
+    path = 'settings',
+    visible = TRUE,
+    order_num = 3
+WHERE id = 22;
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 221, 22, '个人偏好', 1, '', NULL, 'M', TRUE, NULL, 'User'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 221);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 2211, 221, '外观设置', 1, 'appearance', 'settings/SettingsAppearance', 'C', TRUE, NULL, 'Brush'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2211);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 2212, 221, '解析引擎', 2, 'parser', 'settings/SettingsParser', 'C', TRUE, NULL, 'Cpu'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2212);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 2213, 221, 'AI 分析配置', 3, 'ai', 'settings/SettingsAi', 'C', TRUE, NULL, 'MagicStick'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2213);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 2214, 221, 'MCP 配置', 4, 'mcp', 'settings/SettingsMcp', 'C', TRUE, NULL, 'Connection'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2214);
+
+UPDATE lineage.sys_menu
+SET parent_id = 22,
+    order_num = 2,
+    menu_name = '系统管理',
+    path = '',
+    menu_type = 'M',
+    visible = TRUE
+WHERE id = 30;
+
+UPDATE lineage.sys_menu SET path = 'admin/user', visible = TRUE, order_num = 1 WHERE id = 31;
+UPDATE lineage.sys_menu SET path = 'admin/role', visible = TRUE, order_num = 2 WHERE id = 32;
+UPDATE lineage.sys_menu SET path = 'admin/menu', visible = TRUE, order_num = 3 WHERE id = 33;
+UPDATE lineage.sys_menu SET path = 'admin/dept', visible = TRUE, order_num = 4 WHERE id = 34;
+UPDATE lineage.sys_menu SET path = 'admin/post', visible = TRUE, order_num = 5 WHERE id = 35;
+UPDATE lineage.sys_menu SET path = 'admin/dict', visible = TRUE, order_num = 6 WHERE id = 36;
+UPDATE lineage.sys_menu SET path = 'admin/config', visible = TRUE, order_num = 7, menu_name = '系统参数' WHERE id = 37;
+UPDATE lineage.sys_menu SET path = 'admin/ai-model', visible = TRUE, order_num = 8, menu_name = '模型资源' WHERE id = 38;
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 39, 30, '表格行为', 9, 'admin/table-ui', 'settings/admin/TableBehaviorSettings', 'C', TRUE, 'system:config:list', 'Grid'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 39);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 40, 30, 'Prompt 工程台', 10, 'admin/prompts', 'settings/PromptStudio', 'C', TRUE, 'system:config:list', 'EditPen'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 40);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 41, 30, 'RAG 知识治理', 11, 'admin/knowledge', 'settings/admin/KnowledgeGovernance', 'C', TRUE, 'system:config:list', 'Collection'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 41);
+
+INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+SELECT 1, mid
+FROM unnest(ARRAY[221, 2211, 2212, 2213, 2214, 39, 40, 41]::BIGINT[]) AS mid
+WHERE NOT EXISTS (
+    SELECT 1 FROM lineage.sys_role_menu WHERE role_id = 1 AND menu_id = mid
+);
+
+-- US930：补全设置中心目录树（修复误删 id=22 或 parent_id 漂移）
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, status, perms, icon)
+SELECT 22, 0, '设置中心', 3, 'settings', NULL, 'M', TRUE, 'ACTIVE', NULL, 'Setting'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 22);
+
+UPDATE lineage.sys_menu
+SET parent_id = 22,
+    order_num = 1,
+    menu_name = '个人偏好',
+    menu_type = 'M',
+    path = '',
+    component = NULL,
+    visible = TRUE,
+    status = 'ACTIVE',
+    icon = COALESCE(NULLIF(TRIM(icon), ''), 'User')
+WHERE id = 221;
+
+UPDATE lineage.sys_menu
+SET parent_id = 22,
+    order_num = 2,
+    menu_name = '系统管理',
+    menu_type = 'M',
+    path = '',
+    component = NULL,
+    visible = TRUE,
+    status = 'ACTIVE',
+    icon = COALESCE(NULLIF(TRIM(icon), ''), 'Tools')
+WHERE id = 30;
+
+UPDATE lineage.sys_menu SET order_num = 1 WHERE id = 1;
+UPDATE lineage.sys_menu SET order_num = 2 WHERE id = 20;
+UPDATE lineage.sys_menu SET order_num = 3 WHERE id = 22;
+
+-- 设置中心 · 隐藏文档页（静态路由，菜单管理可维护，侧栏不展示）
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, status, perms, icon)
+SELECT 2215, 2214, 'MCP 接入文档', 1, 'mcp-doc', 'McpDocView', 'C', FALSE, 'ACTIVE', NULL, 'Document'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2215);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, status, perms, icon)
+SELECT 2216, 2211, '置信度说明', 2, 'confidence-doc', 'ConfidenceDocView', 'C', FALSE, 'ACTIVE', NULL, 'QuestionFilled'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2216);
+
+INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+SELECT 1, mid
+FROM unnest(ARRAY[22, 2215, 2216]::BIGINT[]) AS mid
+WHERE NOT EXISTS (
+    SELECT 1 FROM lineage.sys_role_menu WHERE role_id = 1 AND menu_id = mid
+);
+
+-- US931：个人偏好/系统管理提升为一级目录，移除「设置中心」壳层
+UPDATE lineage.sys_menu SET parent_id = 0, order_num = 3, menu_type = 'M', path = '', component = NULL, visible = TRUE, status = 'ACTIVE' WHERE id = 221;
+UPDATE lineage.sys_menu SET parent_id = 0, order_num = 4, menu_type = 'M', path = '', component = NULL, visible = TRUE, status = 'ACTIVE' WHERE id = 30;
+UPDATE lineage.sys_menu SET order_num = 1 WHERE id = 1;
+UPDATE lineage.sys_menu SET order_num = 2 WHERE id = 20;
+DELETE FROM lineage.sys_role_menu WHERE menu_id = 22;
+DELETE FROM lineage.sys_menu WHERE id = 22;
+
+-- US932：AI 平台一级分组，合并原 AI/MCP/模型/Prompt/RAG 五菜单
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon, status)
+SELECT 242, 0, 'AI 平台', 3, '', NULL, 'M', TRUE, NULL, 'MagicStick', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 242);
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon, status)
+SELECT 2421, 242, 'AI 平台', 1, 'ai-platform', 'settings/AiPlatformHub', 'C', TRUE, NULL, 'MagicStick', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 2421);
+
+UPDATE lineage.sys_menu SET order_num = 4 WHERE id = 221;
+UPDATE lineage.sys_menu SET order_num = 5 WHERE id = 30;
+
+UPDATE lineage.sys_menu SET visible = FALSE, status = 'INACTIVE' WHERE id IN (2213, 2214, 38, 40, 41);
+
+INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+SELECT 1, mid
+FROM unnest(ARRAY[242, 2421]::BIGINT[]) AS mid
+WHERE NOT EXISTS (
+    SELECT 1 FROM lineage.sys_role_menu WHERE role_id = 1 AND menu_id = mid
+);
+
+-- US932 清理：物理删除已合并的分散菜单，MCP 文档挂到 AI 平台
+DELETE FROM lineage.sys_role_menu WHERE menu_id IN (2213, 2214, 38, 40, 41);
+DELETE FROM lineage.sys_menu WHERE id IN (2213, 2214, 38, 40, 41);
+UPDATE lineage.sys_menu SET parent_id = 2421 WHERE id = 2215;
+
 -- 字典种子
 INSERT INTO lineage.sys_dict_type (dict_name, dict_type, status)
 SELECT '用户状态', 'sys_user_status', 'ACTIVE'

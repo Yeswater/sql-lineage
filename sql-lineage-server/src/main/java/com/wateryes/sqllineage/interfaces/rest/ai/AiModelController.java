@@ -30,8 +30,9 @@ public class AiModelController {
     @PreAuthorize("hasAuthority('system:aimodel:query') or hasAuthority('system:aimodel:list')")
     public Result<IPage<AiModelEntity>> page(@RequestParam(defaultValue = "1") int pageNum,
                                              @RequestParam(defaultValue = "10") int pageSize,
-                                             @RequestParam(required = false) String keyword) {
-        return Result.success(aiModelUseCase.page(pageNum, pageSize, keyword));
+                                             @RequestParam(required = false) String keyword,
+                                             @RequestParam(required = false) String status) {
+        return Result.success(aiModelUseCase.page(pageNum, pageSize, keyword, status));
     }
 
     /**

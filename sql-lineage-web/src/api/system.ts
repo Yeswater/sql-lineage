@@ -140,8 +140,21 @@ export function deleteRole(id: number) {
   return api.delete<void>(`/system/role/${id}`)
 }
 
+export function pageMenus(pageNum = 1, pageSize = 10, menuName = '', status = '', menuType = '') {
+  return api.get<PageResult<SysMenu>>('/system/menu', {
+    params: {
+      pageNum,
+      pageSize,
+      menuName: menuName || undefined,
+      status: status || undefined,
+      menuType: menuType || undefined
+    }
+  })
+}
+
+/** 完整菜单树（上级菜单选择器等） */
 export function listMenuTree() {
-  return api.get<SysMenu[]>('/system/menu')
+  return api.get<SysMenu[]>('/system/menu/tree')
 }
 
 export function createMenu(data: SysMenu) {

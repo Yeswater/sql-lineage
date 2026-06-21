@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.LineageTableNodePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.NodeSqlProvenanceEnricher;
 import com.wateryes.sqllineage.application.lineage.AiLineageResponseSupport;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
@@ -82,6 +84,9 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     @Autowired(required = false)
     private ContextMemoryService contextMemoryService;
 
+    @Autowired
+    private NodeSqlProvenanceEnricher provenanceEnricher;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final String SYSTEM_PROMPT = """
@@ -149,6 +154,7 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             SqlLineageResult result = builder.build();
             result.setSqlMd5(sqlMd5);
             LineageConfidenceSupport.applyToResult(result, ConfidenceLevel.AI_MEDIUM, "ai");
+            provenanceEnricher.enrich(result);
             attachAnalysisId(result, sqlMd5);
             return result;
         }
@@ -205,6 +211,7 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
         result.setSqlMd5(sqlMd5);
         LineageConfidenceSupport.applyToResult(result, ConfidenceLevel.AI_MEDIUM, "ai");
+        provenanceEnricher.enrich(result);
         attachAnalysisId(result, sqlMd5);
         return result;
     }
@@ -306,29 +313,13 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
             // 批量保存所有节点
             if (result.getSourceTables() != null) {
                 for (LineageTableNode node : result.getSourceTables()) {
-                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                            .analysisId(analysisId)
-                            .tableName(node.getTableName())
-                            .alias(node.getAlias())
-                            .nodeType("source")
-                            .columns(node.getColumns() != null
-                                    ? String.join(",", node.getColumns()) : null)
-                            .build();
-                    tableNodeMapper.insert(entity);
+                    tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, "source"));
                 }
             }
 
             if (result.getTargetTables() != null) {
                 for (LineageTableNode node : result.getTargetTables()) {
-                    LineageTableNodeEntity entity = LineageTableNodeEntity.builder()
-                            .analysisId(analysisId)
-                            .tableName(node.getTableName())
-                            .alias(node.getAlias())
-                            .nodeType("target")
-                            .columns(node.getColumns() != null
-                                    ? String.join(",", node.getColumns()) : null)
-                            .build();
-                    tableNodeMapper.insert(entity);
+                    tableNodeMapper.insert(LineageTableNodePersistenceSupport.toEntity(analysisId, node, "target"));
                 }
             }
 

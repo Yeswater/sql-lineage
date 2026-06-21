@@ -13,6 +13,7 @@ import './styles/dark.css'
 import './styles/table.css'
 import './styles/page-ui.css'
 import './styles/ali-hub.css'
+import { setupResizableElTable } from './plugins/resizableElTable.js'
 
 const app = createApp(App)
 
@@ -26,6 +27,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 setupHasPermi(app)
 
 app.use(ElementPlus, { locale: zhCn })
+setupResizableElTable(app)
 app.use(router)
 
 // 恢复上次主题

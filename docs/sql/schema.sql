@@ -252,6 +252,10 @@ CREATE TABLE IF NOT EXISTS lineage.lineage_table_node (
     alias             VARCHAR(255),
     node_type         VARCHAR(50)   NOT NULL,
     columns           TEXT,
+    statement_index   INT,
+    source_sql_snippet TEXT,
+    sql_offset_start  INT,
+    sql_offset_end    INT,
     datasource_id     BIGINT        REFERENCES lineage.datasource(id),
     schema_name       VARCHAR(128)  DEFAULT 'public',
     database_name     VARCHAR(128),
@@ -266,6 +270,10 @@ COMMENT ON COLUMN lineage.lineage_table_node.table_name IS '表名';
 COMMENT ON COLUMN lineage.lineage_table_node.alias IS '别名（AS 子句中的别名）';
 COMMENT ON COLUMN lineage.lineage_table_node.node_type IS '节点类型：source=源表, target=目标表';
 COMMENT ON COLUMN lineage.lineage_table_node.columns IS '涉及的列名列表（逗号分隔）';
+COMMENT ON COLUMN lineage.lineage_table_node.statement_index IS '产生该节点的 SQL 语句序号（0-based，多语句脚本）';
+COMMENT ON COLUMN lineage.lineage_table_node.source_sql_snippet IS '所属 SQL 语句全文或片段（持久化截断）';
+COMMENT ON COLUMN lineage.lineage_table_node.sql_offset_start IS '节点关键字在 original_sql 中的起始字符偏移（闭区间）';
+COMMENT ON COLUMN lineage.lineage_table_node.sql_offset_end IS '节点关键字在 original_sql 中的结束字符偏移（开区间）';
 COMMENT ON COLUMN lineage.lineage_table_node.datasource_id IS '关联数据源 ID，对应 lineage.datasource.id';
 COMMENT ON COLUMN lineage.lineage_table_node.schema_name IS '表所在的 Schema（如 public, ods, dwd, dws, ads）';
 COMMENT ON COLUMN lineage.lineage_table_node.database_name IS '表所在的数据库（跨库查询时使用）';
@@ -658,6 +666,12 @@ SELECT 'lineage_graph_wheel_sensitivity', '1.0', 'STRING', '血缘图谱缩放�
        '控制滚轮与工具栏放大/缩小按钮的缩放幅度，范围 0.3～3.0，默认 1.0；数值越大缩放越快。',
        'appearance'
 WHERE NOT EXISTS (SELECT 1 FROM lineage.system_config WHERE config_key = 'lineage_graph_wheel_sensitivity');
+
+INSERT INTO lineage.system_config (config_key, config_value, value_type, label, description, category)
+SELECT 'workspace_composer_enter_submit', 'false', 'BOOLEAN', 'Enter 键发送消息',
+       '开启后 AI 工作区输入框按 Enter 发送消息（Shift+Enter 换行）；关闭时 Enter 仅换行，需点击发送按钮。默认关闭。',
+       'ai'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.system_config WHERE config_key = 'workspace_composer_enter_submit');
 
 -- Prompt 模板表（us_9_09）
 CREATE TABLE IF NOT EXISTS lineage.prompt_template (

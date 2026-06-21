@@ -24,6 +24,10 @@ import {
   parseTableBehaviorConfig,
   type TableBehaviorConfigRoot
 } from '../shared/tableBehavior'
+import {
+  WORKSPACE_COMPOSER_ENTER_SUBMIT_DEFAULT,
+  WORKSPACE_COMPOSER_ENTER_SUBMIT_KEY
+} from '../shared/enums/workspaceComposerSettings'
 
 export const useAnalysisStore = defineStore('analysis', () => {
   const analyzeMode = ref('HYBRID')
@@ -46,6 +50,8 @@ export const useAnalysisStore = defineStore('analysis', () => {
   const tableBehaviorConfig = ref<TableBehaviorConfigRoot>(createDefaultTableBehaviorConfig())
   /** AI 输入 SQL 最大长度（字符） */
   const aiMaxInputSqlLength = ref(20000)
+  /** AI 工作区：Enter 键是否发送消息 */
+  const workspaceComposerEnterSubmit = ref(WORKSPACE_COMPOSER_ENTER_SUBMIT_DEFAULT)
   const currentAnalysisId = ref<number | string | null>(null)
   const configLoaded = ref(false)
 
@@ -111,6 +117,11 @@ export const useAnalysisStore = defineStore('analysis', () => {
     persistConfig('ai_max_input_sql_length', String(value))
   }
 
+  function setWorkspaceComposerEnterSubmit(value: boolean) {
+    workspaceComposerEnterSubmit.value = value
+    persistConfig(WORKSPACE_COMPOSER_ENTER_SUBMIT_KEY, String(value))
+  }
+
   function setCurrentAnalysis(id: number | string | null) {
     currentAnalysisId.value = id
   }
@@ -158,6 +169,12 @@ export const useAnalysisStore = defineStore('analysis', () => {
         if (item.configKey === UI_TABLE_BEHAVIOR_CONFIG_KEY) {
           tableBehaviorConfig.value = parseTableBehaviorConfig(item.configValue)
         }
+        if (item.configKey === WORKSPACE_COMPOSER_ENTER_SUBMIT_KEY) {
+          workspaceComposerEnterSubmit.value = parseBooleanConfigValue(
+            item.configValue,
+            WORKSPACE_COMPOSER_ENTER_SUBMIT_DEFAULT
+          )
+        }
       }
       syncTableAlignCss()
     } catch {
@@ -193,6 +210,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
     tableBodyAlign,
     tableBehaviorConfig,
     aiMaxInputSqlLength,
+    workspaceComposerEnterSubmit,
     currentAnalysisId,
     configLoaded,
     setAnalyzeMode,
@@ -207,6 +225,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
     setTableBodyAlign,
     saveTableBehaviorConfig,
     setAiMaxInputSqlLength,
+    setWorkspaceComposerEnterSubmit,
     setCurrentAnalysis,
     loadSystemConfig
   }

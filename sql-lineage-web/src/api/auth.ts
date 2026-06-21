@@ -39,6 +39,8 @@ export interface MenuRouter {
   hidden?: boolean
   redirect?: string
   component?: string
+  /** 菜单类型：M 目录 / C 菜单 */
+  menuType?: string
   alwaysShow?: boolean
   meta?: MenuMeta
   children?: MenuRouter[]

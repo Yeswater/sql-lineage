@@ -1,6 +1,9 @@
 <template>
-  <div class="knowledge-gov page-container">
-    <AliFormPanel title="RAG 知识治理" description="管理 Chat / 分析引用的知识片段，支持召回测试">
+  <div :class="{ 'knowledge-gov': !embedded, 'knowledge-gov--embedded': embedded }">
+    <AliFormPanel
+      :title="embedded ? '' : 'RAG 知识治理'"
+      :description="embedded ? '' : '管理 Chat / 分析引用的知识片段，支持召回测试'"
+    >
       <div class="knowledge-gov__toolbar">
         <el-button type="primary" @click="openEditor()">新增片段</el-button>
         <el-input v-model="testQuery" placeholder="召回测试 query" style="width: 240px" clearable />
@@ -62,6 +65,11 @@ import {
   updateKnowledgeChunk,
   type KnowledgeChunk
 } from '../../../api/ai'
+
+defineProps({
+  /** 嵌入 AI 平台 Hub 时压缩布局 */
+  embedded: { type: Boolean, default: false }
+})
 
 const scopeOptions = [KnowledgeScope.CHAT, KnowledgeScope.LINEAGE, KnowledgeScope.AUDIT]
 const loading = ref(false)

@@ -40,12 +40,20 @@ public class AiModelUseCase {
 
     /**
      * 分页查询模型
+     *
+     * @param pageNum    页码
+     * @param pageSize   每页条数
+     * @param keyword    名称/编码关键字
+     * @param status     状态筛选：ACTIVE / DISABLED
      */
-    public IPage<AiModelEntity> page(int pageNum, int pageSize, String keyword) {
+    public IPage<AiModelEntity> page(int pageNum, int pageSize, String keyword, String status) {
         LambdaQueryWrapper<AiModelEntity> wrapper = new LambdaQueryWrapper<>();
         if (keyword != null && !keyword.isBlank()) {
-            wrapper.like(AiModelEntity::getModelName, keyword)
-                    .or().like(AiModelEntity::getModelCode, keyword);
+            wrapper.and(w -> w.like(AiModelEntity::getModelName, keyword)
+                    .or().like(AiModelEntity::getModelCode, keyword));
+        }
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(AiModelEntity::getStatus, status.trim());
         }
         wrapper.orderByDesc(AiModelEntity::getId);
         IPage<AiModelEntity> page = aiModelMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
