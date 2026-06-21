@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.interfaces.rest;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.wateryes.sqllineage.application.ops.OpsMonitoringUseCase;
 import com.wateryes.sqllineage.application.lineage.AnalysisErrorLogService;
 import com.wateryes.sqllineage.application.lineage.AnalysisTaskService;
 import com.wateryes.sqllineage.application.lineage.SqlLineageOrchestratorService;
@@ -8,6 +9,7 @@ import com.wateryes.sqllineage.application.system.SystemHealthService;
 import com.wateryes.sqllineage.domain.shared.Result;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
+import com.wateryes.sqllineage.interfaces.rest.dto.OpsMonitoringLinkVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.OpsErrorLogVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.OpsFlowTaskVO;
 import com.wateryes.sqllineage.interfaces.rest.dto.OpsHealthVO;
@@ -36,6 +38,17 @@ public class OpsController {
 
     @Autowired
     private SqlLineageOrchestratorService orchestratorService;
+
+    @Autowired
+    private OpsMonitoringUseCase opsMonitoringUseCase;
+
+    /**
+     * 获取 Prometheus / Grafana 外链（运维中心跳转用）
+     */
+    @GetMapping("/monitoring-links")
+    public Result<List<OpsMonitoringLinkVO>> listMonitoringLinks() {
+        return Result.success(opsMonitoringUseCase.listMonitoringLinks());
+    }
 
     /**
      * 获取运维健康看板数据

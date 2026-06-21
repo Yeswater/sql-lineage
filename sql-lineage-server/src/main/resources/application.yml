@@ -96,6 +96,12 @@ sqllineage:
     sql-stream-max-records: 200
     sql-stream-default-page-size: 10
     flow-graph-limit: 50
+  monitoring:
+    grafana-base-url: ${GRAFANA_BASE_URL:http://localhost:3000}
+    prometheus-base-url: ${PROMETHEUS_BASE_URL:http://localhost:9090}
+    grafana-dashboard-uid: sql-lineage-overview
+    grafana-dashboard-slug: sql-lineage-platform
+    grafana-embed-kiosk-mode: tv
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml

@@ -34,17 +34,6 @@ scrape_configs:
           env: "development"
 
   # ============================================================
-  # Docker 主机自身指标
-  # ============================================================
-  - job_name: "docker"
-    static_configs:
-      - targets:
-          - "host.docker.internal:9323"  # Docker Prometheus 指标端点
-        labels:
-          application: "docker"
-          env: "development"
-
-  # ============================================================
   # Prometheus 自身指标
   # ============================================================
   - job_name: "prometheus"
@@ -54,3 +43,8 @@ scrape_configs:
         labels:
           application: "prometheus"
           env: "development"
+
+  # Docker 守护进程指标（job: docker, 端口 9323）已移除：
+  # - macOS Docker Desktop 默认不开启 9323，会持续 connection refused
+  # - Linux 生产环境若需容器指标，请在 daemon.json 配置 metrics-addr 后
+  #   参考 deploy/prometheus/prometheus-docker.example.yml 自行启用

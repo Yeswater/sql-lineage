@@ -317,6 +317,12 @@ print(d['data']['id'])
   local ecode2=$(echo "$err_resp" | tail -1)
   assert_http_code "查询错误日志列表" 200 "$ecode2"
 
+  # 4.2.1 运维监控外链
+  local mon_resp
+  mon_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/ops/monitoring-links")
+  assert_contains "运维监控外链返回 grafana-overview" 'grafana-overview' "$mon_resp"
+  assert_contains "运维监控外链包含 Grafana 大盘 URL" 'sql-lineage-overview' "$mon_resp"
+
   # 4.3 流程节点查询
   local flow_resp
   flow_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/system/flow-nodes?analysisId=0")
