@@ -1,8 +1,10 @@
 package com.wateryes.sqllineage.infrastructure.ai.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
 import com.wateryes.sqllineage.domain.ai.port.AutoFixPort;
+import com.wateryes.sqllineage.domain.ai.model.AutoFixProposal;
+import com.wateryes.sqllineage.application.ai.PromptRegistryService;
+import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import com.wateryes.sqllineage.infrastructure.ai.AiUpstreamError;
@@ -32,12 +34,12 @@ public class AutoFixAdapter implements AutoFixPort {
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
 
+    @Autowired
+    private PromptRegistryService promptRegistryService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private static final String PROMPT_TEMPLATE = """
-            你是一个专业的 SQL 血缘分析修复专家。以下是一条 SQL 的血缘分析结果，传统引擎和 AI 的结果存在冲突。
-            请分析根因并给出修复建议。
-
+    private static final String USER_TEMPLATE = """
             SQL 语句：
             ```
             %s
@@ -78,12 +80,13 @@ public class AutoFixAdapter implements AutoFixPort {
             return fallback;
         }
 
-        String prompt = PROMPT_TEMPLATE.formatted(originalSql, parserResultJson, aiResultJson);
+        String prompt = USER_TEMPLATE.formatted(originalSql, parserResultJson, aiResultJson);
+        String systemPrompt = promptRegistryService.getPrompt(PromptKey.AUTO_FIX);
 
         try {
             String response = aiApiCallHelper.executeWithRetry(
                     () -> chatClient.prompt()
-                            .system("你是一个 SQL 血缘分析修复专家。只输出 JSON。")
+                            .system(systemPrompt)
                             .user(prompt)
                             .call()
                             .content(),

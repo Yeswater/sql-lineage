@@ -54,6 +54,8 @@ public class LineageStateGraph {
     public static final String KEY_SKIP_REASON = "skipReason";
     public static final String KEY_ENABLE_AI = "enableAi";
     public static final String KEY_SKIP_AI = "skipAi";
+    public static final String KEY_ROUTE_REASON = "routeReason";
+    public static final String KEY_COMPLEXITY_TIER = "complexityTier";
 
     /* ========== 节点 ID 常量 ========== */
 
@@ -78,7 +80,8 @@ public class LineageStateGraph {
             KEY_NORMALIZED_SQL, KEY_IS_DUPLICATE, KEY_TABLE_NAMES,
             KEY_CONTEXT_PROMPT, KEY_HAS_SCHEMA, KEY_PARSER_RESULT,
             KEY_AI_RESPONSE, KEY_AI_RESULT, KEY_RESULT, KEY_ANALYSIS_ID,
-            KEY_ERROR, KEY_SKIPPED, KEY_SKIP_REASON, KEY_ENABLE_AI, KEY_SKIP_AI
+            KEY_ERROR, KEY_SKIPPED, KEY_SKIP_REASON, KEY_ENABLE_AI, KEY_SKIP_AI,
+            KEY_ROUTE_REASON, KEY_COMPLEXITY_TIER
     };
 
     /**

@@ -7,6 +7,7 @@
           <el-option label="AI 仅模式" value="AI_ONLY" />
           <el-option label="传统解析器仅模式" value="PARSER_ONLY" />
           <el-option label="混合模式（推荐）" value="HYBRID" />
+          <el-option label="自动路由（按 SQL 复杂度）" value="AUTO" />
         </el-select>
       </el-form-item>
       <el-collapse v-if="desc('analyze_mode')" style="margin: -8px 0 16px 140px">

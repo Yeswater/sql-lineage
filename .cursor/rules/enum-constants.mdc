@@ -1,0 +1,63 @@
+---
+description: 枚举常量规范——Java/TypeScript 必须使用枚举类，禁止 String 魔法值
+alwaysApply: true
+---
+
+# 枚举常量规范（强制）
+
+## 核心原则
+
+- **枚举类型的变量、常量、配置值必须使用 Java / TypeScript 枚举类维护**
+- **禁止**用 `String` + Javadoc 注释模拟枚举，例如：
+  ```java
+  /** 激活状态 */
+  public static final String STATUS_ACTIVE = "ACTIVE";  // ❌ 禁止
+  ```
+- **禁止**在前端业务逻辑中使用裸字符串魔法值作为状态/类型/模式常量
+
+## Java 规范
+
+- 新增业务状态、模式、类型、来源等有限集合 → **必须**定义 `enum XxxEnum` 或 `enum Xxx`（放在 `domain/` 或对应模块包）
+- 枚举**每个成员必须有中文注释**（与 `alibaba-java-coding-standards.mdc` 一致）
+- 与 DB / API 交互时：
+  - 持久化、JSON 序列化使用 `enum.name()` 或明确的 `getCode()` 方法
+  - 反序列化通过 `Enum.valueOf()` 或专用 `fromCode(String)` 工厂方法，禁止散落 `switch` 字符串字面量
+- `system_config` 等配置项若值为有限集合，代码侧用枚举解析，校验逻辑引用枚举而非硬编码字符串集合
+
+### 示例（正确）
+
+```java
+/**
+ * 分析模式
+ */
+public enum AnalyzeMode {
+    /** 混合：解析器与 AI 融合 */
+    HYBRID,
+    /** 仅解析器 */
+    PARSER_ONLY,
+    /** 仅 AI */
+    AI_ONLY,
+    /** 自动：按 SQL 复杂度规则路由 */
+    AUTO
+}
+```
+
+## TypeScript / Vue 规范
+
+- 优先使用 `enum` 或 `as const` 对象 + 联合类型：
+  ```typescript
+  export const AnalyzeMode = {
+    HYBRID: 'HYBRID',
+    PARSER_ONLY: 'PARSER_ONLY',
+  } as const
+  export type AnalyzeMode = (typeof AnalyzeMode)[keyof typeof AnalyzeMode]
+  ```
+- 禁止在组件/Store 中直接写 `'HYBRID'`、`'CONFLICT'` 等魔法字符串；应引用共享枚举常量
+- 与后端枚举对齐的常量文件建议放在 `src/shared/enums/` 或 `src/constants/`
+
+## 自检清单
+
+- [ ] 新增有限集合常量是否已定义为枚举？
+- [ ] Java 枚举成员是否均有中文注释？
+- [ ] 前端是否避免裸字符串状态比较？
+- [ ] 配置校验是否基于枚举而非重复字符串 Set？

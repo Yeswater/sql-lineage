@@ -57,4 +57,11 @@ public class McpStatusService {
     public void recordToolCall(String toolName) {
         mcpToolPort.recordToolCall(toolName);
     }
+
+    /**
+     * 判断 Tool 是否启用
+     */
+    public boolean isToolEnabled(String toolName) {
+        return mcpToolPort.isToolEnabled(toolName);
+    }
 }

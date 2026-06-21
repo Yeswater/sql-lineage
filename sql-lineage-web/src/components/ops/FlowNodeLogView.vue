@@ -71,6 +71,20 @@
         <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType" />
       </el-table>
     </div>
+
+    <div v-if="agentView" class="log-section agent-view-section">
+      <div class="log-label">Agent 协作摘要</div>
+      <el-descriptions :column="1" border size="small">
+        <el-descriptions-item label="角色">{{ agentView.role || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="摘要">{{ agentView.summary || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="关系数">{{ agentView.relationCount ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="agentView.highlights?.length" label="要点">
+          <ul class="agent-highlights">
+            <li v-for="(h, i) in agentView.highlights" :key="i">{{ h }}</li>
+          </ul>
+        </el-descriptions-item>
+      </el-descriptions>
+    </div>
   </div>
 </template>
 
@@ -118,6 +132,8 @@ const scalarEntries = computed(() => {
 })
 
 const relationRows = computed(() => relationPreviewRows(structured.value?.output))
+
+const agentView = computed(() => structured.value?.output?.agentView ?? null)
 
 const parsedJson = computed(() => {
   const out = structured.value?.output
@@ -214,5 +230,16 @@ async function copyText(text) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   margin: 8px 0 4px;
+}
+
+.agent-view-section {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.agent-highlights {
+  margin: 0;
+  padding-left: 18px;
 }
 </style>

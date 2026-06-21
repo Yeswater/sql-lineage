@@ -5,9 +5,11 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.application.lineage.LineageConfidenceSupport;
 import com.wateryes.sqllineage.application.lineage.LineagePersistenceSupport;
+import com.wateryes.sqllineage.application.lineage.AiLineageResponseSupport;
 import com.wateryes.sqllineage.application.lineage.port.LineageAnalysisPort;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
+import com.wateryes.sqllineage.application.system.SystemConfigUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.*;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
@@ -50,9 +52,6 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     private static final Logger log = LoggerFactory.getLogger(AiLineageAnalysisAdapter.class);
 
-    /** 发送给 AI 的 SQL 文本最大长度（字符数），超出部分截断丢弃 */
-    private static final int MAX_INPUT_SQL_LENGTH = 20000;
-
     /** 简单内存缓存：SQL MD5 → 原始 AI 响应文本 */
     private final Map<String, CacheEntry> responseCache = new ConcurrentHashMap<>();
 
@@ -82,6 +81,9 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
 
     @Autowired
     private MetadataUseCase metadataService;
+
+    @Autowired
+    private SystemConfigUseCase systemConfigUseCase;
 
     @Autowired(required = false)
     private ContextMemoryService contextMemoryService;
@@ -131,12 +133,13 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
         // 截断超长 SQL，防止 AI 调用时超出上下文窗口
         String truncatedSql = sqlText;
         boolean truncated = false;
-        if (sqlText.length() > MAX_INPUT_SQL_LENGTH) {
-            truncatedSql = sqlText.substring(0, MAX_INPUT_SQL_LENGTH)
-                    + "\n\n-- [以下省略 " + (sqlText.length() - MAX_INPUT_SQL_LENGTH) + " 字符]";
+        int maxInputSqlLength = systemConfigUseCase.getAiMaxInputSqlLength();
+        if (sqlText.length() > maxInputSqlLength) {
+            truncatedSql = sqlText.substring(0, maxInputSqlLength)
+                    + "\n\n-- [以下省略 " + (sqlText.length() - maxInputSqlLength) + " 字符]";
             truncated = true;
             log.warn("SQL 文本过长 ({} 字符)，截断至 {} 字符后发送给 AI",
-                    sqlText.length(), MAX_INPUT_SQL_LENGTH);
+                    sqlText.length(), maxInputSqlLength);
         }
 
         SqlLineageResult.SqlLineageResultBuilder builder = SqlLineageResult.builder()
@@ -235,19 +238,16 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
                 builder.summary(parsed.get("summary").toString());
             }
             if (parsed.containsKey("sourceTables")) {
-                builder.sourceTables(objectMapper.convertValue(
-                        parsed.get("sourceTables"),
-                        new TypeReference<List<LineageTableNode>>() {}));
+                builder.sourceTables(AiLineageResponseSupport.parseTableNodes(
+                        parsed.get("sourceTables"), objectMapper));
             }
             if (parsed.containsKey("targetTables")) {
-                builder.targetTables(objectMapper.convertValue(
-                        parsed.get("targetTables"),
-                        new TypeReference<List<LineageTableNode>>() {}));
+                builder.targetTables(AiLineageResponseSupport.parseTableNodes(
+                        parsed.get("targetTables"), objectMapper));
             }
             if (parsed.containsKey("relations")) {
-                builder.relations(objectMapper.convertValue(
-                        parsed.get("relations"),
-                        new TypeReference<List<LineageRelation>>() {}));
+                builder.relations(AiLineageResponseSupport.parseRelations(
+                        parsed.get("relations"), objectMapper));
             }
         } catch (Exception e) {
             log.error("AI 响应 JSON 解析失败", e);

@@ -39,6 +39,7 @@ public class BatchAnalyzeUseCase {
         List<String> sqlTexts = request.getSqlTexts().stream()
                 .filter(s -> s != null && !s.isBlank())
                 .map(String::trim)
+                .filter(com.wateryes.sqllineage.infrastructure.util.SqlStatementValidator::isLikelySql)
                 .collect(Collectors.toList());
 
         if (sqlTexts.isEmpty()) {

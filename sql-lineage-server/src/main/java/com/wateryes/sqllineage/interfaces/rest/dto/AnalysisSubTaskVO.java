@@ -40,6 +40,9 @@ public class AnalysisSubTaskVO {
     /** 流程节点数量 */
     private Integer flowNodeCount;
 
+    /** 失败时的错误摘要（与 SQL 预览分离展示） */
+    private String errorMessage;
+
     /** 创建时间 */
     private LocalDateTime createdAt;
 }

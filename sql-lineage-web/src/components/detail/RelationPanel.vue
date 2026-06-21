@@ -11,7 +11,10 @@
     </el-table-column>
     <el-table-column label="置信度" :width="LINEAGE_REL_COL.confidence">
       <template #default="{ row }">
-        {{ confidenceLabel(row.confidence) }}
+        <el-tooltip v-if="row.explainSummary" :content="row.explainSummary" placement="top">
+          <span>{{ confidenceLabel(row.confidence) }}</span>
+        </el-tooltip>
+        <span v-else>{{ confidenceLabel(row.confidence) }}</span>
       </template>
     </el-table-column>
   </el-table>

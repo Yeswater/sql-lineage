@@ -18,10 +18,13 @@ public class McpServerConfig {
     @Autowired
     private McpStatusService mcpStatusService;
 
+    @Autowired
+    private McpToolService mcpToolService;
+
     @Bean
     public ToolCallbackProvider mcpToolCallbackProvider() {
         return MethodToolCallbackProvider.builder()
-                .toolObjects(new McpToolService(mcpStatusService))
+                .toolObjects(mcpToolService)
                 .build();
     }
 }

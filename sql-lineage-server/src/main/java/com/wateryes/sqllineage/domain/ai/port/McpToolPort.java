@@ -39,4 +39,12 @@ public interface McpToolPort {
      * @return true 表示运行中
      */
     boolean isMcpServerRunning();
+
+    /**
+     * 指定 Tool 是否启用（默认启用）
+     *
+     * @param toolName Tool 名称
+     * @return 是否启用
+     */
+    boolean isToolEnabled(String toolName);
 }

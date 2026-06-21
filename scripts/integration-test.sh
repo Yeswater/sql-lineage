@@ -131,7 +131,7 @@ test_backend() {
   tp_detail=$(curl -s "${BASE_URL}/api/v1/system/thread-pools")
   assert_eq "线程池响应格式正确" "200" "$(echo "$tp_detail" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('code',0))" 2>/dev/null || echo "parse-error")"
   assert_contains "线程池包含 sql-analysis-executor" "sql-analysis-executor" "$tp_detail"
-  assert_contains "线程池包含 ai-call-executor" "ai-call-executor" "$tp_detail"
+  assert_contains "线程池包含 ai-concurrency-limiter" "ai-concurrency-limiter" "$tp_detail"
 
   # ---- 2. 血缘分析 API ----
   echo ""
@@ -683,9 +683,17 @@ test_phase3() {
   # -------------------------------------------------------
   echo "【5.1】审计报告导出 API"
 
+  local audit_prepare_resp audit_analysis_id
+  audit_prepare_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+    -H "Content-Type: text/plain" \
+    -d "SELECT id, name FROM audit_report_test_src")
+  audit_analysis_id=$(echo "$audit_prepare_resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('analysisId',''))" 2>/dev/null || echo "")
+  assert_contains "审计报告前置分析返回 analysisId" '"analysisId"' "$audit_prepare_resp"
+
+  rm -f /tmp/audit-report.xlsx
   local audit_resp_headers
   audit_resp_headers=$(curl -s -o /tmp/audit-report.xlsx -w "%{http_code}" \
-    "${BASE_URL}/api/v1/sqllineage/analyses/1001/audit-report")
+    "${BASE_URL}/api/v1/sqllineage/analyses/${audit_analysis_id}/audit-report")
   assert_eq "审计报告下载 HTTP 200" "200" "$audit_resp_headers"
 
   local xlsx_size
@@ -760,8 +768,8 @@ print(len(sqls))
   echo "【5.4】分析详情页面（审计报告按钮）"
 
   local detail_page
-  detail_page=$(curl -s "${FRONTEND_URL}/analyses/1001")
-  local detail_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/analyses/1001")
+  detail_page=$(curl -s "${FRONTEND_URL}/analyses/${audit_analysis_id}")
+  local detail_code=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/analyses/${audit_analysis_id}")
   assert_http_code "分析详情页可访问 HTTP 200" 200 "$detail_code"
   assert_contains "分析详情页含 Vue 入口" '<div id="app"' "$detail_page"
 

@@ -30,15 +30,22 @@ public class SystemConfigUseCase {
             "lineage_graph_wheel_zoom",
             "lineage_graph_wheel_sensitivity",
             "lineage_graph_node_full_name",
-            "lineage_graph_show_edge_type"
+            "lineage_graph_show_edge_type",
+            "ai_max_input_sql_length"
     );
 
-    private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY");
+    private static final Set<String> ANALYZE_MODES = Set.of("HYBRID", "PARSER_ONLY", "AI_ONLY", "AUTO");
     private static final Set<String> PARSE_ENGINES = Set.of("jSqlParser", "sqlGlot", "auto");
     /** 血缘图谱缩放灵敏度下限 */
     private static final double GRAPH_WHEEL_SENSITIVITY_MIN = 0.3;
     /** 血缘图谱缩放灵敏度上限 */
     private static final double GRAPH_WHEEL_SENSITIVITY_MAX = 3.0;
+    /** AI 输入 SQL 最大长度下限 */
+    private static final int AI_MAX_INPUT_SQL_LENGTH_MIN = 4096;
+    /** AI 输入 SQL 最大长度上限 */
+    private static final int AI_MAX_INPUT_SQL_LENGTH_MAX = 65536;
+    /** AI 输入 SQL 最大长度默认值 */
+    public static final int AI_MAX_INPUT_SQL_LENGTH_DEFAULT = 20000;
 
     private final SystemConfigMapper systemConfigMapper;
 
@@ -69,6 +76,33 @@ public class SystemConfigUseCase {
             return defaultValue;
         }
         return entity.getConfigValue();
+    }
+
+    /**
+     * 按 key 读取整型配置
+     *
+     * @param configKey    配置键
+     * @param defaultValue 默认值
+     * @return 解析后的整型值
+     */
+    public int getInt(String configKey, int defaultValue) {
+        String raw = getValue(configKey, String.valueOf(defaultValue));
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ex) {
+            return defaultValue;
+        }
+    }
+
+    /**
+     * 读取 AI 输入 SQL 最大长度（字符数）
+     */
+    public int getAiMaxInputSqlLength() {
+        int value = getInt("ai_max_input_sql_length", AI_MAX_INPUT_SQL_LENGTH_DEFAULT);
+        if (value < AI_MAX_INPUT_SQL_LENGTH_MIN) {
+            return AI_MAX_INPUT_SQL_LENGTH_DEFAULT;
+        }
+        return Math.min(value, AI_MAX_INPUT_SQL_LENGTH_MAX);
     }
 
     /**
@@ -136,6 +170,7 @@ public class SystemConfigUseCase {
                 }
             }
             case "lineage_graph_wheel_sensitivity" -> validateGraphWheelSensitivity(value);
+            case "ai_max_input_sql_length" -> validateAiMaxInputSqlLength(value);
             default -> {
             }
         }
@@ -153,6 +188,21 @@ public class SystemConfigUseCase {
             throw new BusinessException(BizCode.BAD_REQUEST,
                     "lineage_graph_wheel_sensitivity 须在 "
                             + GRAPH_WHEEL_SENSITIVITY_MIN + "～" + GRAPH_WHEEL_SENSITIVITY_MAX + " 之间");
+        }
+    }
+
+    /** 校验 AI 输入 SQL 最大长度（4096～65536） */
+    private void validateAiMaxInputSqlLength(String value) {
+        int length;
+        try {
+            length = Integer.parseInt(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "ai_max_input_sql_length 须为整数");
+        }
+        if (length < AI_MAX_INPUT_SQL_LENGTH_MIN || length > AI_MAX_INPUT_SQL_LENGTH_MAX) {
+            throw new BusinessException(BizCode.BAD_REQUEST,
+                    "ai_max_input_sql_length 须在 "
+                            + AI_MAX_INPUT_SQL_LENGTH_MIN + "～" + AI_MAX_INPUT_SQL_LENGTH_MAX + " 之间");
         }
     }
 

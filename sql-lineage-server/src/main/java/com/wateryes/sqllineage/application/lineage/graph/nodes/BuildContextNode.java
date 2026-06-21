@@ -3,6 +3,7 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
+import com.wateryes.sqllineage.application.ai.rag.LineageRagService;
 import com.wateryes.sqllineage.application.metadata.ContextMemoryService;
 import com.wateryes.sqllineage.application.metadata.MetadataUseCase;
 import com.wateryes.sqllineage.domain.lineage.model.TableSchema;
@@ -30,13 +31,17 @@ public class BuildContextNode extends AbstractGraphNode {
 
     private final ContextMemoryService contextMemoryService;
 
+    private final LineageRagService lineageRagService;
+
     @Autowired
     public BuildContextNode(AnalysisFlowNodeService flowNodeService,
                             MetadataUseCase metadataService,
-                            ContextMemoryService contextMemoryService) {
+                            ContextMemoryService contextMemoryService,
+                            LineageRagService lineageRagService) {
         super("build_context", "构建上下文", flowNodeService, 4);
         this.metadataService = metadataService;
         this.contextMemoryService = contextMemoryService;
+        this.lineageRagService = lineageRagService;
     }
 
     @Override
@@ -67,8 +72,19 @@ public class BuildContextNode extends AbstractGraphNode {
             }
         }
 
+        String fewShot = lineageRagService.buildFewShotSection(sqlText, tableNames);
+        if (fewShot != null && !fewShot.isBlank()) {
+            contextPrompt = contextPrompt + "\n\n" + fewShot;
+        }
+
         updates.put(LineageStateGraph.KEY_CONTEXT_PROMPT, contextPrompt);
         updates.put(LineageStateGraph.KEY_HAS_SCHEMA, hasSchema);
+        if (state.getRouteReason() != null) {
+            updates.put("routeReason", state.getRouteReason());
+        }
+        if (state.getComplexityTier() != null) {
+            updates.put("complexityTier", state.getComplexityTier());
+        }
 
         return updates;
     }
@@ -80,6 +96,12 @@ public class BuildContextNode extends AbstractGraphNode {
         output.put("contextChars", ctx != null ? ctx.length() : 0);
         output.put("hasSchema", result.get("hasSchema"));
         output.put("contextPreview", truncate(ctx, 300));
+        if (result.get("routeReason") != null) {
+            output.put("routeReason", result.get("routeReason"));
+        }
+        if (result.get("complexityTier") != null) {
+            output.put("complexityTier", result.get("complexityTier"));
+        }
         return buildOutputLog(output);
     }
 }

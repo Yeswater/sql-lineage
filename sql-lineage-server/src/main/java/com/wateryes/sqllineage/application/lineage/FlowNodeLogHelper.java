@@ -1,6 +1,7 @@
 package com.wateryes.sqllineage.application.lineage;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
@@ -63,6 +64,57 @@ public final class FlowNodeLogHelper {
     }
 
     /**
+     * 从 flow_node.input_data 提取 SQL 预览（兼容 JSON 结构化日志与旧版纯文本）
+     *
+     * @param inputData 节点 input_data 字段
+     * @return SQL 预览；无法识别时返回空字符串
+     */
+    public static String extractSqlFromNodeInput(String inputData) {
+        if (inputData == null || inputData.isBlank()) {
+            return "";
+        }
+        String trimmed = inputData.trim();
+        if (trimmed.startsWith("{")) {
+            try {
+                Map<String, Object> root = MAPPER.readValue(trimmed, new TypeReference<Map<String, Object>>() {});
+                Object input = root.get("input");
+                if (input instanceof Map<?, ?> inputMap) {
+                    Object preview = inputMap.get("sqlPreview");
+                    if (preview != null) {
+                        String text = String.valueOf(preview).trim();
+                        if (!text.isEmpty()) {
+                            return truncate(text, 120);
+                        }
+                    }
+                    Object sqlText = inputMap.get("sqlText");
+                    if (sqlText != null) {
+                        String text = String.valueOf(sqlText).trim();
+                        if (!text.isEmpty()) {
+                            return truncate(text, 120);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // 退回旧格式解析
+            }
+        }
+        if (trimmed.startsWith("SQL: ")) {
+            return truncate(trimmed.substring(5).trim(), 120);
+        }
+        int sqlIdx = trimmed.indexOf("SQL: ");
+        if (sqlIdx >= 0) {
+            return truncate(trimmed.substring(sqlIdx + 5).trim(), 120);
+        }
+        if (com.wateryes.sqllineage.infrastructure.util.SqlStatementValidator.looksLikeErrorMessage(trimmed)) {
+            return "";
+        }
+        if (!com.wateryes.sqllineage.infrastructure.util.SqlStatementValidator.isLikelySql(trimmed)) {
+            return "";
+        }
+        return truncate(trimmed, 120);
+    }
+
+    /**
      * 构建节点输出结构化日志 JSON
      *
      * @param nodeId      节点标识
@@ -95,6 +147,8 @@ public final class FlowNodeLogHelper {
         output.put("targetTableCount", sizeOf(aiResult.getTargetTables()));
         output.put("relationCount", sizeOf(aiResult.getRelations()));
         output.put("relationsPreview", buildRelationPreview(aiResult.getRelations(), 8));
+        output.put("agentView", buildAgentView("AI 分析 Agent", aiResult.getSummary(),
+                sizeOf(aiResult.getRelations()), List.of("大模型 JSON 血缘推断")));
         return output;
     }
 
@@ -226,6 +280,8 @@ public final class FlowNodeLogHelper {
         output.put("confidence", nullToEmpty(parserResult.getConfidence()));
         output.put("relationCount", sizeOf(parserResult.getRelations()));
         output.put("relationsPreview", buildRelationPreview(parserResult.getRelations(), 8));
+        output.put("agentView", buildAgentView("Parser Agent", parserResult.getSummary(),
+                sizeOf(parserResult.getRelations()), List.of("Sidecar/JSqlParser 规则解析")));
         return output;
     }
 
@@ -246,7 +302,31 @@ public final class FlowNodeLogHelper {
         output.put("summary", nullToEmpty(merged.getSummary()));
         output.put("relationCount", sizeOf(merged.getRelations()));
         output.put("relationsPreview", buildRelationPreview(merged.getRelations(), 8));
+        long conflictCount = merged.getRelations() != null
+                ? merged.getRelations().stream()
+                .filter(r -> "CONFLICT".equals(r.getConfidence())).count()
+                : 0;
+        List<String> highlights = new ArrayList<>();
+        highlights.add("最终置信度: " + nullToEmpty(merged.getConfidence()));
+        if (conflictCount > 0) {
+            highlights.add("冲突关系: " + conflictCount + " 条");
+        }
+        output.put("agentView", buildAgentView("融合 Agent", merged.getSummary(),
+                sizeOf(merged.getRelations()), highlights));
         return output;
+    }
+
+    /**
+     * 构建 Agent 协作观点摘要（无额外 LLM 调用）
+     */
+    public static Map<String, Object> buildAgentView(String role, String summary, int relationCount,
+                                                   List<String> highlights) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("role", role);
+        view.put("summary", nullToEmpty(summary));
+        view.put("relationCount", relationCount);
+        view.put("highlights", highlights != null ? highlights : List.of());
+        return view;
     }
 
     private static Map<String, Object> baseEnvelope(String nodeId, String displayName) {

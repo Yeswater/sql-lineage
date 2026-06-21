@@ -46,6 +46,9 @@ public class SchemaSuggestion {
         /** 外键引用（如 "departments.id"），无则为 null */
         private String foreignKeyRef;
 
+        /** 校验状态：OK / WARN / CONFLICT */
+        private String validationStatus;
+
         public SuggestedColumn() {}
 
         public SuggestedColumn(String columnName, String inferredType, boolean primaryKey, String foreignKeyRef) {
@@ -63,5 +66,7 @@ public class SchemaSuggestion {
         public void setPrimaryKey(boolean primaryKey) { this.primaryKey = primaryKey; }
         public String getForeignKeyRef() { return foreignKeyRef; }
         public void setForeignKeyRef(String foreignKeyRef) { this.foreignKeyRef = foreignKeyRef; }
+        public String getValidationStatus() { return validationStatus; }
+        public void setValidationStatus(String validationStatus) { this.validationStatus = validationStatus; }
     }
 }

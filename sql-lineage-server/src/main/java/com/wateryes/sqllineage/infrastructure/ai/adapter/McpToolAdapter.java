@@ -56,4 +56,15 @@ public class McpToolAdapter implements McpToolPort {
     public boolean isMcpServerRunning() {
         return true;
     }
+
+    @Override
+    public boolean isToolEnabled(String toolName) {
+        McpToolConfigEntity entity = mcpToolConfigMapper.selectOne(
+                new LambdaQueryWrapper<McpToolConfigEntity>()
+                        .eq(McpToolConfigEntity::getToolName, toolName));
+        if (entity == null) {
+            return true;
+        }
+        return Boolean.TRUE.equals(entity.getEnabled());
+    }
 }

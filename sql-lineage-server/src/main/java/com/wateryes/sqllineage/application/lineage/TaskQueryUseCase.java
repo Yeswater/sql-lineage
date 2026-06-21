@@ -3,9 +3,9 @@ package com.wateryes.sqllineage.application.lineage;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisErrorLogEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisFlowNodeEntity;
-import com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageAnalysisEntity;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
+import com.wateryes.sqllineage.infrastructure.util.SqlStatementValidator;
 import com.wateryes.sqllineage.interfaces.rest.dto.AnalysisSubTaskVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -28,6 +28,7 @@ public class TaskQueryUseCase {
     private static final String NODE_END = "__end__";
     private static final String NODE_CHECK_DUP = "check_duplicate";
     private static final String NODE_EXTRACT = "extract_tables";
+    private static final String NODE_NORMALIZE = "normalize_sql";
 
     @Autowired
     private AnalysisTaskService taskService;
@@ -63,12 +64,17 @@ public class TaskQueryUseCase {
                     .findFirst()
                     .orElse(null);
 
+            String sqlPreview = extractSqlPreview(nodes);
+            if (!SqlStatementValidator.isLikelySql(sqlPreview)) {
+                sqlPreview = "";
+            }
+
             AnalysisSubTaskVO vo = AnalysisSubTaskVO.builder()
                     .batchTaskId(batchTaskId)
                     .subTaskId(subTaskId)
                     .sqlIndex(parseSqlIndex(subTaskId, batchTaskId))
                     .analysisId(analysisId)
-                    .sqlPreview(extractSqlPreview(nodes))
+                    .sqlPreview(sqlPreview)
                     .status(deriveSubTaskStatus(nodes))
                     .flowNodeCount(nodes.size())
                     .createdAt(nodes.stream()
@@ -79,7 +85,10 @@ public class TaskQueryUseCase {
                     .build();
 
             enrichFromAnalysis(vo);
-            merged.put(subTaskId, vo);
+            attachFailureMessageFromNodes(vo, nodes);
+            if (shouldIncludeSubTask(vo)) {
+                merged.put(subTaskId, vo);
+            }
         }
 
         // 兼容：仅有 analysis 记录、尚无 flow 前缀节点的历史数据
@@ -102,31 +111,20 @@ public class TaskQueryUseCase {
                         .flowNodeCount(0)
                         .createdAt(entity.getCreatedAt())
                         .build();
-                merged.put(subTaskId, vo);
+                if (shouldIncludeSubTask(vo)) {
+                    merged.put(subTaskId, vo);
+                }
             }
             index++;
         }
 
-        // 失败且未出现在 flow 分组中的 SQL
+        // 失败记录：合并到已有子任务，避免重复行
         List<AnalysisErrorLogEntity> errors = errorLogService.findByTaskId(batchTaskId);
         for (AnalysisErrorLogEntity error : errors) {
             if ("RESOLVED".equals(error.getRetryStatus())) {
                 continue;
             }
-            String errSubTaskId = batchTaskId + "#err-" + error.getId();
-            if (merged.containsKey(errSubTaskId)) {
-                continue;
-            }
-            merged.put(errSubTaskId, AnalysisSubTaskVO.builder()
-                    .batchTaskId(batchTaskId)
-                    .subTaskId(errSubTaskId)
-                    .analysisId(null)
-                    .sqlIndex(null)
-                    .sqlPreview(truncate(error.getSqlText(), 120))
-                    .status("FAILED")
-                    .flowNodeCount(0)
-                    .createdAt(error.getCreatedAt())
-                    .build());
+            mergeErrorLog(merged, batchTaskId, error);
         }
 
         return merged.values().stream()
@@ -134,6 +132,74 @@ public class TaskQueryUseCase {
                         .comparing(AnalysisSubTaskVO::getSqlIndex, Comparator.nullsLast(Integer::compareTo))
                         .thenComparing(AnalysisSubTaskVO::getSubTaskId, Comparator.nullsLast(String::compareTo)))
                 .collect(Collectors.toList());
+    }
+
+    private void mergeErrorLog(Map<String, AnalysisSubTaskVO> merged, String batchTaskId,
+                               AnalysisErrorLogEntity error) {
+        String sqlText = error.getSqlText();
+        if (!SqlStatementValidator.isLikelySql(sqlText)) {
+            return;
+        }
+        Optional<AnalysisSubTaskVO> matched = merged.values().stream()
+                .filter(vo -> sameSqlPreview(vo.getSqlPreview(), sqlText)
+                        || sameSqlPreview(vo.getSqlPreview(), truncate(sqlText, 120)))
+                .findFirst();
+        if (matched.isPresent()) {
+            AnalysisSubTaskVO vo = matched.get();
+            vo.setStatus("FAILED");
+            vo.setErrorMessage(truncate(error.getErrorMessage(), 200));
+            if (!SqlStatementValidator.isLikelySql(vo.getSqlPreview())) {
+                vo.setSqlPreview(truncate(sqlText, 120));
+            }
+            return;
+        }
+        String errSubTaskId = batchTaskId + "#err-" + error.getId();
+        if (merged.containsKey(errSubTaskId)) {
+            return;
+        }
+        merged.put(errSubTaskId, AnalysisSubTaskVO.builder()
+                .batchTaskId(batchTaskId)
+                .subTaskId(errSubTaskId)
+                .analysisId(null)
+                .sqlIndex(null)
+                .sqlPreview(truncate(sqlText, 120))
+                .errorMessage(truncate(error.getErrorMessage(), 200))
+                .status("FAILED")
+                .flowNodeCount(0)
+                .createdAt(error.getCreatedAt())
+                .build());
+    }
+
+    private boolean sameSqlPreview(String preview, String sql) {
+        if (preview == null || sql == null) {
+            return false;
+        }
+        String a = preview.trim();
+        String b = sql.trim();
+        if (a.equals(b)) {
+            return true;
+        }
+        return b.startsWith(a.replace("...", "")) || a.startsWith(b.substring(0, Math.min(b.length(), a.length())));
+    }
+
+    private boolean shouldIncludeSubTask(AnalysisSubTaskVO vo) {
+        if (SqlStatementValidator.isLikelySql(vo.getSqlPreview())) {
+            return true;
+        }
+        return vo.getErrorMessage() != null && !vo.getErrorMessage().isBlank();
+    }
+
+    private void attachFailureMessageFromNodes(AnalysisSubTaskVO vo, List<AnalysisFlowNodeEntity> nodes) {
+        if (!"FAILED".equals(vo.getStatus())) {
+            return;
+        }
+        nodes.stream()
+                .filter(n -> "FAILED".equals(n.getNodeStatus()))
+                .map(AnalysisFlowNodeEntity::getErrorMessage)
+                .filter(Objects::nonNull)
+                .filter(msg -> !msg.isBlank())
+                .findFirst()
+                .ifPresent(msg -> vo.setErrorMessage(truncate(msg, 200)));
     }
 
     private void enrichFromAnalysis(AnalysisSubTaskVO vo) {
@@ -145,8 +211,10 @@ public class TaskQueryUseCase {
             return;
         }
         vo.setConfidence(entity.getConfidence());
-        if (vo.getSqlPreview() == null || vo.getSqlPreview().isBlank()) {
+        if (SqlStatementValidator.isLikelySql(entity.getOriginalSql())) {
             vo.setSqlPreview(truncate(entity.getOriginalSql(), 120));
+        } else if (vo.getSqlPreview() == null || vo.getSqlPreview().isBlank()) {
+            vo.setSqlPreview("");
         }
     }
 
@@ -198,19 +266,23 @@ public class TaskQueryUseCase {
     }
 
     private String extractSqlPreview(List<AnalysisFlowNodeEntity> nodes) {
-        Optional<String> input = nodes.stream()
+        Optional<String> fromNormalize = nodes.stream()
+                .filter(n -> NODE_NORMALIZE.equals(n.getNodeName()))
                 .map(AnalysisFlowNodeEntity::getInputData)
-                .filter(Objects::nonNull)
+                .map(FlowNodeLogHelper::extractSqlFromNodeInput)
                 .filter(s -> !s.isBlank())
                 .findFirst();
-        if (input.isEmpty()) {
-            return "";
+        if (fromNormalize.isPresent()) {
+            return fromNormalize.get();
         }
-        String text = input.get();
-        if (text.startsWith("SQL: ")) {
-            text = text.substring(5);
-        }
-        return truncate(text, 120);
+        return nodes.stream()
+                .filter(n -> !NODE_END.equals(n.getNodeName()))
+                .map(AnalysisFlowNodeEntity::getInputData)
+                .map(FlowNodeLogHelper::extractSqlFromNodeInput)
+                .filter(s -> !s.isBlank())
+                .filter(SqlStatementValidator::isLikelySql)
+                .findFirst()
+                .orElse("");
     }
 
     private Integer parseSqlIndex(String subTaskId, String batchTaskId) {
@@ -242,7 +314,8 @@ public class TaskQueryUseCase {
      * @return 详情 Map，不存在时返回 empty
      */
     public Optional<Map<String, Object>> getTaskDetail(String taskId) {
-        Optional<AnalysisTaskEntity> taskOpt = taskService.findByTaskId(taskId);
+        Optional<com.wateryes.sqllineage.infrastructure.persistence.entity.AnalysisTaskEntity> taskOpt =
+                taskService.findByTaskId(taskId);
         if (taskOpt.isEmpty()) {
             return Optional.empty();
         }

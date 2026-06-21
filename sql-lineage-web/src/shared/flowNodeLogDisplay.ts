@@ -72,7 +72,18 @@ export const OUTPUT_FIELD_LABELS: Record<string, string> = {
   parsedJsonChars: 'JSON 字符数',
   degraded: '是否降级',
   analysisId: '分析记录 ID',
-  parseFailed: '解析失败'
+  parseFailed: '解析失败',
+  routeReason: '路由决策',
+  complexityTier: '复杂度分级',
+  agentView: 'Agent 观点'
+}
+
+/** Agent 协作观点结构 */
+export interface AgentViewPayload {
+  role?: string
+  summary?: string
+  relationCount?: number
+  highlights?: string[]
 }
 
 /** 专用区块展示的 output 键（不进入 descriptions 表格） */
@@ -84,7 +95,8 @@ const SPECIAL_OUTPUT_KEYS = new Set([
   'rawResponseChars',
   'rawResponseFormat',
   'rawResponseTruncated',
-  'parseFailed'
+  'parseFailed',
+  'agentView'
 ])
 
 export function isSpecialOutputKey(key: string): boolean {

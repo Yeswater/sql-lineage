@@ -64,6 +64,12 @@ public class AnalysisState {
     /** 构建的上下文提示词 */
     private String contextPrompt;
 
+    /** 分析路由原因（AUTO 模式） */
+    private String routeReason;
+
+    /** SQL 复杂度分级 */
+    private String complexityTier;
+
     /* ========== AiAnalyze 阶段输出 ========== */
 
     /** AI 原始响应内容 */

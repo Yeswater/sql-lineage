@@ -68,6 +68,9 @@ public class SqlLineageOrchestratorService {
     @Autowired
     private AnalysisFlowNodeService flowNodeService;
 
+    @Autowired
+    private AnalyzeModeRouter analyzeModeRouter;
+
     /**
      * 异步提交批量分析，立即返回 taskId
      *
@@ -178,7 +181,10 @@ public class SqlLineageOrchestratorService {
     private void processSingleSqlWithGraph(String taskId, String sqlText, int index) {
         String subTaskId = AnalysisFlowNodeService.buildSubTaskId(taskId, index);
         try {
-            Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, index);
+            AnalyzeModeRouter.RouteDecision route = analyzeModeRouter.resolve(sqlText);
+            Map<String, Object> input = LineageStateGraph.buildInput(taskId, sqlText, index, route.enableAi());
+            input.put(LineageStateGraph.KEY_ROUTE_REASON, route.reason());
+            input.put(LineageStateGraph.KEY_COMPLEXITY_TIER, route.complexity().name());
             lineageStateGraph.compile().invoke(input);
 
             flowNodeService.recordGraphEnd(subTaskId, "COMPLETED", "StateGraph 执行到达 END");

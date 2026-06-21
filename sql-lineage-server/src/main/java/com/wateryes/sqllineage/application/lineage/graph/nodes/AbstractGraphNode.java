@@ -122,6 +122,8 @@ public abstract class AbstractGraphNode implements NodeAction {
         state.setNormalizedSql((String) overallState.value(LineageStateGraph.KEY_NORMALIZED_SQL).orElse(null));
         state.setAiResponse((String) overallState.value(LineageStateGraph.KEY_AI_RESPONSE).orElse(null));
         state.setContextPrompt((String) overallState.value(LineageStateGraph.KEY_CONTEXT_PROMPT).orElse(null));
+        state.setRouteReason((String) overallState.value(LineageStateGraph.KEY_ROUTE_REASON).orElse(null));
+        state.setComplexityTier((String) overallState.value(LineageStateGraph.KEY_COMPLEXITY_TIER).orElse(null));
         state.setError((String) overallState.value(LineageStateGraph.KEY_ERROR).orElse(null));
         state.setDuplicate(Boolean.TRUE.equals(
                 overallState.value(LineageStateGraph.KEY_IS_DUPLICATE).orElse(false)));

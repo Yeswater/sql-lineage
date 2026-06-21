@@ -11,6 +11,7 @@
         <span class="col-index">#</span>
         <span class="col-sql">SQL</span>
         <span class="col-status">状态</span>
+        <span class="col-error">失败原因</span>
         <span class="col-confidence">置信度</span>
         <span class="col-nodes">节点</span>
       </div>
@@ -23,11 +24,13 @@
       >
         <span class="col-index">{{ sub.sqlIndex ?? '-' }}</span>
         <div class="col-sql">
-          <SqlPreviewCell :sql="sub.sqlPreview" :max-len="120" :lines="2" />
+          <SqlPreviewCell v-if="sub.sqlPreview" :sql="sub.sqlPreview" :max-len="120" :lines="2" />
+          <span v-else class="col-sql__empty">—</span>
         </div>
         <el-tag class="col-status" :type="subStatusType(sub.status)" size="small">
-          {{ sub.status }}
+          {{ subStatusLabel(sub.status) }}
         </el-tag>
+        <span class="col-error" :title="sub.errorMessage || ''">{{ sub.errorMessage || '—' }}</span>
         <span class="col-confidence" :title="sub.confidence || ''">{{ sub.confidence || '-' }}</span>
         <span class="col-nodes">{{ sub.flowNodeCount ?? 0 }}</span>
       </div>
@@ -48,7 +51,17 @@ defineProps({
 const emit = defineEmits(['select'])
 
 function subStatusType(status) {
-  return { COMPLETED: 'success', FAILED: 'danger', SKIPPED: 'info', RUNNING: 'primary' }[status] || 'info'
+  return { COMPLETED: 'success', FAILED: 'danger', SKIPPED: 'info', RUNNING: 'primary', PENDING: 'info' }[status] || 'info'
+}
+
+function subStatusLabel(status) {
+  return {
+    COMPLETED: '完成',
+    FAILED: '失败',
+    SKIPPED: '跳过',
+    RUNNING: '运行中',
+    PENDING: '待处理'
+  }[status] || status
 }
 </script>
 
@@ -76,7 +89,7 @@ function subStatusType(status) {
 
 .sub-task-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 72px 64px 48px;
+  grid-template-columns: 36px minmax(0, 1.4fr) 72px minmax(0, 1fr) 64px 48px;
   gap: 8px;
   align-items: center;
   padding: 8px 10px;
@@ -123,8 +136,21 @@ function subStatusType(status) {
   min-width: 0;
 }
 
+.col-sql__empty {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
 .col-status {
   justify-self: start;
+}
+
+.col-error {
+  font-size: 12px;
+  color: var(--el-color-danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .col-confidence,

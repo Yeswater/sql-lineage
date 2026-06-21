@@ -28,4 +28,7 @@ public class ConflictReviewRelationVO {
 
     /** 解析来源 */
     private String parseSource;
+
+    /** 置信依据说明 */
+    private String explainSummary;
 }

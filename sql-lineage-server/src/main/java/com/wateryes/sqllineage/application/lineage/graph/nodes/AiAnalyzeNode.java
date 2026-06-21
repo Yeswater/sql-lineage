@@ -1,9 +1,12 @@
 package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
+import com.wateryes.sqllineage.application.ai.PromptRegistryService;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
+import com.wateryes.sqllineage.application.system.SystemConfigUseCase;
+import com.wateryes.sqllineage.domain.ai.model.PromptKey;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
@@ -34,26 +37,15 @@ public class AiAnalyzeNode extends AbstractGraphNode {
 
     private static final Logger log = LoggerFactory.getLogger(AiAnalyzeNode.class);
 
-    /** 发送给 AI 的 SQL 文本最大长度（字符数），超出部分截断 */
-    private static final int MAX_INPUT_SQL_LENGTH = 20000;
-
     private final ChatModel chatModel;
 
     private final ChatClient chatClient;
 
     private final AiApiCallHelper aiApiCallHelper;
 
-    private static final String SYSTEM_PROMPT = """
-            你是一个专业的 SQL 血缘分析专家。请分析用户提供的 SQL 语句，输出结构化 JSON，
-            字段说明：
-            - sqlType: SQL 类型，DDL/DML/DQL
-            - summary: 血缘分析摘要
-            - sourceTables: 源表列表，每个元素包含 tableName(表名), alias(别名), type(类型: table/view/cte/subquery), columns(涉及的列名列表)
-            - targetTables: 目标表列表，结构与 sourceTables 一致
-            - relations: 字段级关系列表，每个元素包含 sourceTable(源表), sourceColumn(源列), targetTable(目标表), targetColumn(目标列), relationType(关系类型: select/join/where/insert/update/delete/expression)
+    private final PromptRegistryService promptRegistryService;
 
-            只输出 JSON，不要包含任何其他文字。
-            """;
+    private final SystemConfigUseCase systemConfigUseCase;
 
     private static final String USER_PROMPT_TEMPLATE = """
             SQL 语句：
@@ -64,15 +56,18 @@ public class AiAnalyzeNode extends AbstractGraphNode {
             请分析上述 SQL 的数据血缘关系。
             """;
 
-    @Autowired
     public AiAnalyzeNode(AnalysisFlowNodeService flowNodeService,
                          ChatModel chatModel,
                          ChatClient chatClient,
-                         AiApiCallHelper aiApiCallHelper) {
+                         AiApiCallHelper aiApiCallHelper,
+                         PromptRegistryService promptRegistryService,
+                         SystemConfigUseCase systemConfigUseCase) {
         super("ai_analyze", "AI 血缘分析", flowNodeService, 6);
         this.chatModel = chatModel;
         this.chatClient = chatClient;
         this.aiApiCallHelper = aiApiCallHelper;
+        this.promptRegistryService = promptRegistryService;
+        this.systemConfigUseCase = systemConfigUseCase;
     }
 
     @Override
@@ -87,11 +82,12 @@ public class AiAnalyzeNode extends AbstractGraphNode {
         }
 
         String sqlForAi = sqlText;
-        if (sqlText.length() > MAX_INPUT_SQL_LENGTH) {
-            sqlForAi = sqlText.substring(0, MAX_INPUT_SQL_LENGTH)
-                    + "\n\n-- [以下省略 " + (sqlText.length() - MAX_INPUT_SQL_LENGTH) + " 字符]";
+        int maxInputSqlLength = systemConfigUseCase.getAiMaxInputSqlLength();
+        if (sqlText.length() > maxInputSqlLength) {
+            sqlForAi = sqlText.substring(0, maxInputSqlLength)
+                    + "\n\n-- [以下省略 " + (sqlText.length() - maxInputSqlLength) + " 字符]";
             log.warn("[Graph] SQL 文本过长 ({} 字符)，截断至 {} 字符后发送给 AI",
-                    sqlText.length(), MAX_INPUT_SQL_LENGTH);
+                    sqlText.length(), maxInputSqlLength);
         }
 
         try {
@@ -113,20 +109,21 @@ public class AiAnalyzeNode extends AbstractGraphNode {
      * 调用 AI（全局并发控制，失败不重试）
      */
     private String callAi(String sqlText, String contextPrompt) {
+        String systemPrompt = promptRegistryService.getPrompt(PromptKey.AI_ANALYZE);
         String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
         int promptLen = userPrompt.length();
 
         return aiApiCallHelper.executeWithRetry(() -> {
             if (chatClient != null) {
                 return chatClient.prompt()
-                        .system(SYSTEM_PROMPT)
+                        .system(systemPrompt)
                         .user(userPrompt)
                         .call()
                         .content();
             }
             if (chatModel != null) {
                 Prompt prompt = new Prompt(List.of(
-                        new SystemMessage(SYSTEM_PROMPT),
+                        new SystemMessage(systemPrompt),
                         new UserMessage(userPrompt)
                 ));
                 var response = chatModel.call(prompt);
@@ -144,6 +141,10 @@ public class AiAnalyzeNode extends AbstractGraphNode {
                     "message", "AI 调用失败，已降级为仅使用解析器结果继续融合"));
         }
         String resp = (String) result.get("aiResponse");
-        return buildOutputLog(FlowNodeLogHelper.aiInvokeSummaryOutput(resp));
+        Map<String, Object> output = FlowNodeLogHelper.aiInvokeSummaryOutput(resp);
+        output.put("agentView", FlowNodeLogHelper.buildAgentView("AI 分析 Agent",
+                resp != null ? "AI 响应 " + resp.length() + " 字符" : "无响应",
+                0, List.of("Prompt 版本 " + promptRegistryService.getVersion(PromptKey.AI_ANALYZE))));
+        return buildOutputLog(output);
     }
 }

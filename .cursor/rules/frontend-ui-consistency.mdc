@@ -99,3 +99,17 @@ Element Plus 在 `width: 100%` 下先分配固定 `width` 列，**剩余空间�
 
 - 「流程跟踪」归属 **核心业务** 分组，路由 `/flow-tracking`
 - 一次导入 = `analysis_task`；每条 SQL = 子任务（`lineage_analysis` + 子 taskId `#index` 流程节点）
+
+## 7. 多栏布局与可拖动分隔（强制）
+
+三段式或多栏布局（左右分栏 + 左侧上下分栏等）须支持用户拖动调整区域大小，并**记住上次位置**：
+
+| 要求 | 说明 |
+|------|------|
+| 左右分栏 | 使用 [`HorizontalSplitPane.vue`](sql-lineage-web/src/components/layout/HorizontalSplitPane.vue) |
+| 上下分栏 | 使用 [`VerticalSplitPane.vue`](sql-lineage-web/src/components/layout/VerticalSplitPane.vue) |
+| 持久化 | 必须传入唯一 `storage-key`，写入 `localStorage` 保存比例 |
+| 参考页 | `FlowTracking.vue`、`LineageAuditDetail.vue`、`LineageDetail.vue` |
+| 禁止 | 固定 `flex: 0 0 42%` / `max-width` 锁死宽度且不可拖动的三段式布局 |
+
+窄屏（如 `< 1200px`）可降级为 Drawer / 单栏，但桌面宽屏必须可拖。

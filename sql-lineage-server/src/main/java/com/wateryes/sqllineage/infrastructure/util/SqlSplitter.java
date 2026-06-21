@@ -63,12 +63,20 @@ public class SqlSplitter {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            // 追加分号（保留原始分隔）
-            result.add(trimmed + ";");
+            String statement = trimmed + ";";
+            if (SqlStatementValidator.isDecorativeSeparator(statement)) {
+                log.debug("跳过装饰分隔线: {}", truncateForLog(statement));
+                continue;
+            }
+            result.add(statement);
         }
 
         log.debug("SQL 拆分完成: 原始长度={} chars, 拆分出 {} 条语句", sqlContent.length(), result.size());
         return result;
+    }
+
+    private static String truncateForLog(String text) {
+        return text.length() <= 40 ? text : text.substring(0, 40) + "...";
     }
 
     /**

@@ -34,25 +34,33 @@
     </template>
 
     <div class="flow-tracking-root">
-      <div class="flow-tracking-split" :class="{ 'is-narrow': isNarrow }">
-        <div class="flow-tracking-left">
-          <VerticalSplitPane
-            class="left-split-pane"
-            :default-ratio="0.5"
-            storage-key="flow-tracking-left-split"
-          >
-            <template #top>
-              <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
-                <el-table
-                  ref="batchTableRef"
-                  :data="filteredTasks"
-                  v-loading="loading"
-                  stripe
-                  row-key="taskId"
-                  highlight-current-row
-                  :height="tableHeight"
-                  @row-click="onBatchRowClick"
-                >
+      <HorizontalSplitPane
+        v-if="!isNarrow"
+        class="flow-tracking-main-split"
+        :default-ratio="0.42"
+        storage-key="flow-tracking-main-split"
+        :min-left="360"
+        :min-right="480"
+      >
+        <template #left>
+          <div class="flow-tracking-left">
+            <VerticalSplitPane
+              class="left-split-pane"
+              :default-ratio="0.5"
+              storage-key="flow-tracking-left-split"
+            >
+              <template #top>
+                <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
+                  <el-table
+                    ref="batchTableRef"
+                    :data="filteredTasks"
+                    v-loading="loading"
+                    stripe
+                    row-key="taskId"
+                    highlight-current-row
+                    :height="tableHeight"
+                    @row-click="onBatchRowClick"
+                  >
               <el-table-column label="任务 ID" width="110">
                 <template #default="{ row }">
                   <div class="task-id-cell">
@@ -85,6 +93,96 @@
               <el-table-column prop="createdAt" label="创建时间" width="160">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
+                  </el-table>
+                </TableScrollWrap>
+              </template>
+              <template #bottom>
+                <div class="sub-task-section">
+                  <div class="sub-task-section__header">
+                    <span class="sub-task-section__title">
+                      子任务
+                      <template v-if="selectedBatch">· {{ selectedBatch.taskName }}</template>
+                    </span>
+                  </div>
+                  <FlowTrackingSubTaskList
+                    :batch-task-id="selectedBatchTaskId"
+                    :items="subTasks"
+                    :loading="subTasksLoading"
+                    :selected-sub-task-id="selectedSubTaskId"
+                    @select="onSubTaskSelect"
+                  />
+                </div>
+              </template>
+            </VerticalSplitPane>
+          </div>
+        </template>
+        <template #right>
+          <div class="flow-tracking-right">
+            <FlowTrackingDetailPanel
+              :batch-task-id="selectedBatchTaskId"
+              :batch-task-name="selectedBatch?.taskName || ''"
+              :sub-task-id="selectedSub?.subTaskId || ''"
+              :analysis-id="selectedSub?.analysisId"
+              :sub-task-sql="selectedSub?.sqlPreview || ''"
+              :sub-task-status="selectedSub?.status || ''"
+              :sub-task-index="selectedSub?.sqlIndex"
+              :sub-task-error="selectedSub?.errorMessage || ''"
+            />
+          </div>
+        </template>
+      </HorizontalSplitPane>
+
+      <div v-else class="flow-tracking-split is-narrow">
+        <div class="flow-tracking-left">
+          <VerticalSplitPane
+            class="left-split-pane"
+            :default-ratio="0.5"
+            storage-key="flow-tracking-left-split"
+          >
+            <template #top>
+              <TableScrollWrap v-slot="{ tableHeight }" class="batch-table-wrap">
+                <el-table
+                  ref="batchTableRef"
+                  :data="filteredTasks"
+                  v-loading="loading"
+                  stripe
+                  row-key="taskId"
+                  highlight-current-row
+                  :height="tableHeight"
+                  @row-click="onBatchRowClick"
+                >
+                  <el-table-column label="任务 ID" width="110">
+                    <template #default="{ row }">
+                      <div class="task-id-cell">
+                        <span class="task-id-short" :title="row.taskId">{{ shortTaskId(row.taskId) }}</span>
+                        <el-button link type="primary" size="small" @click.stop="copyTaskId(row.taskId)">
+                          复制
+                        </el-button>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="taskName" label="任务名称" min-width="120" show-overflow-tooltip />
+                  <el-table-column label="进度" min-width="120">
+                    <template #default="{ row }">
+                      <div class="progress-cell">
+                        <el-progress
+                          :percentage="progressPercent(row)"
+                          :status="progressStatus(row)"
+                          :stroke-width="6"
+                          :show-text="false"
+                        />
+                        <span class="progress-text">{{ row.successCount || 0 }}/{{ row.totalCount || 0 }}</span>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="taskStatus" label="状态" width="90">
+                    <template #default="{ row }">
+                      <el-tag :type="statusType(row.taskStatus)" size="small">{{ taskStatusLabel(row.taskStatus) }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="createdAt" label="创建时间" width="160">
+                    <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+                  </el-table-column>
                 </el-table>
               </TableScrollWrap>
             </template>
@@ -106,18 +204,6 @@
               </div>
             </template>
           </VerticalSplitPane>
-        </div>
-
-        <div v-if="!isNarrow" class="flow-tracking-right">
-          <FlowTrackingDetailPanel
-            :batch-task-id="selectedBatchTaskId"
-            :batch-task-name="selectedBatch?.taskName || ''"
-            :sub-task-id="selectedSub?.subTaskId || ''"
-            :analysis-id="selectedSub?.analysisId"
-            :sub-task-sql="selectedSub?.sqlPreview || ''"
-            :sub-task-status="selectedSub?.status || ''"
-            :sub-task-index="selectedSub?.sqlIndex"
-          />
         </div>
       </div>
     </div>
@@ -148,6 +234,7 @@
         :sub-task-sql="selectedSub?.sqlPreview || ''"
         :sub-task-status="selectedSub?.status || ''"
         :sub-task-index="selectedSub?.sqlIndex"
+        :sub-task-error="selectedSub?.errorMessage || ''"
       />
     </el-drawer>
   </PageShell>
@@ -169,6 +256,7 @@ import AppPagination from '../components/common/AppPagination.vue'
 import PageShell from '../components/layout/PageShell.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
+import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
 import { formatTime } from '../shared/utils'
 import { DEFAULT_PAGE_SIZE } from '../shared/pagination'
 
@@ -455,17 +543,20 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
+.flow-tracking-main-split {
+  flex: 1;
+  min-height: 0;
+}
+
 .flow-tracking-split {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 12px;
 }
 
 .flow-tracking-left {
-  flex: 0 0 42%;
-  min-width: 360px;
-  max-width: 520px;
+  height: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -474,11 +565,10 @@ onBeforeUnmount(() => {
 
 .flow-tracking-split.is-narrow .flow-tracking-left {
   flex: 1;
-  max-width: none;
 }
 
 .flow-tracking-right {
-  flex: 1;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--el-border-color-lighter);

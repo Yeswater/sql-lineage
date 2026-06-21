@@ -2,12 +2,11 @@ package com.wateryes.sqllineage.application.lineage.graph.nodes;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wateryes.sqllineage.application.lineage.AiLineageResponseSupport;
 import com.wateryes.sqllineage.application.lineage.AnalysisFlowNodeService;
 import com.wateryes.sqllineage.application.lineage.FlowNodeLogHelper;
 import com.wateryes.sqllineage.application.lineage.graph.AnalysisState;
 import com.wateryes.sqllineage.application.lineage.graph.LineageStateGraph;
-import com.wateryes.sqllineage.domain.lineage.model.LineageRelation;
-import com.wateryes.sqllineage.domain.lineage.model.LineageTableNode;
 import com.wateryes.sqllineage.domain.lineage.model.SqlLineageResult;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
@@ -77,19 +76,16 @@ public class ParseResponseNode extends AbstractGraphNode {
                 builder.sqlType(parsed.get("sqlType").toString());
             }
             if (parsed.containsKey("sourceTables")) {
-                builder.sourceTables(objectMapper.convertValue(
-                        parsed.get("sourceTables"),
-                        new TypeReference<List<LineageTableNode>>() {}));
+                builder.sourceTables(AiLineageResponseSupport.parseTableNodes(
+                        parsed.get("sourceTables"), objectMapper));
             }
             if (parsed.containsKey("targetTables")) {
-                builder.targetTables(objectMapper.convertValue(
-                        parsed.get("targetTables"),
-                        new TypeReference<List<LineageTableNode>>() {}));
+                builder.targetTables(AiLineageResponseSupport.parseTableNodes(
+                        parsed.get("targetTables"), objectMapper));
             }
             if (parsed.containsKey("relations")) {
-                builder.relations(objectMapper.convertValue(
-                        parsed.get("relations"),
-                        new TypeReference<List<LineageRelation>>() {}));
+                builder.relations(AiLineageResponseSupport.parseRelations(
+                        parsed.get("relations"), objectMapper));
             }
 
             SqlLineageResult aiResult = builder.build();

@@ -25,6 +25,8 @@ export const useAnalysisStore = defineStore('analysis', () => {
   const lineageGraphShowEdgeType = ref(LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT)
   /** 血缘图谱节点是否默认展示 schema.table 全名 */
   const lineageGraphNodeFullName = ref(LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT)
+  /** AI 输入 SQL 最大长度（字符） */
+  const aiMaxInputSqlLength = ref(20000)
   const currentAnalysisId = ref<number | string | null>(null)
   const configLoaded = ref(false)
 
@@ -69,6 +71,11 @@ export const useAnalysisStore = defineStore('analysis', () => {
     persistConfig('lineage_graph_node_full_name', String(value))
   }
 
+  function setAiMaxInputSqlLength(value: number) {
+    aiMaxInputSqlLength.value = value
+    persistConfig('ai_max_input_sql_length', String(value))
+  }
+
   function setCurrentAnalysis(id: number | string | null) {
     currentAnalysisId.value = id
   }
@@ -101,6 +108,12 @@ export const useAnalysisStore = defineStore('analysis', () => {
             LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT
           )
         }
+        if (item.configKey === 'ai_max_input_sql_length') {
+          const parsed = parseInt(item.configValue, 10)
+          if (!Number.isNaN(parsed) && parsed >= 4096) {
+            aiMaxInputSqlLength.value = parsed
+          }
+        }
       }
     } catch {
       // 后端未就绪时使用默认值
@@ -127,6 +140,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
     lineageGraphWheelSensitivity,
     lineageGraphShowEdgeType,
     lineageGraphNodeFullName,
+    aiMaxInputSqlLength,
     currentAnalysisId,
     configLoaded,
     setAnalyzeMode,
@@ -137,6 +151,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
     setLineageGraphWheelSensitivity,
     setLineageGraphShowEdgeType,
     setLineageGraphNodeFullName,
+    setAiMaxInputSqlLength,
     setCurrentAnalysis,
     loadSystemConfig
   }

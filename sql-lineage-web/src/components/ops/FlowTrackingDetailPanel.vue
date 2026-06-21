@@ -36,6 +36,15 @@
         </el-collapse-item>
       </el-collapse>
 
+      <el-alert
+        v-if="subTaskError"
+        class="sub-task-error-alert"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="subTaskError"
+      />
+
       <div class="legend-row">
         <el-tooltip content="当前路径（实线）" placement="top">
           <span class="legend-chip"><i class="line active" /> 路径</span>
@@ -141,7 +150,8 @@ const props = defineProps({
   analysisId: { type: [Number, String], default: null },
   subTaskSql: { type: String, default: '' },
   subTaskStatus: { type: String, default: '' },
-  subTaskIndex: { type: [Number, String], default: null }
+  subTaskIndex: { type: [Number, String], default: null },
+  subTaskError: { type: String, default: '' }
 })
 
 const loading = ref(false)
@@ -308,6 +318,10 @@ defineExpose({ reload: () => loadFlowData(true) })
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
+}
+
+.sub-task-error-alert {
+  margin-bottom: 8px;
 }
 
 .sql-collapse {
