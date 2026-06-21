@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wateryes.sqllineage.domain.iam.model.CommonStatusEnum;
+import com.wateryes.sqllineage.domain.iam.model.DataScopeEnum;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.iam.persistence.entity.SysRoleEntity;
@@ -57,6 +58,15 @@ public class SysRoleUseCase {
         }
         if (entity.getStatus() == null) {
             entity.setStatus(CommonStatusEnum.ACTIVE.name());
+        }
+        if (entity.getOrderNum() == null) {
+            entity.setOrderNum(0);
+        }
+        if (entity.getDataScope() == null) {
+            entity.setDataScope(DataScopeEnum.ALL.name());
+        }
+        if (entity.getMenuCheckStrictly() == null) {
+            entity.setMenuCheckStrictly(Boolean.TRUE);
         }
         sysRoleMapper.insert(entity);
         return entity;

@@ -443,4 +443,13 @@ INSERT INTO lineage.sys_dict_data (dict_type, dict_label, dict_value, order_num,
 SELECT 'sys_user_status', '停用', 'DISABLED', 2, 'ACTIVE'
 WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_dict_data WHERE dict_type = 'sys_user_status' AND dict_value = 'DISABLED');
 
+-- 种子显式 ID 后同步 BIGSERIAL 序列，避免新增 IAM 数据主键冲突
+SELECT setval(pg_get_serial_sequence('lineage.sys_dept', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_dept), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_post', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_post), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_user', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_user), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_role', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_role), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_menu', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_menu), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_dict_type', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_dict_type), 1));
+SELECT setval(pg_get_serial_sequence('lineage.sys_dict_data', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM lineage.sys_dict_data), 1));
+
 COMMIT;

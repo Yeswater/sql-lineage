@@ -2,6 +2,7 @@ package com.wateryes.sqllineage.application.iam;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wateryes.sqllineage.domain.iam.model.CommonStatusEnum;
+import com.wateryes.sqllineage.domain.iam.model.MenuTypeEnum;
 import com.wateryes.sqllineage.domain.shared.BizCode;
 import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.iam.persistence.entity.SysMenuEntity;
@@ -53,6 +54,24 @@ public class SysMenuUseCase {
         }
         if (entity.getStatus() == null) {
             entity.setStatus(CommonStatusEnum.ACTIVE.name());
+        }
+        if (entity.getParentId() == null) {
+            entity.setParentId(0L);
+        }
+        if (entity.getOrderNum() == null) {
+            entity.setOrderNum(0);
+        }
+        if (entity.getMenuType() == null) {
+            entity.setMenuType(MenuTypeEnum.C.name());
+        }
+        if (entity.getVisible() == null) {
+            entity.setVisible(Boolean.TRUE);
+        }
+        if (entity.getIsFrame() == null) {
+            entity.setIsFrame(Boolean.FALSE);
+        }
+        if (entity.getIsCache() == null) {
+            entity.setIsCache(Boolean.TRUE);
         }
         sysMenuMapper.insert(entity);
         return entity;

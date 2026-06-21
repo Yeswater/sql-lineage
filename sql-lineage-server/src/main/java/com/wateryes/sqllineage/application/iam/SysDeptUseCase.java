@@ -56,6 +56,7 @@ public class SysDeptUseCase {
         if (entity.getParentId() == null) {
             entity.setParentId(0L);
         }
+        entity.setAncestors(buildAncestors(entity.getParentId()));
         sysDeptMapper.insert(entity);
         return entity;
     }
@@ -83,5 +84,23 @@ public class SysDeptUseCase {
             throw new BusinessException(BizCode.BAD_REQUEST, "存在子部门，无法删除");
         }
         sysDeptMapper.deleteById(id);
+    }
+
+    /**
+     * 根据父部门 ID 生成祖级列表
+     *
+     * @param parentId 父部门 ID
+     * @return 祖级 path，根为 "0"
+     */
+    private String buildAncestors(Long parentId) {
+        if (parentId == null || parentId == 0L) {
+            return "0";
+        }
+        SysDeptEntity parent = sysDeptMapper.selectById(parentId);
+        if (parent == null) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "父部门不存在");
+        }
+        String parentAncestors = parent.getAncestors() != null ? parent.getAncestors() : "0";
+        return parentAncestors + "," + parentId;
     }
 }

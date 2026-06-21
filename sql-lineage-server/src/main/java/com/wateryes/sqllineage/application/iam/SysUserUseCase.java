@@ -64,11 +64,15 @@ public class SysUserUseCase {
         if (count > 0) {
             throw new BusinessException(BizCode.BAD_REQUEST, "用户名已存在");
         }
-        if (entity.getPassword() != null && !entity.getPassword().isBlank()) {
-            entity.setPassword(passwordEncoder.encode(entity.getPassword()));
+        if (entity.getPassword() == null || entity.getPassword().isBlank()) {
+            throw new BusinessException(BizCode.BAD_REQUEST, "密码不能为空");
         }
+        entity.setPassword(passwordEncoder.encode(entity.getPassword()));
         if (entity.getStatus() == null) {
             entity.setStatus(CommonStatusEnum.ACTIVE.name());
+        }
+        if (entity.getNickName() == null) {
+            entity.setNickName("");
         }
         sysUserMapper.insert(entity);
         entity.setPassword(null);

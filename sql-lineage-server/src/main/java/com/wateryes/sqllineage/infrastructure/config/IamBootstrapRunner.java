@@ -39,6 +39,7 @@ public class IamBootstrapRunner implements ApplicationRunner {
     private final AiModelUseCase aiModelUseCase;
     private final AiApiKeyEncryptor apiKeyEncryptor;
     private final SysApiKeyMapper sysApiKeyMapper;
+    private final IamSequenceSynchronizer iamSequenceSynchronizer;
 
     @Value("${spring.ai.openai.api-key:}")
     private String fallbackApiKey;
@@ -52,15 +53,18 @@ public class IamBootstrapRunner implements ApplicationRunner {
     public IamBootstrapRunner(AiModelMapper aiModelMapper,
                                 AiModelUseCase aiModelUseCase,
                                 AiApiKeyEncryptor apiKeyEncryptor,
-                                SysApiKeyMapper sysApiKeyMapper) {
+                                SysApiKeyMapper sysApiKeyMapper,
+                                IamSequenceSynchronizer iamSequenceSynchronizer) {
         this.aiModelMapper = aiModelMapper;
         this.aiModelUseCase = aiModelUseCase;
         this.apiKeyEncryptor = apiKeyEncryptor;
         this.sysApiKeyMapper = sysApiKeyMapper;
+        this.iamSequenceSynchronizer = iamSequenceSynchronizer;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        iamSequenceSynchronizer.syncAll();
         seedDefaultAiModel();
         seedIntegrationApiKey();
     }

@@ -4,6 +4,7 @@ import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.domain.shared.Result;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -50,6 +51,21 @@ public class GlobalExceptionHandler {
         log.warn("文件大小超出限制: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(Result.error(413, "文件大小超出限制（最大 50MB）"));
+    }
+
+    /**
+     * 处理唯一约束 / 主键冲突（常见于序列未与种子数据同步）
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Result<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
+        log.warn("数据完整性异常: {}", e.getMostSpecificCause().getMessage());
+        String message = "数据已存在或主键冲突，请稍后重试";
+        if (e.getMostSpecificCause().getMessage() != null
+                && e.getMostSpecificCause().getMessage().contains("duplicate key")) {
+            message = "新增失败：记录主键冲突，请重启后端服务以同步序列后重试";
+        }
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(Result.error(400, message));
     }
 
     /**
