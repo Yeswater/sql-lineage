@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import AliFormPanel from '../../components/layout/ali/AliFormPanel.vue'
+import AliFormPanel from '../../../components/layout/ali/AliFormPanel.vue'
 import {
   KnowledgeScope,
   createKnowledgeChunk,
@@ -61,7 +61,7 @@ import {
   retrieveTestKnowledge,
   updateKnowledgeChunk,
   type KnowledgeChunk
-} from '../../api/ai'
+} from '../../../api/ai'
 
 const scopeOptions = [KnowledgeScope.CHAT, KnowledgeScope.LINEAGE, KnowledgeScope.AUDIT]
 const loading = ref(false)
