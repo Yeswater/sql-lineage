@@ -148,7 +148,7 @@ export function createMenu(data: SysMenu) {
   return api.post<SysMenu>('/system/menu', data)
 }
 
-export function updateMenu(id: number, data: SysMenu) {
+export function updateMenu(id: number, data: Partial<SysMenu>) {
   return api.put<SysMenu>(`/system/menu/${id}`, data)
 }
 

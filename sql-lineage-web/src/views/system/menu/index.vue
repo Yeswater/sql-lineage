@@ -122,12 +122,12 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import AliListPage from '../../../components/layout/ali/AliListPage.vue'
-import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
-import TableActionMenu from '../../../components/common/TableActionMenu.vue'
-import { COL, COL_MIN } from '../../../shared/tableColumns'
-import { hasPermi } from '../../../shared/permission'
-import { listMenuTree, createMenu, updateMenu, deleteMenu, type SysMenu } from '../../../api/system'
+import AliListPage from '@/components/layout/ali/AliListPage.vue'
+import TableScrollWrap from '@/components/layout/TableScrollWrap.vue'
+import TableActionMenu from '@/components/common/TableActionMenu.vue'
+import { COL, COL_MIN } from '@/shared/tableColumns'
+import { hasPermi } from '@/shared/permission'
+import { listMenuTree, createMenu, updateMenu, deleteMenu, type SysMenu } from '@/api/system'
 
 const loading = ref(false)
 const saving = ref(false)
