@@ -55,6 +55,9 @@ describe('TopBar 组件', () => {
     // 验证主题切换按钮存在
     const themeBtn = wrapper.find('.theme-btn')
     expect(themeBtn.exists()).toBe(true)
+
+    // 验证用户菜单
+    expect(wrapper.find('.user-trigger').exists()).toBe(true)
   })
 
   it('TC-TOPBAR-02: 点击折叠按钮应触发 toggle-sidebar emit', async () => {

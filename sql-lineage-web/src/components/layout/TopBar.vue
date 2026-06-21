@@ -32,6 +32,7 @@
         />
       </el-tooltip>
       <NotificationBell />
+      <UserMenu />
     </div>
 
     <!-- 全局搜索弹窗 -->
@@ -44,6 +45,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Fold, DataAnalysis, Search, Sunny, Moon } from '@element-plus/icons-vue'
 import { useTheme } from '../../composables/useTheme'
 import NotificationBell from './NotificationBell.vue'
+import UserMenu from './UserMenu.vue'
 import GlobalSearch from '../search/GlobalSearch.vue'
 
 const emit = defineEmits(['toggle-sidebar'])
