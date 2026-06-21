@@ -14,7 +14,7 @@
 
     <StatusBar />
 
-    <AIChatWidget :analysis-id="currentAnalysisId" />
+    <AIChatWidget v-if="!isAiWorkspaceRoute" :analysis-id="currentAnalysisId" />
   </el-container>
 </template>
 
@@ -46,6 +46,9 @@ const currentAnalysisId = computed(() => {
   }
   return null
 })
+
+/** AI 工作区页内嵌对话，不显示全局悬浮助手 */
+const isAiWorkspaceRoute = computed(() => route.path.startsWith('/dashboard'))
 </script>
 
 <style scoped>

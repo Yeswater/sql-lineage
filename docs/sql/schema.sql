@@ -659,4 +659,27 @@ SELECT 'lineage_graph_wheel_sensitivity', '1.0', 'STRING', '血缘图谱缩放�
        'appearance'
 WHERE NOT EXISTS (SELECT 1 FROM lineage.system_config WHERE config_key = 'lineage_graph_wheel_sensitivity');
 
+-- Prompt 模板表（us_9_09）
+CREATE TABLE IF NOT EXISTS lineage.prompt_template (
+    id              BIGSERIAL PRIMARY KEY,
+    prompt_key      VARCHAR(64)     NOT NULL,
+    content         TEXT            NOT NULL,
+    version         VARCHAR(32)     NOT NULL DEFAULT 'v1',
+    status          VARCHAR(16)     NOT NULL DEFAULT 'ACTIVE',
+    updated_by      VARCHAR(64),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_prompt_template_key UNIQUE (prompt_key)
+);
+
+COMMENT ON TABLE lineage.prompt_template IS 'AI Prompt 模板：运行时 CRUD 与版本管理';
+COMMENT ON COLUMN lineage.prompt_template.id IS '主键 ID';
+COMMENT ON COLUMN lineage.prompt_template.prompt_key IS 'Prompt 配置键，对应 PromptKey.configKey';
+COMMENT ON COLUMN lineage.prompt_template.content IS 'Prompt 正文';
+COMMENT ON COLUMN lineage.prompt_template.version IS '版本号';
+COMMENT ON COLUMN lineage.prompt_template.status IS '状态：ACTIVE / INACTIVE';
+COMMENT ON COLUMN lineage.prompt_template.updated_by IS '最后更新人用户名';
+COMMENT ON COLUMN lineage.prompt_template.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.prompt_template.updated_at IS '最后更新时间';
+
 COMMIT;

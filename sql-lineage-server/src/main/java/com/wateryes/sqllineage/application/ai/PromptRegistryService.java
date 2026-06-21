@@ -2,6 +2,10 @@ package com.wateryes.sqllineage.application.ai;
 
 import com.wateryes.sqllineage.application.system.SystemConfigUseCase;
 import com.wateryes.sqllineage.domain.ai.model.PromptKey;
+import com.wateryes.sqllineage.domain.ai.model.PromptTemplateStatus;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.PromptTemplateEntity;
+import com.wateryes.sqllineage.infrastructure.ai.persistence.mapper.PromptTemplateMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -22,12 +26,15 @@ public class PromptRegistryService {
     private static final Logger log = LoggerFactory.getLogger(PromptRegistryService.class);
 
     private final SystemConfigUseCase systemConfigUseCase;
+    private final PromptTemplateMapper promptTemplateMapper;
 
     /** 内存缓存：PromptKey → 内容 */
     private final Map<PromptKey, String> cache = new EnumMap<>(PromptKey.class);
 
-    public PromptRegistryService(SystemConfigUseCase systemConfigUseCase) {
+    public PromptRegistryService(SystemConfigUseCase systemConfigUseCase,
+                                 PromptTemplateMapper promptTemplateMapper) {
         this.systemConfigUseCase = systemConfigUseCase;
+        this.promptTemplateMapper = promptTemplateMapper;
     }
 
     /**
@@ -44,6 +51,12 @@ public class PromptRegistryService {
      * 获取 Prompt 当前版本号
      */
     public String getVersion(PromptKey key) {
+        PromptTemplateEntity entity = promptTemplateMapper.selectOne(
+                new LambdaQueryWrapper<PromptTemplateEntity>()
+                        .eq(PromptTemplateEntity::getPromptKey, key.getConfigKey()));
+        if (entity != null && entity.getVersion() != null && !entity.getVersion().isBlank()) {
+            return entity.getVersion();
+        }
         return systemConfigUseCase.getValue(key.versionConfigKey(), key.getDefaultVersion());
     }
 
@@ -56,11 +69,28 @@ public class PromptRegistryService {
     }
 
     private String loadPrompt(PromptKey key) {
+        String fromTemplate = loadFromPromptTemplate(key);
+        if (fromTemplate != null && !fromTemplate.isBlank()) {
+            return fromTemplate;
+        }
         String fromDb = systemConfigUseCase.getValue(key.getConfigKey(), null);
         if (fromDb != null && !fromDb.isBlank()) {
             return fromDb;
         }
         return loadClasspathDefault(key);
+    }
+
+    private String loadFromPromptTemplate(PromptKey key) {
+        PromptTemplateEntity entity = promptTemplateMapper.selectOne(
+                new LambdaQueryWrapper<PromptTemplateEntity>()
+                        .eq(PromptTemplateEntity::getPromptKey, key.getConfigKey()));
+        if (entity == null) {
+            return null;
+        }
+        if (!PromptTemplateStatus.ACTIVE.name().equals(entity.getStatus())) {
+            return null;
+        }
+        return entity.getContent();
     }
 
     private String loadClasspathDefault(PromptKey key) {

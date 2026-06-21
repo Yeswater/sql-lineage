@@ -13,9 +13,12 @@ import org.springframework.stereotype.Component;
 public class LineageChatToolService {
 
     private final ObjectProvider<LineageToolUseCase> lineageToolUseCaseProvider;
+    private final ChatToolCallRecorder chatToolCallRecorder;
 
-    public LineageChatToolService(ObjectProvider<LineageToolUseCase> lineageToolUseCaseProvider) {
+    public LineageChatToolService(ObjectProvider<LineageToolUseCase> lineageToolUseCaseProvider,
+                                  ChatToolCallRecorder chatToolCallRecorder) {
         this.lineageToolUseCaseProvider = lineageToolUseCaseProvider;
+        this.chatToolCallRecorder = chatToolCallRecorder;
     }
 
     private LineageToolUseCase useCase() {
@@ -27,8 +30,11 @@ public class LineageChatToolService {
             @ToolParam(description = "表名") String tableName,
             @ToolParam(description = "最大深度，默认 10", required = false) Integer depth) {
         int d = depth != null ? depth : 10;
+        String params = "tableName=" + tableName + ", depth=" + d;
         LineageToolUseCase uc = useCase();
-        return uc.toJson(uc.impactAnalysis(tableName, d));
+        String result = uc.toJson(uc.impactAnalysis(tableName, d));
+        chatToolCallRecorder.record("impactAnalysis", params, result);
+        return result;
     }
 
     @Tool(description = "查询指定表的上游溯源，返回数据来源表列表")
@@ -36,8 +42,11 @@ public class LineageChatToolService {
             @ToolParam(description = "表名") String tableName,
             @ToolParam(description = "最大深度，默认 10", required = false) Integer depth) {
         int d = depth != null ? depth : 10;
+        String params = "tableName=" + tableName + ", depth=" + d;
         LineageToolUseCase uc = useCase();
-        return uc.toJson(uc.traceAnalysis(tableName, d));
+        String result = uc.toJson(uc.traceAnalysis(tableName, d));
+        chatToolCallRecorder.record("traceAnalysis", params, result);
+        return result;
     }
 
     @Tool(description = "按表名查询历史血缘分析记录")
@@ -47,7 +56,10 @@ public class LineageChatToolService {
             @ToolParam(description = "每页条数，默认 10", required = false) Integer size) {
         int p = page != null ? page : 1;
         int s = size != null ? size : 10;
+        String params = "tableName=" + tableName + ", page=" + p + ", size=" + s;
         LineageToolUseCase uc = useCase();
-        return uc.toJson(uc.queryLineageByTable(tableName, p, s));
+        String result = uc.toJson(uc.queryLineageByTable(tableName, p, s));
+        chatToolCallRecorder.record("queryLineageByTable", params, result);
+        return result;
     }
 }

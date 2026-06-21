@@ -42,4 +42,22 @@ public enum PromptKey {
     public String versionConfigKey() {
         return configKey + "_version";
     }
+
+    /**
+     * 按配置键解析 PromptKey
+     *
+     * @param configKey 配置键
+     * @return 枚举值
+     */
+    public static PromptKey fromConfigKey(String configKey) {
+        if (configKey == null || configKey.isBlank()) {
+            throw new IllegalArgumentException("prompt key 不能为空");
+        }
+        for (PromptKey key : values()) {
+            if (key.configKey.equals(configKey)) {
+                return key;
+            }
+        }
+        throw new IllegalArgumentException("未知 prompt key: " + configKey);
+    }
 }

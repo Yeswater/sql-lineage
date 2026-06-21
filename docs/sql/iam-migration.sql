@@ -384,7 +384,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM lineage.sys_menu LIMIT 1) THEN
         INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon) VALUES
         (1, 0, '血缘工作台', 1, '', '', 'M', TRUE, NULL, 'DataAnalysis'),
-        (2, 1, '工作台', 1, 'dashboard', 'dashboard/index', 'C', TRUE, NULL, 'DataAnalysis'),
+        (2, 1, 'AI 工作区', 1, 'dashboard', 'dashboard/index', 'C', TRUE, NULL, 'DataAnalysis'),
         (3, 1, '血缘分析', 2, 'lineage', 'lineage/index', 'C', TRUE, NULL, 'List'),
         (4, 1, '血缘图谱', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
         (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, NULL, 'Operation'),
@@ -440,6 +440,32 @@ UPDATE lineage.sys_menu SET menu_name = '系统参数' WHERE id = 37;
 UPDATE lineage.sys_menu SET menu_name = '模型资源' WHERE id = 38;
 DELETE FROM lineage.sys_role_menu WHERE menu_id = 10;
 DELETE FROM lineage.sys_menu WHERE id = 10;
+
+-- 阶段 9（us_9_01）：工作台改名为 AI 工作区
+UPDATE lineage.sys_menu SET menu_name = 'AI 工作区' WHERE id = 2;
+
+-- 阶段 9（us_9_09）：Prompt 模板表
+CREATE TABLE IF NOT EXISTS lineage.prompt_template (
+    id              BIGSERIAL PRIMARY KEY,
+    prompt_key      VARCHAR(64)     NOT NULL,
+    content         TEXT            NOT NULL,
+    version         VARCHAR(32)     NOT NULL DEFAULT 'v1',
+    status          VARCHAR(16)     NOT NULL DEFAULT 'ACTIVE',
+    updated_by      VARCHAR(64),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_prompt_template_key UNIQUE (prompt_key)
+);
+
+COMMENT ON TABLE lineage.prompt_template IS 'AI Prompt 模板：运行时 CRUD 与版本管理';
+COMMENT ON COLUMN lineage.prompt_template.id IS '主键 ID';
+COMMENT ON COLUMN lineage.prompt_template.prompt_key IS 'Prompt 配置键，对应 PromptKey.configKey';
+COMMENT ON COLUMN lineage.prompt_template.content IS 'Prompt 正文';
+COMMENT ON COLUMN lineage.prompt_template.version IS '版本号';
+COMMENT ON COLUMN lineage.prompt_template.status IS '状态：ACTIVE / INACTIVE';
+COMMENT ON COLUMN lineage.prompt_template.updated_by IS '最后更新人用户名';
+COMMENT ON COLUMN lineage.prompt_template.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.prompt_template.updated_at IS '最后更新时间';
 
 -- 设置中心合并（us_8_15）：侧栏仅保留「设置中心」，系统管理子页迁入 Hub 内导航
 UPDATE lineage.sys_menu SET menu_name = '设置中心' WHERE id = 22;

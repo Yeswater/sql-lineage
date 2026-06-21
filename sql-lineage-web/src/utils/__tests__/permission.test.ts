@@ -8,7 +8,7 @@ describe('finalizeSidebarMenus', () => {
       {
         path: '',
         meta: { title: '血缘工作台' },
-        children: [{ path: 'dashboard', meta: { title: '工作台' } }]
+        children: [{ path: 'dashboard', meta: { title: 'AI 工作区' } }]
       },
       {
         path: 'settings',
@@ -24,7 +24,7 @@ describe('finalizeSidebarMenus', () => {
 
   it('后端无 settings 时注入兜底项', () => {
     const routes: MenuRouter[] = [
-      { path: 'dashboard', meta: { title: '工作台' } }
+      { path: 'dashboard', meta: { title: 'AI 工作区' } }
     ]
 
     const menus = finalizeSidebarMenus(routes)

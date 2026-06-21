@@ -75,7 +75,22 @@ export function deleteChatSession(sessionId: number) {
   return api.delete(`/ai/chat/sessions/${sessionId}`)
 }
 
-/** 发送 AI 聊天消息 */
+/** AI 对话回复 */
+export interface ChatReply {
+  reply: string
+  toolCalls?: ChatToolCall[]
+}
+
+/** Chat Tool 调用记录 */
+export interface ChatToolCall {
+  toolName: string
+  toolLabel: string
+  parametersSummary: string
+  resultSummary: string
+  linkPath?: string
+}
+
+/** 发送 AI 聊天消息（同步，兼容降级） */
 export function sendChatMessage(
   analysisId: number | string | null,
   message: string,
@@ -83,7 +98,7 @@ export function sendChatMessage(
   sessionId?: number | null,
   modelId?: number | null
 ) {
-  return api.post<{ reply: string }>('/ai/chat', {
+  return api.post<ChatReply>('/ai/chat', {
     analysisId,
     message,
     history,

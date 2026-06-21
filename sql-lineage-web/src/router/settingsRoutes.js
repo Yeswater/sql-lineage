@@ -47,6 +47,12 @@ export const SETTINGS_ADMIN_ROUTES = [
     name: 'SettingsAdminAiModel',
     component: () => import('../views/system/ai-model/index.vue'),
     meta: { title: '模型资源', hubGroup: 'admin' }
+  },
+  {
+    path: 'admin/prompts',
+    name: 'SettingsAdminPrompts',
+    component: () => import('../views/settings/PromptStudio.vue'),
+    meta: { title: 'Prompt 工程台', hubGroup: 'admin' }
   }
 ]
 

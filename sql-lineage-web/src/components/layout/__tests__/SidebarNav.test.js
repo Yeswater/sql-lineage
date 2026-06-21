@@ -7,7 +7,7 @@ import SidebarNav from '../SidebarNav.vue'
 
 function createTestRouter() {
   const routes = [
-    { path: '/dashboard', name: 'Dashboard', component: { template: '<div>工作台</div>' } },
+    { path: '/dashboard', name: 'Dashboard', component: { template: '<div>AI 工作区</div>' } },
     { path: '/lineage', name: 'LineageList', component: { template: '<div>血缘分析</div>' } },
     { path: '/data-browser', name: 'DataBrowser', component: { template: '<div>血缘图谱</div>' } },
     { path: '/flow-tracking', name: 'FlowTracking', component: { template: '<div>流程跟踪</div>' } },

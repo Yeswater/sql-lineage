@@ -1,5 +1,18 @@
 <template>
   <div class="ops-tab-page monitoring-links">
+    <div v-if="showStatsFallback" class="business-stats-bar">
+      <div
+        v-for="item in statItems"
+        :key="item.key"
+        class="stat-item"
+        :class="{ 'stat-item--clickable': item.link }"
+        @click="item.link && $router.push(item.link)"
+      >
+        <div class="stat-item__label">{{ item.label }}</div>
+        <div class="stat-item__value">{{ item.value }}</div>
+      </div>
+    </div>
+
     <div class="monitoring-toolbar">
       <el-alert
         type="info"
@@ -48,9 +61,11 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Link } from '@element-plus/icons-vue'
 import { fetchMonitoringLinks } from '../../api/ops'
+import { getDashboardStats } from '../../api/lineage'
 
 const loading = ref(false)
 const links = ref([])
+const stats = ref(null)
 
 const grafanaLink = computed(() => links.value.find((item) => item.id === 'grafana-overview'))
 
@@ -73,8 +88,29 @@ const secondaryLinks = computed(() =>
   links.value.filter((item) => item.id !== 'grafana-overview')
 )
 
+/** Grafana 未嵌入时展示业务 Stat fallback */
+const showStatsFallback = computed(() => !loading.value && !embedUrl.value && stats.value)
+
+const statItems = computed(() => {
+  if (!stats.value) {
+    return []
+  }
+  return [
+    { key: 'total', label: '分析总数', value: stats.value.totalAnalyses ?? 0 },
+    { key: 'today', label: '今日新增', value: stats.value.todayAnalyses ?? 0 },
+    { key: 'tables', label: '涉及表数', value: stats.value.tableCount ?? 0 },
+    {
+      key: 'errors',
+      label: '错误数',
+      value: stats.value.errorCount ?? 0,
+      link: '/ops?tab=error-logs'
+    }
+  ]
+})
+
 onMounted(() => {
   loadLinks()
+  loadStatsFallback()
 })
 
 async function loadLinks() {
@@ -86,6 +122,14 @@ async function loadLinks() {
     links.value = []
   } finally {
     loading.value = false
+  }
+}
+
+async function loadStatsFallback() {
+  try {
+    stats.value = await getDashboardStats()
+  } catch {
+    stats.value = null
   }
 }
 
@@ -112,6 +156,42 @@ function resolveUrl(url) {
 </script>
 
 <style scoped>
+.business-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.stat-item {
+  padding: 12px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color, #fff);
+}
+
+.stat-item--clickable {
+  cursor: pointer;
+}
+
+.stat-item--clickable:hover {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+
+.stat-item__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.stat-item__value {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+
 .monitoring-links {
   display: flex;
   flex-direction: column;

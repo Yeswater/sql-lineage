@@ -23,9 +23,15 @@ import com.wateryes.sqllineage.interfaces.rest.dto.ConflictReviewVO;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatMessageEntity;
 import com.wateryes.sqllineage.infrastructure.ai.persistence.entity.AiChatSessionEntity;
 import com.wateryes.sqllineage.interfaces.rest.dto.ManualConflictResolveRequest;
+import com.wateryes.sqllineage.interfaces.rest.dto.ChatReplyVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -72,6 +78,8 @@ public class AiController {
 
     @Autowired
     private PromptRegistryService promptRegistryService;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ========== 智能表识别 ==========
 
@@ -261,7 +269,7 @@ public class AiController {
      * @return AI 回复内容
      */
     @PostMapping("/chat")
-    public Result<Map<String, String>> chat(@RequestBody Map<String, Object> request) {
+    public Result<ChatReplyVO> chat(@RequestBody Map<String, Object> request) {
         if (aiChatService == null) {
             return Result.error(503, "AI 聊天服务未启用");
         }
@@ -281,10 +289,68 @@ public class AiController {
             return Result.badRequest("消息不能为空");
         }
 
-        String reply = aiChatService.chat(analysisId, sessionId, modelId, message, history);
-        Map<String, String> result = new HashMap<>();
-        result.put("reply", reply);
-        return Result.success(result);
+        return Result.success(aiChatService.chatDetailed(analysisId, sessionId, modelId, message, history));
+    }
+
+    /**
+     * AI 智能对话 SSE 流式输出
+     */
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(@RequestBody Map<String, Object> request) {
+        if (aiChatService == null) {
+            SseEmitter emitter = new SseEmitter(0L);
+            emitter.completeWithError(new IllegalStateException("AI 聊天服务未启用"));
+            return emitter;
+        }
+
+        Long analysisId = request.get("analysisId") != null
+                ? Long.valueOf(request.get("analysisId").toString()) : null;
+        Long sessionId = request.get("sessionId") != null
+                ? Long.valueOf(request.get("sessionId").toString()) : null;
+        Long modelId = request.get("modelId") != null
+                ? Long.valueOf(request.get("modelId").toString()) : null;
+        String message = request.get("message") != null
+                ? request.get("message").toString() : "";
+        String history = request.get("history") != null
+                ? request.get("history").toString() : "[]";
+
+        SseEmitter emitter = new SseEmitter(180_000L);
+        if (message.isBlank()) {
+            try {
+                emitter.send(SseEmitter.event().name("error").data("消息不能为空"));
+            } catch (IOException ignored) {
+                /* ignore */
+            }
+            emitter.complete();
+            return emitter;
+        }
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                ChatReplyVO result = aiChatService.streamChat(
+                        analysisId, sessionId, modelId, message, history,
+                        chunk -> {
+                            try {
+                                emitter.send(SseEmitter.event().data(chunk));
+                            } catch (IOException e) {
+                                throw new RuntimeException(e);
+                            }
+                        });
+                emitter.send(SseEmitter.event()
+                        .name("done")
+                        .data(objectMapper.writeValueAsString(result)));
+                emitter.complete();
+            } catch (Exception e) {
+                try {
+                    emitter.send(SseEmitter.event().name("error").data(
+                            e.getMessage() != null ? e.getMessage() : "流式对话失败"));
+                } catch (IOException ignored) {
+                    /* ignore */
+                }
+                emitter.completeWithError(e);
+            }
+        });
+        return emitter;
     }
 
     // ========== AI 对话会话 ==========

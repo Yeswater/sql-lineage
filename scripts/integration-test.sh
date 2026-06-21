@@ -358,6 +358,27 @@ print(d['data']['id'])
     -d "$multi_sql")
   local mcode=$(echo "$multi_resp" | tail -1)
   assert_http_code "多语句 SQL（DROP+CREATE+SELECT）" 200 "$mcode"
+
+  # ---- 6. 阶段 9：Prompt API 与 Chat ----
+  echo ""
+  echo "【1.6】阶段 9 Prompt / Chat API"
+
+  local prompts_resp
+  prompts_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/prompts")
+  assert_contains "Prompt 列表返回 templates" '"templates"' "$prompts_resp"
+
+  local chat_resp
+  chat_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/ai/chat" \
+    -H "Content-Type: application/json" \
+    -d '{"message":"你好","history":"[]"}')
+  assert_contains "Chat 同步返回 reply 字段" '"reply"' "$chat_resp"
+  assert_contains "Chat 同步返回 toolCalls 字段" '"toolCalls"' "$chat_resp"
+
+  local stream_head
+  stream_head=$(curl -s -N -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/ai/chat/stream" \
+    -H "Content-Type: application/json" \
+    -d '{"message":"ping","history":"[]"}' --max-time 30 | head -c 200)
+  assert_true "Chat SSE 流式有响应" "[ -n \"${stream_head}\" ]"
 }
 
 # ============================================================================

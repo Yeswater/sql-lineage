@@ -3,7 +3,7 @@
     <div v-if="!collapsed" class="menu-group-title">血缘工作台</div>
     <el-menu-item index="/dashboard">
       <el-icon><DataAnalysis /></el-icon>
-      <template #title>工作台</template>
+      <template #title>AI 工作区</template>
     </el-menu-item>
     <el-menu-item index="/lineage">
       <el-icon><List /></el-icon>

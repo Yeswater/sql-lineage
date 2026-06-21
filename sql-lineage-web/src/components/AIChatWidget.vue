@@ -68,7 +68,7 @@
             <el-icon v-else :size="16" color="#fff"><User /></el-icon>
           </div>
           <div class="message-content">
-            <div class="message-bubble" v-html="renderedContent(msg.content)" />
+            <div class="message-bubble" v-html="renderChatMarkdown(msg.content)" />
           </div>
         </div>
 
@@ -139,6 +139,7 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ChatDotRound, Delete, Minus, QuestionFilled, User, Promotion } from '@element-plus/icons-vue'
 import { sendChatMessage, listActiveAiModels, createChatSession, listChatSessions } from '../api/ai'
+import { renderChatMarkdown } from '../utils/chatMarkdown'
 import { ElMessage } from 'element-plus'
 
 /** localStorage 键：悬浮窗位置 */
@@ -254,28 +255,6 @@ async function sendMessage(text) {
  */
 function clearMessages() {
   messages.value = []
-}
-
-/**
- * 简单的 Markdown 渲染（支持换行、代码块、加粗等）
- */
-function renderedContent(content) {
-  if (!content) return ''
-  let html = content
-    // 转义 HTML
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    // 代码块
-    .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
-    // 行内代码
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    // 加粗
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    // 换行
-    .replace(/\n/g, '<br>')
-
-  return html
 }
 
 /**
