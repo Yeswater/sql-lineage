@@ -16,11 +16,22 @@ function edgeStyleByConfidence(confidence?: string) {
   return { stroke, lineWidth }
 }
 
+/** 分析/SQL 级图谱节点语义角色 */
+export type AnalysisGraphNodeRole =
+  | 'center'
+  | 'upstream'
+  | 'downstream'
+  | 'baseline'
+  | 'unlinked'
+  | 'default'
+
 /** 浏览/全局图谱节点圆点颜色（沿用系统色系，无矩形外框） */
 function browseRoleDotColor(role: string, isCenter = false): string {
   if (isCenter) return '#fa8c16'
   if (role === 'upstream') return '#1677ff'
   if (role === 'downstream') return '#52c41a'
+  if (role === 'baseline') return '#d48806'
+  if (role === 'unlinked') return '#bfbfbf'
   return '#8c8c8c'
 }
 
@@ -103,31 +114,49 @@ function assignGlobalInitialPositions(
 /** 圆点 + 右侧文字标签样式 */
 function buildBrowseDotNodeStyle(
   tableName: string,
-  role: 'center' | 'upstream' | 'downstream' | 'default',
+  role: AnalysisGraphNodeRole | 'center' | 'upstream' | 'downstream' | 'default',
   x?: number,
   y?: number,
   nodeFullName = false
 ): Record<string, unknown> {
   const isCenter = role === 'center'
+  const isUnlinked = role === 'unlinked'
+  const isBaseline = role === 'baseline'
   const color = browseRoleDotColor(role, isCenter)
   const label = resolveTableNodeLabel(tableName, nodeFullName)
   const style: Record<string, unknown> = {
-    size: isCenter ? 8 : 6,
-    fill: color,
+    size: isCenter ? 8 : isUnlinked ? 5 : 6,
+    fill: isBaseline ? '#fff7e6' : color,
     stroke: color,
-    lineWidth: 1,
+    lineWidth: isBaseline ? 1.5 : 1,
     labelText: label || tableName,
     labelPlacement: 'right',
     labelOffsetX: 8,
-    labelFill: '#434343',
+    labelFill: isUnlinked ? '#8c8c8c' : '#434343',
     labelFontSize: isCenter ? 12 : 11,
-    labelFontWeight: isCenter ? 600 : 400
+    labelFontWeight: isCenter ? 600 : 400,
+    opacity: isUnlinked ? 0.72 : 1
+  }
+  if (isBaseline) {
+    style.lineDash = [3, 2]
   }
   if (x !== undefined && y !== undefined) {
     style.x = x
     style.y = y
   }
   return style
+}
+
+/** 从字段关系收集至少参与一条边的表名 */
+export function collectLinkedTablesFromRelations(
+  relations: Array<{ sourceTable?: string; targetTable?: string }> = []
+): Set<string> {
+  const linked = new Set<string>()
+  relations.forEach(relation => {
+    if (relation.sourceTable) linked.add(relation.sourceTable)
+    if (relation.targetTable) linked.add(relation.targetTable)
+  })
+  return linked
 }
 
 export interface GlobalGraphNodeInput {
@@ -182,6 +211,27 @@ export interface BrowseColumnRelationInput {
   relationType?: string
   confidence?: string
   parseSource?: string
+}
+
+/** 解析 SQL 分析图谱中未连线的表（含解析节点与基线，排除已出现在 relation 中的表） */
+export function collectUnlinkedAnalysisTables(
+  nodes: AnalysisNodeInput[] = [],
+  relations: AnalysisRelationInput[] = [],
+  baselineNodes: AnalysisNodeInput[] = []
+): string[] {
+  const linked = collectLinkedTablesFromRelations(relations)
+  const names = new Set<string>()
+  nodes.forEach(node => {
+    if (node.tableName && !linked.has(node.tableName)) {
+      names.add(node.tableName)
+    }
+  })
+  baselineNodes.forEach(node => {
+    if (node.tableName && !linked.has(node.tableName)) {
+      names.add(node.tableName)
+    }
+  })
+  return Array.from(names).sort()
 }
 
 /** 表名转 G6 节点 ID（一表一节点） */
@@ -297,6 +347,8 @@ export function toG6AnalysisGraph(
   ])
   if (!involved.size) return { nodes: [], edges: [] }
 
+  const linkedTables = collectLinkedTablesFromRelations(relations)
+
   /** 中心表：优先唯一目标表，否则入度最高的目标表 */
   let centerTable = ''
   if (targetTables.size === 1) {
@@ -317,15 +369,29 @@ export function toG6AnalysisGraph(
 
   const upstreamNames = new Set<string>()
   const downstreamNames = new Set<string>()
+  const unlinkedNames = new Set<string>()
+  const baselineOnlyNames = new Set<string>()
+
+  const resolveAnalysisRole = (tableName: string): AnalysisGraphNodeRole => {
+    if (tableName === centerTable) return 'center'
+    if (!linkedTables.has(tableName)) {
+      return baselineTables.has(tableName) ? 'baseline' : 'unlinked'
+    }
+    const isSource = sourceTables.has(tableName)
+    const isTarget = targetTables.has(tableName)
+    if (isSource && !isTarget) return 'upstream'
+    if (isTarget && !isSource) return 'downstream'
+    if (isSource && isTarget) return 'downstream'
+    return 'upstream'
+  }
 
   involved.forEach(name => {
     if (name === centerTable) return
-    const isSource = sourceTables.has(name)
-    const isTarget = targetTables.has(name)
-    if (isSource && !isTarget) upstreamNames.add(name)
-    else if (isTarget && !isSource) downstreamNames.add(name)
-    else if (isSource && isTarget) downstreamNames.add(name)
-    else upstreamNames.add(name)
+    const role = resolveAnalysisRole(name)
+    if (role === 'baseline') baselineOnlyNames.add(name)
+    else if (role === 'unlinked') unlinkedNames.add(name)
+    else if (role === 'upstream') upstreamNames.add(name)
+    else if (role === 'downstream') downstreamNames.add(name)
   })
 
   const cx = canvasWidth / 2
@@ -334,7 +400,11 @@ export function toG6AnalysisGraph(
   const satelliteCount = Math.max(involved.size - 1, 1)
   const radius = Math.min(minDim * 0.38 + satelliteCount * 2, minDim * 0.44)
 
-  const upList = Array.from(upstreamNames)
+  const upList = [
+    ...Array.from(upstreamNames),
+    ...Array.from(unlinkedNames),
+    ...Array.from(baselineOnlyNames)
+  ]
   const downList = Array.from(downstreamNames)
 
   const arcPositions = (count: number, startRad: number, endRad: number) => {
@@ -354,7 +424,7 @@ export function toG6AnalysisGraph(
 
   const upsertNode = (
     tableName: string,
-    role: 'center' | 'upstream' | 'downstream',
+    role: AnalysisGraphNodeRole,
     x: number,
     y: number
   ) => {
@@ -362,7 +432,15 @@ export function toG6AnalysisGraph(
     if (nodeMap.has(id)) return id
     nodeMap.set(id, {
       id,
-      data: { label: tableName, tableName, nodeType: role, isCenter: role === 'center', searchText: tableName },
+      data: {
+        label: tableName,
+        tableName,
+        nodeType: role,
+        isCenter: role === 'center',
+        isUnlinked: role === 'unlinked',
+        isBaseline: role === 'baseline',
+        searchText: tableName
+      },
       style: buildBrowseDotNodeStyle(tableName, role, x, y, nodeFullName)
     })
     return id
@@ -370,9 +448,9 @@ export function toG6AnalysisGraph(
 
   upsertNode(centerTable, 'center', cx, cy)
   arcPositions(upList.length, Math.PI * 0.55, Math.PI * 1.45)
-    .forEach((pos, i) => upsertNode(upList[i], 'upstream', pos.x, pos.y))
+    .forEach((pos, i) => upsertNode(upList[i], resolveAnalysisRole(upList[i]), pos.x, pos.y))
   arcPositions(downList.length, -Math.PI * 0.45, Math.PI * 0.45)
-    .forEach((pos, i) => upsertNode(downList[i], 'downstream', pos.x, pos.y))
+    .forEach((pos, i) => upsertNode(downList[i], resolveAnalysisRole(downList[i]), pos.x, pos.y))
 
   const edgeKeys = new Set<string>()
   const edges: Array<Record<string, unknown>> = []
@@ -382,12 +460,10 @@ export function toG6AnalysisGraph(
     const sourceId = browseTableNodeId(r.sourceTable)
     const targetId = browseTableNodeId(r.targetTable)
     if (!nodeMap.has(sourceId)) {
-      const role = r.sourceTable === centerTable ? 'center' : upstreamNames.has(r.sourceTable) ? 'upstream' : 'downstream'
-      upsertNode(r.sourceTable, role, cx - radius * 0.5, cy)
+      upsertNode(r.sourceTable, resolveAnalysisRole(r.sourceTable), cx - radius * 0.5, cy)
     }
     if (!nodeMap.has(targetId)) {
-      const role = r.targetTable === centerTable ? 'center' : downstreamNames.has(r.targetTable) ? 'downstream' : 'upstream'
-      upsertNode(r.targetTable, role, cx + radius * 0.5, cy)
+      upsertNode(r.targetTable, resolveAnalysisRole(r.targetTable), cx + radius * 0.5, cy)
     }
     const label = resolveEdgeLabel(r.relationType, r.sourceColumn, r.targetColumn, showEdgeType)
     const edgeKey = `${sourceId}->${targetId}::${r.sourceColumn || ''}->${r.targetColumn || ''}::${r.relationType || ''}`

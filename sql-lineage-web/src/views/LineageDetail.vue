@@ -251,9 +251,18 @@
                 </div>
               </template>
               <div class="graph-body">
+                <el-alert
+                  v-if="unlinkedAnalysisTables.length"
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  class="graph-unlinked-alert"
+                  :title="`有 ${unlinkedAnalysisTables.length} 张表未解析出字段级血缘关系，已在图谱中以灰色弱化展示；完整列表见左侧「表节点」Tab`"
+                />
                 <LineageGraphG6
                   ref="graphRef"
                   fill
+                  layout-mode="analysis"
                   :show-baseline-legend="(detail.ingestedTables || []).length > 0"
                   :nodes="detail.nodes || []"
                   :relations="detail.relations || []"
@@ -294,6 +303,7 @@ import { saveAs } from 'file-saver'
 import { applySafeExcelCell, applyUrlExcelCell, sanitizeExcelCellValue } from '../shared/excelSafeCell'
 import { confidenceColor, confidenceLabel, formatTime, parseSourceLabel } from '../shared/utils'
 import { LINEAGE_REL_COL } from '../shared/tableColumns'
+import { collectUnlinkedAnalysisTables } from '../shared/lineageGraphAdapter'
 
 const route = useRoute()
 const analysisStore = useAnalysisStore()
@@ -337,6 +347,15 @@ const reviewBlocked = computed(() => {
 const showConflictRightPane = computed(() => {
   return reviewBlocked.value || leftTab.value === 'review'
 })
+
+/** 未出现在字段关系中的表（含基线），用于图谱提示 */
+const unlinkedAnalysisTables = computed(() =>
+  collectUnlinkedAnalysisTables(
+    detail.value?.nodes || [],
+    detail.value?.relations || [],
+    detail.value?.ingestedTables || []
+  )
+)
 
 watch(leftTab, (tab) => {
   if (reviewBlocked.value && tab !== 'review') {
@@ -918,6 +937,13 @@ onBeforeUnmount(() => {
 .graph-body {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.graph-unlinked-alert {
+  flex-shrink: 0;
 }
 
 .left-tab-pane :deep(.sql-codemirror) {

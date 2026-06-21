@@ -57,6 +57,8 @@
         <el-tag size="small" style="margin-right: 6px">源表</el-tag>
         <el-tag type="warning" size="small" style="margin-right: 6px">中心</el-tag>
         <el-tag type="success" size="small" style="margin-right: 6px">目标</el-tag>
+        <el-tag v-if="showBaselineLegend" type="warning" size="small" effect="plain" style="margin-right: 6px">基线表</el-tag>
+        <el-tag type="info" size="small" effect="plain" style="margin-right: 6px">未连线</el-tag>
       </template>
       <template v-else>
         <el-tag size="small" style="margin-right: 6px">源表</el-tag>
@@ -100,7 +102,8 @@ import {
   filterColumnRelationsByDirection,
   pruneBrowseTableGraphByEdgeTypes,
   pruneColumnRelationsByEdgeTypes,
-  pruneGlobalGraphByEdgeTypes
+  pruneGlobalGraphByEdgeTypes,
+  applyGlobalGraphDisplayFilters
 } from '../../shared/browseLineageFilters'
 import { confidenceLegendItems } from '../../shared/utils'
 
@@ -123,6 +126,10 @@ const props = defineProps({
   columnRelations: { type: Array, default: () => [] },
   globalNodes: { type: Array, default: () => [] },
   globalEdges: { type: Array, default: () => [] },
+  /** 全局图谱：是否展示无血缘边的孤立表 */
+  showGlobalIsolatedNodes: { type: Boolean, default: false },
+  /** 全局图谱：连通分量锚点表 */
+  globalAnchorTable: { type: String, default: '' },
   height: { type: Number, default: 480 },
   /** 填满父容器高度 */
   fill: { type: Boolean, default: false },
@@ -199,24 +206,36 @@ function buildGraphDisplayOptions() {
   }
 }
 
+function buildGlobalGraphPayload(width, height, edgeFilter, display) {
+  const edgeFiltered = pruneGlobalGraphByEdgeTypes(
+    props.globalNodes,
+    props.globalEdges,
+    edgeFilter
+  )
+  const { nodes, edges } = applyGlobalGraphDisplayFilters(
+    edgeFiltered.nodes,
+    edgeFiltered.edges,
+    {
+      showIsolatedNodes: props.showGlobalIsolatedNodes,
+      anchorTable: props.globalAnchorTable
+    }
+  )
+  return toG6GlobalTableGraph(
+    nodes,
+    edges,
+    props.globalAnchorTable || props.centerTable,
+    width,
+    height,
+    display
+  )
+}
+
 function buildGraphData(width, height) {
   const edgeFilter = props.edgeTypeFilter || []
   const hasEdgeFilter = edgeFilter.length > 0
   const display = buildGraphDisplayOptions()
   if (props.layoutMode === 'global') {
-    const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
-      props.globalNodes,
-      props.globalEdges,
-      edgeFilter
-    )
-    return toG6GlobalTableGraph(
-      nodes,
-      edges,
-      props.centerTable,
-      width,
-      height,
-      display
-    )
+    return buildGlobalGraphPayload(width, height, edgeFilter, display)
   }
   if (props.layoutMode === 'browse') {
     const { upstream, downstream } = filterBrowseTablesForGraph(
@@ -278,10 +297,18 @@ function buildGraphData(width, height) {
 const hasData = computed(() => {
   const edgeFilter = props.edgeTypeFilter || []
   if (props.layoutMode === 'global') {
-    const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
+    const edgeFiltered = pruneGlobalGraphByEdgeTypes(
       props.globalNodes,
       props.globalEdges,
       edgeFilter
+    )
+    const { nodes, edges } = applyGlobalGraphDisplayFilters(
+      edgeFiltered.nodes,
+      edgeFiltered.edges,
+      {
+        showIsolatedNodes: props.showGlobalIsolatedNodes,
+        anchorTable: props.globalAnchorTable
+      }
     )
     return nodes.length > 0 && edges.length > 0
   }

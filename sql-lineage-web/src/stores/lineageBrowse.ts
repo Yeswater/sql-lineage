@@ -45,6 +45,10 @@ interface PersistedBrowseState {
   direction?: string
   depth?: number
   edgeTypeFilter?: string[]
+  /** 全局图谱是否展示无血缘边的孤立表 */
+  showGlobalIsolatedNodes?: boolean
+  /** 全局图谱连通分量锚点表（空表示不过滤） */
+  globalAnchorTable?: string
 }
 
 function loadPersisted(): PersistedBrowseState {
@@ -79,6 +83,10 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const depth = ref(persisted.depth ?? 10)
   /** 边类型筛选（空数组表示全部） */
   const edgeTypeFilter = ref<string[]>(persisted.edgeTypeFilter || [])
+  /** 全局图谱：是否展示无任何血缘边的孤立表 */
+  const showGlobalIsolatedNodes = ref(persisted.showGlobalIsolatedNodes === true)
+  /** 全局图谱：连通分量锚点表（空表示展示全部连通分量） */
+  const globalAnchorTable = ref(persisted.globalAnchorTable || '')
   const loading = ref(false)
   const globalLoading = ref(false)
   const result = ref<BrowseResult | null>(null)
@@ -100,7 +108,7 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
   const hasTableFocus = computed(() => !!tableName.value)
 
   watch(
-    [datasourceId, schemaName, tableName, columnName, direction, depth, edgeTypeFilter],
+    [datasourceId, schemaName, tableName, columnName, direction, depth, edgeTypeFilter, showGlobalIsolatedNodes, globalAnchorTable],
     () => {
       savePersisted({
         datasourceId: datasourceId.value,
@@ -109,7 +117,9 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
         columnName: columnName.value,
         direction: direction.value,
         depth: depth.value,
-        edgeTypeFilter: edgeTypeFilter.value
+        edgeTypeFilter: edgeTypeFilter.value,
+        showGlobalIsolatedNodes: showGlobalIsolatedNodes.value,
+        globalAnchorTable: globalAnchorTable.value
       })
     },
     { deep: true }
@@ -175,6 +185,8 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
     direction.value = 'both'
     depth.value = 10
     edgeTypeFilter.value = []
+    showGlobalIsolatedNodes.value = false
+    globalAnchorTable.value = ''
     result.value = null
     globalGraph.value = null
     error.value = null
@@ -183,6 +195,7 @@ export const useLineageBrowseStore = defineStore('lineageBrowse', () => {
 
   return {
     tableName, columnName, datasourceId, schemaName, direction, depth, edgeTypeFilter,
+    showGlobalIsolatedNodes, globalAnchorTable,
     loading, globalLoading, result, globalGraph, error, globalError,
     upstreamCount, downstreamCount, columnRelations, hasTableFocus,
     directUpstream, indirectUpstream, totalUpstream,

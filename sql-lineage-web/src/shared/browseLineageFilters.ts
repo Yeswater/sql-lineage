@@ -152,6 +152,95 @@ export function pruneColumnRelationsByEdgeTypes(
   return filterEdgesByRelationTypes(relations, selectedTypes)
 }
 
+/** 全局图谱展示过滤选项 */
+export interface GlobalGraphDisplayFilterOptions {
+  /** 是否展示无任何血缘边的孤立表（默认 false） */
+  showIsolatedNodes?: boolean
+  /** 锚点表：非空时仅保留与该表同一无向连通分量的节点与边 */
+  anchorTable?: string
+}
+
+/**
+ * 无向 BFS：收集与锚点表连通的表名集合
+ */
+export function collectUndirectedConnectedComponent(
+  anchorTable: string,
+  edges: Array<{ sourceTable?: string; targetTable?: string }> = []
+): Set<string> {
+  const anchor = (anchorTable || '').trim()
+  if (!anchor) return new Set()
+
+  const adjacency = new Map<string, Set<string>>()
+  const link = (from: string, to: string) => {
+    if (!adjacency.has(from)) adjacency.set(from, new Set())
+    adjacency.get(from)!.add(to)
+  }
+
+  edges.forEach(edge => {
+    if (!edge.sourceTable || !edge.targetTable) return
+    link(edge.sourceTable, edge.targetTable)
+    link(edge.targetTable, edge.sourceTable)
+  })
+
+  const visited = new Set<string>()
+  const queue: string[] = [anchor]
+  visited.add(anchor)
+
+  while (queue.length) {
+    const current = queue.shift()!
+    for (const next of adjacency.get(current) || []) {
+      if (!visited.has(next)) {
+        visited.add(next)
+        queue.push(next)
+      }
+    }
+  }
+  return visited
+}
+
+/**
+ * 全局表级图谱：孤立表裁剪 + 可选连通分量锚点筛选（在边类型裁剪之后调用）
+ */
+export function applyGlobalGraphDisplayFilters<
+  N extends { tableName?: string; degree?: number },
+  E extends { sourceTable?: string; targetTable?: string }
+>(
+  nodes: N[] = [],
+  edges: E[] = [],
+  options: GlobalGraphDisplayFilterOptions = {}
+): { nodes: N[]; edges: E[] } {
+  const showIsolatedNodes = options.showIsolatedNodes === true
+  const anchorTable = (options.anchorTable || '').trim()
+
+  let filteredNodes = nodes
+  let filteredEdges = edges
+
+  if (!showIsolatedNodes) {
+    const involved = collectTablesFromTableEdges(filteredEdges)
+    filteredNodes = involved.size
+      ? filteredNodes.filter(node => node.tableName && involved.has(node.tableName))
+      : []
+  }
+
+  if (anchorTable) {
+    const component = collectUndirectedConnectedComponent(anchorTable, filteredEdges)
+    if (!component.size) {
+      return { nodes: [], edges: [] }
+    }
+    filteredEdges = filteredEdges.filter(
+      edge => edge.sourceTable
+        && edge.targetTable
+        && component.has(edge.sourceTable)
+        && component.has(edge.targetTable)
+    )
+    filteredNodes = filteredNodes.filter(
+      node => node.tableName && component.has(node.tableName)
+    )
+  }
+
+  return { nodes: filteredNodes, edges: filteredEdges }
+}
+
 
 /** 从边/关系列表收集可选边类型 */
 export function collectRelationTypes(

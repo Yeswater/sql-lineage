@@ -86,6 +86,35 @@
                 />
               </el-select>
             </div>
+            <template v-if="!store.hasTableFocus">
+              <div class="query-field">
+                <label class="field-label">未关联表</label>
+                <el-switch
+                  v-model="store.showGlobalIsolatedNodes"
+                  inline-prompt
+                  active-text="显示"
+                  inactive-text="隐藏"
+                />
+              </div>
+              <div class="query-field query-field-anchor">
+                <label class="field-label">连通分量</label>
+                <el-select
+                  v-model="store.globalAnchorTable"
+                  clearable
+                  filterable
+                  size="small"
+                  placeholder="全部集群"
+                  style="min-width: 180px"
+                >
+                  <el-option
+                    v-for="name in globalAnchorOptions"
+                    :key="name"
+                    :label="name"
+                    :value="name"
+                  />
+                </el-select>
+              </div>
+            </template>
           </div>
         </el-card>
 
@@ -121,6 +150,8 @@
             :global-nodes="store.globalGraph?.nodes || []"
             :global-edges="store.globalGraph?.edges || []"
             :edge-type-filter="store.edgeTypeFilter"
+            :show-global-isolated-nodes="store.showGlobalIsolatedNodes"
+            :global-anchor-table="store.globalAnchorTable"
             @node-click="onGlobalNodeClick"
           />
         </div>
@@ -277,7 +308,8 @@ import {
   collectRelationTypes,
   filterColumnRelationsByDirection,
   filterEdgesByRelationTypes,
-  pruneGlobalGraphByEdgeTypes
+  pruneGlobalGraphByEdgeTypes,
+  applyGlobalGraphDisplayFilters
 } from '../shared/browseLineageFilters'
 import { exportBrowseLineageWorkbook, buildBrowseGraphUrl } from '../shared/browseLineageExport'
 import { LINEAGE_REL_COL } from '../shared/tableColumns'
@@ -304,13 +336,42 @@ const displayObjectPath = computed(() =>
 
 const globalSummary = computed(() => store.globalGraph?.summary || '')
 
-const globalGraphHasData = computed(() => {
-  const { nodes, edges } = pruneGlobalGraphByEdgeTypes(
+function resolveGlobalGraphData() {
+  const edgeFiltered = pruneGlobalGraphByEdgeTypes(
     store.globalGraph?.nodes || [],
     store.globalGraph?.edges || [],
     store.edgeTypeFilter
   )
+  return applyGlobalGraphDisplayFilters(
+    edgeFiltered.nodes,
+    edgeFiltered.edges,
+    {
+      showIsolatedNodes: store.showGlobalIsolatedNodes,
+      anchorTable: store.globalAnchorTable
+    }
+  )
+}
+
+const globalGraphHasData = computed(() => {
+  const { nodes, edges } = resolveGlobalGraphData()
   return nodes.length > 0 && edges.length > 0
+})
+
+const globalAnchorOptions = computed(() => {
+  const edgeFiltered = pruneGlobalGraphByEdgeTypes(
+    store.globalGraph?.nodes || [],
+    store.globalGraph?.edges || [],
+    store.edgeTypeFilter
+  )
+  const { nodes } = applyGlobalGraphDisplayFilters(
+    edgeFiltered.nodes,
+    edgeFiltered.edges,
+    { showIsolatedNodes: store.showGlobalIsolatedNodes }
+  )
+  return nodes
+    .map(item => String(item.tableName || ''))
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
 })
 
 const relationTypeOptions = computed(() =>
@@ -502,9 +563,15 @@ watch(
   }
 )
 
-/** 视图模式 / 深度 / 边类型变更：仅前端重绘，不重复请求 */
+/** 视图模式 / 深度 / 边类型 / 全局展示策略变更：仅前端重绘，不重复请求 */
 watch(
-  [() => store.direction, () => store.depth, () => store.edgeTypeFilter],
+  [
+    () => store.direction,
+    () => store.depth,
+    () => store.edgeTypeFilter,
+    () => store.showGlobalIsolatedNodes,
+    () => store.globalAnchorTable
+  ],
   () => {
     graphRenderKey.value += 1
     if (!store.hasTableFocus) {
