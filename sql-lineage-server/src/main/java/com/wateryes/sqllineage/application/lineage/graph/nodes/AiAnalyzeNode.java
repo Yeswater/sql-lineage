@@ -12,11 +12,8 @@ import com.wateryes.sqllineage.domain.shared.BusinessException;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.wateryes.sqllineage.application.ai.AiModelRouter;
+import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -37,9 +34,7 @@ public class AiAnalyzeNode extends AbstractGraphNode {
 
     private static final Logger log = LoggerFactory.getLogger(AiAnalyzeNode.class);
 
-    private final ChatModel chatModel;
-
-    private final ChatClient chatClient;
+    private final AiModelRouter aiModelRouter;
 
     private final AiApiCallHelper aiApiCallHelper;
 
@@ -57,14 +52,12 @@ public class AiAnalyzeNode extends AbstractGraphNode {
             """;
 
     public AiAnalyzeNode(AnalysisFlowNodeService flowNodeService,
-                         ChatModel chatModel,
-                         ChatClient chatClient,
+                         AiModelRouter aiModelRouter,
                          AiApiCallHelper aiApiCallHelper,
                          PromptRegistryService promptRegistryService,
                          SystemConfigUseCase systemConfigUseCase) {
         super("ai_analyze", "AI 血缘分析", flowNodeService, 6);
-        this.chatModel = chatModel;
-        this.chatClient = chatClient;
+        this.aiModelRouter = aiModelRouter;
         this.aiApiCallHelper = aiApiCallHelper;
         this.promptRegistryService = promptRegistryService;
         this.systemConfigUseCase = systemConfigUseCase;
@@ -114,22 +107,15 @@ public class AiAnalyzeNode extends AbstractGraphNode {
         int promptLen = userPrompt.length();
 
         return aiApiCallHelper.executeWithRetry(() -> {
-            if (chatClient != null) {
-                return chatClient.prompt()
-                        .system(systemPrompt)
-                        .user(userPrompt)
-                        .call()
-                        .content();
+            var client = aiModelRouter.getChatClient(AiScenarioEnum.ANALYZE);
+            if (client == null) {
+                throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置");
             }
-            if (chatModel != null) {
-                Prompt prompt = new Prompt(List.of(
-                        new SystemMessage(systemPrompt),
-                        new UserMessage(userPrompt)
-                ));
-                var response = chatModel.call(prompt);
-                return response.getResult().getOutput().getText();
-            }
-            throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
+            return client.prompt()
+                    .system(systemPrompt)
+                    .user(userPrompt)
+                    .call()
+                    .content();
         }, "AiAnalyzeNode", promptLen);
     }
 

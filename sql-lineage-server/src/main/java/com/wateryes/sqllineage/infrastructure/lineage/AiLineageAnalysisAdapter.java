@@ -23,11 +23,8 @@ import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNod
 import com.wateryes.sqllineage.infrastructure.util.SqlNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.wateryes.sqllineage.application.ai.AiModelRouter;
+import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -62,10 +59,7 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     private static final int CACHE_MAX_SIZE = 500;
 
     @Autowired
-    private ChatModel chatModel;
-
-    @Autowired
-    private ChatClient chatClient;
+    private AiModelRouter aiModelRouter;
 
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
@@ -265,22 +259,15 @@ public class AiLineageAnalysisAdapter implements LineageAnalysisPort {
     private String callAi(String sqlText, String contextPrompt) {
         String userPrompt = USER_PROMPT_TEMPLATE.formatted(sqlText, contextPrompt);
         return aiApiCallHelper.executeWithRetry(() -> {
-            if (chatClient != null) {
-                return chatClient.prompt()
-                        .system(SYSTEM_PROMPT)
-                        .user(userPrompt)
-                        .call()
-                        .content();
+            var client = aiModelRouter.getChatClient(AiScenarioEnum.ANALYZE);
+            if (client == null) {
+                throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
             }
-            if (chatModel != null) {
-                Prompt prompt = new Prompt(List.of(
-                        new SystemMessage(SYSTEM_PROMPT),
-                        new UserMessage(userPrompt)
-                ));
-                var response = chatModel.call(prompt);
-                return response.getResult().getOutput().getText();
-            }
-            throw new BusinessException(BizCode.SERVICE_UNAVAILABLE, "AI 模型未配置，请检查 spring.ai 配置");
+            return client.prompt()
+                    .system(SYSTEM_PROMPT)
+                    .user(userPrompt)
+                    .call()
+                    .content();
         }, "AiLineageAnalysisAdapter", userPrompt.length());
     }
 

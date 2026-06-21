@@ -10,6 +10,8 @@ import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import com.wateryes.sqllineage.infrastructure.ai.AiUpstreamError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.wateryes.sqllineage.application.ai.AiModelRouter;
+import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -28,8 +30,8 @@ public class AutoFixAdapter implements AutoFixPort {
 
     private static final Logger log = LoggerFactory.getLogger(AutoFixAdapter.class);
 
-    @Autowired(required = false)
-    private ChatClient chatClient;
+    @Autowired
+    private AiModelRouter aiModelRouter;
 
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
@@ -69,6 +71,7 @@ public class AutoFixAdapter implements AutoFixPort {
     @Override
     public AutoFixProposal analyzeConflict(Long conflictAnalysisId, String originalSql,
                                             String parserResultJson, String aiResultJson) {
+        ChatClient chatClient = aiModelRouter.getChatClient(AiScenarioEnum.AUTO_FIX);
         if (chatClient == null) {
             log.warn("ChatClient 未注入，返回空修复建议");
             AutoFixProposal fallback = new AutoFixProposal();

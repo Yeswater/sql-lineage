@@ -8,6 +8,8 @@ import com.wateryes.sqllineage.domain.ai.port.AiSuggestionPort;
 import com.wateryes.sqllineage.infrastructure.ai.AiApiCallHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.wateryes.sqllineage.application.ai.AiModelRouter;
+import com.wateryes.sqllineage.domain.ai.model.AiScenarioEnum;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -26,8 +28,8 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
 
     private static final Logger log = LoggerFactory.getLogger(AiSuggestionAdapter.class);
 
-    @Autowired(required = false)
-    private ChatClient chatClient;
+    @Autowired
+    private AiModelRouter aiModelRouter;
 
     @Autowired
     private AiApiCallHelper aiApiCallHelper;
@@ -68,6 +70,7 @@ public class AiSuggestionAdapter implements AiSuggestionPort {
     @Override
     public SchemaSuggestion suggestSchema(String tableName, String sqlContext,
                                           String knownSchemaJson, String ragSection) {
+        ChatClient chatClient = aiModelRouter.getChatClient(AiScenarioEnum.SCHEMA_SUGGEST);
         if (chatClient == null) {
             log.warn("ChatClient 未注入，返回默认 schema 建议");
             return new SchemaSuggestion(tableName, "AI 服务未启用，无法推断",
