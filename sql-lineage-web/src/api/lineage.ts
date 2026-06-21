@@ -1,4 +1,4 @@
-import api from './request'
+import api, { attachAuthBearer, attachHttpErrorHandler } from './request'
 import axios from 'axios'
 
 /**
@@ -9,6 +9,8 @@ const exportApi = axios.create({
   baseURL: '/api/v1/sqllineage',
   timeout: 60000
 })
+attachAuthBearer(exportApi)
+attachHttpErrorHandler(exportApi)
 
 // ---------- 统一血缘浏览（替代 impactApi + traceApi）----------
 
@@ -99,6 +101,7 @@ const integrationApi = axios.create({
   baseURL: '/api/v1/integration',
   timeout: 120000
 })
+attachAuthBearer(integrationApi)
 
 integrationApi.interceptors.response.use(
   (response) => {
@@ -111,8 +114,9 @@ integrationApi.interceptors.response.use(
     }
     return response
   },
-  (error) => { return Promise.reject(error) }
+  (error) => Promise.reject(error)
 )
+attachHttpErrorHandler(integrationApi)
 
 /** 上传 Excel 并执行全链路分析 */
 export function importExcelLineage(file: File, tableName = 'import_table', sheetName = '', sheetIndex: number | null = null) {

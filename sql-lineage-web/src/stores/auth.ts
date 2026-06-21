@@ -82,7 +82,10 @@ export const useAuthStore = defineStore('auth', () => {
   /** 拉取后端路由菜单 */
   async function fetchRouters() {
     const routers = await getRouters()
-    dynamicMenus.value = finalizeSidebarMenus(routers)
+    dynamicMenus.value = finalizeSidebarMenus(routers, {
+      isAdmin: isAdmin.value,
+      permissions: permissions.value
+    })
     return routers
   }
 

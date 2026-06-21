@@ -11,6 +11,19 @@ import {
   LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT,
   parseBooleanConfigValue
 } from '../shared/lineageGraphDisplaySettings'
+import {
+  TABLE_BODY_ALIGN_DEFAULT,
+  TABLE_HEADER_ALIGN_DEFAULT,
+  applyTableAlignSettings,
+  parseTableTextAlign,
+  type TableTextAlign
+} from '../shared/enums/tableTextAlign'
+import {
+  UI_TABLE_BEHAVIOR_CONFIG_KEY,
+  createDefaultTableBehaviorConfig,
+  parseTableBehaviorConfig,
+  type TableBehaviorConfigRoot
+} from '../shared/tableBehavior'
 
 export const useAnalysisStore = defineStore('analysis', () => {
   const analyzeMode = ref('HYBRID')
@@ -25,6 +38,12 @@ export const useAnalysisStore = defineStore('analysis', () => {
   const lineageGraphShowEdgeType = ref(LINEAGE_GRAPH_SHOW_EDGE_TYPE_DEFAULT)
   /** 血缘图谱节点是否默认展示 schema.table 全名 */
   const lineageGraphNodeFullName = ref(LINEAGE_GRAPH_NODE_FULL_NAME_DEFAULT)
+  /** 表格表头默认对齐 */
+  const tableHeaderAlign = ref<TableTextAlign>(TABLE_HEADER_ALIGN_DEFAULT)
+  /** 表格表体默认对齐 */
+  const tableBodyAlign = ref<TableTextAlign>(TABLE_BODY_ALIGN_DEFAULT)
+  /** 全站表格行为配置 */
+  const tableBehaviorConfig = ref<TableBehaviorConfigRoot>(createDefaultTableBehaviorConfig())
   /** AI 输入 SQL 最大长度（字符） */
   const aiMaxInputSqlLength = ref(20000)
   const currentAnalysisId = ref<number | string | null>(null)
@@ -71,6 +90,22 @@ export const useAnalysisStore = defineStore('analysis', () => {
     persistConfig('lineage_graph_node_full_name', String(value))
   }
 
+  function syncTableAlignCss() {
+    applyTableAlignSettings(tableHeaderAlign.value, tableBodyAlign.value)
+  }
+
+  function setTableHeaderAlign(value: TableTextAlign) {
+    tableHeaderAlign.value = value
+    syncTableAlignCss()
+    persistConfig('ui_table_header_align', value)
+  }
+
+  function setTableBodyAlign(value: TableTextAlign) {
+    tableBodyAlign.value = value
+    syncTableAlignCss()
+    persistConfig('ui_table_body_align', value)
+  }
+
   function setAiMaxInputSqlLength(value: number) {
     aiMaxInputSqlLength.value = value
     persistConfig('ai_max_input_sql_length', String(value))
@@ -114,12 +149,26 @@ export const useAnalysisStore = defineStore('analysis', () => {
             aiMaxInputSqlLength.value = parsed
           }
         }
+        if (item.configKey === 'ui_table_header_align') {
+          tableHeaderAlign.value = parseTableTextAlign(item.configValue, TABLE_HEADER_ALIGN_DEFAULT)
+        }
+        if (item.configKey === 'ui_table_body_align') {
+          tableBodyAlign.value = parseTableTextAlign(item.configValue, TABLE_BODY_ALIGN_DEFAULT)
+        }
+        if (item.configKey === UI_TABLE_BEHAVIOR_CONFIG_KEY) {
+          tableBehaviorConfig.value = parseTableBehaviorConfig(item.configValue)
+        }
       }
+      syncTableAlignCss()
     } catch {
       // 后端未就绪时使用默认值
     } finally {
       configLoaded.value = true
     }
+  }
+
+  async function saveTableBehaviorConfig() {
+    await persistConfig(UI_TABLE_BEHAVIOR_CONFIG_KEY, JSON.stringify(tableBehaviorConfig.value))
   }
 
   async function persistConfig(key: string, value: string) {
@@ -140,6 +189,9 @@ export const useAnalysisStore = defineStore('analysis', () => {
     lineageGraphWheelSensitivity,
     lineageGraphShowEdgeType,
     lineageGraphNodeFullName,
+    tableHeaderAlign,
+    tableBodyAlign,
+    tableBehaviorConfig,
     aiMaxInputSqlLength,
     currentAnalysisId,
     configLoaded,
@@ -151,6 +203,9 @@ export const useAnalysisStore = defineStore('analysis', () => {
     setLineageGraphWheelSensitivity,
     setLineageGraphShowEdgeType,
     setLineageGraphNodeFullName,
+    setTableHeaderAlign,
+    setTableBodyAlign,
+    saveTableBehaviorConfig,
     setAiMaxInputSqlLength,
     setCurrentAnalysis,
     loadSystemConfig

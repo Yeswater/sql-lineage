@@ -393,8 +393,9 @@ BEGIN
         (4, 1, '血缘图谱', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
         (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, NULL, 'Operation'),
         (11, 1, '实时血缘', 5, 'realtime', 'realtime/index', 'C', TRUE, NULL, 'Monitor'),
-        (20, 0, '运维观测', 2, '', '', 'M', TRUE, NULL, 'Tools'),
-        (21, 20, '运维中心', 1, 'ops', 'ops/index', 'C', TRUE, NULL, 'Tools'),
+        (20, 0, '运维中心', 2, '', '', 'M', TRUE, NULL, 'Tools'),
+        (21, 20, '错误日志', 1, 'ops/error-logs', 'ops/error-logs/index', 'C', TRUE, NULL, 'Warning'),
+        (212, 20, '监控大盘', 2, 'ops/monitoring', 'ops/monitoring/index', 'C', TRUE, NULL, 'Monitor'),
         (22, 0, '设置中心', 3, 'settings', 'settings/index', 'C', TRUE, NULL, 'Setting'),
         (30, 0, '系统管理', 4, 'system', '', 'M', FALSE, NULL, 'Setting'),
         (31, 30, '用户管理', 1, 'user', 'system/user/index', 'C', FALSE, 'system:user:list', 'User'),
@@ -429,7 +430,7 @@ UPDATE lineage.sys_menu SET path = 'lineage' WHERE id = 3 AND path IN ('/lineage
 UPDATE lineage.sys_menu SET path = 'data-browser' WHERE id = 4 AND path IN ('/data-browser', 'data-browser');
 UPDATE lineage.sys_menu SET path = 'flow-tracking' WHERE id = 5 AND path IN ('/flow-tracking', 'flow-tracking');
 UPDATE lineage.sys_menu SET path = 'realtime' WHERE id = 11 AND path IN ('/realtime', 'realtime');
-UPDATE lineage.sys_menu SET path = 'ops' WHERE id = 21 AND path IN ('/ops', 'ops');
+UPDATE lineage.sys_menu SET path = 'ops/error-logs' WHERE id = 21 AND path IN ('/ops', 'ops', 'ops/error-logs');
 UPDATE lineage.sys_menu SET path = 'settings' WHERE id = 22 AND path IN ('/settings', 'settings');
 UPDATE lineage.sys_menu SET path = 'system' WHERE id = 30 AND path IN ('/system', 'system');
 
@@ -437,7 +438,7 @@ UPDATE lineage.sys_menu SET path = 'system' WHERE id = 30 AND path IN ('/system'
 UPDATE lineage.sys_menu SET menu_name = '血缘工作台', order_num = 1 WHERE id = 1;
 UPDATE lineage.sys_menu SET menu_name = '血缘图谱' WHERE id = 4;
 UPDATE lineage.sys_menu SET parent_id = 1, order_num = 5 WHERE id = 11;
-UPDATE lineage.sys_menu SET menu_name = '运维观测', order_num = 2 WHERE id = 20;
+UPDATE lineage.sys_menu SET menu_name = '运维中心', order_num = 2 WHERE id = 20;
 UPDATE lineage.sys_menu SET menu_name = '设置中心', parent_id = 0, order_num = 3 WHERE id = 22;
 UPDATE lineage.sys_menu SET order_num = 4 WHERE id = 30;
 UPDATE lineage.sys_menu SET menu_name = '系统参数' WHERE id = 37;
@@ -543,6 +544,26 @@ COMMENT ON COLUMN lineage.ai_knowledge_chunk.updated_at IS '最后更新时间';
 UPDATE lineage.sys_menu SET menu_name = '设置中心' WHERE id = 22;
 UPDATE lineage.sys_menu SET visible = FALSE WHERE id = 30;
 UPDATE lineage.sys_menu SET visible = FALSE WHERE id IN (31, 32, 33, 34, 35, 36, 37, 38);
+
+-- 运维中心导航拆分：分组改名，错误日志 / 监控大盘独立菜单
+UPDATE lineage.sys_menu SET menu_name = '运维中心', order_num = 2 WHERE id = 20;
+UPDATE lineage.sys_menu
+SET menu_name = '错误日志',
+    path = 'ops/error-logs',
+    component = 'ops/error-logs/index',
+    order_num = 1,
+    icon = 'Warning'
+WHERE id = 21;
+
+INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon)
+SELECT 212, 20, '监控大盘', 2, 'ops/monitoring', 'ops/monitoring/index', 'C', TRUE, NULL, 'Monitor'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_menu WHERE id = 212);
+
+INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+SELECT r.role_id, 212
+FROM lineage.sys_role_menu r
+WHERE r.menu_id = 21
+  AND NOT EXISTS (SELECT 1 FROM lineage.sys_role_menu WHERE role_id = r.role_id AND menu_id = 212);
 
 -- 字典种子
 INSERT INTO lineage.sys_dict_type (dict_name, dict_type, status)

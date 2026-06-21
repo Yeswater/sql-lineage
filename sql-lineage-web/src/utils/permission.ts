@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 import type { MenuRouter } from '../api/auth'
+import { HUB_PERSONAL_NAV, HUB_ADMIN_NAV } from '../shared/settingsHubNav'
 import ParentView from '../layout/ParentView.vue'
 
 /** 视图组件懒加载映射 */
@@ -115,26 +116,121 @@ export function buildSidebarMenus(routes: MenuRouter[]): MenuRouter[] {
     .filter((r) => !(r.children && r.children.length === 0 && !r.component))
 }
 
-/** 设置中心侧栏兜底项（登录用户始终可见，路由由静态 /settings 承载） */
-export const SETTINGS_HUB_SIDEBAR_ENTRY: MenuRouter = {
-  id: 22,
-  path: 'settings',
-  name: 'Settings',
-  meta: { title: '设置中心', icon: 'Setting' }
+/** 侧栏鉴权上下文（设置中心子菜单过滤） */
+export interface SidebarAuthContext {
+  /** 是否管理员 */
+  isAdmin: boolean
+  /** 权限标识列表 */
+  permissions: string[]
 }
 
+/** 设置中心侧栏树（个人偏好 + 系统管理） */
+export function buildSettingsSidebarTree(auth: SidebarAuthContext): MenuRouter {
+  const personalItems: MenuRouter[] = HUB_PERSONAL_NAV.map((item, index) => ({
+    id: 2200 + index,
+    path: item.path.replace(/^\/settings\//, ''),
+    meta: { title: item.title, icon: 'Brush' }
+  }))
+
+  const adminItems: MenuRouter[] = HUB_ADMIN_NAV.filter((item) => {
+    if (auth.isAdmin) {
+      return true
+    }
+    if (!item.perm) {
+      return true
+    }
+    return auth.permissions.includes(item.perm)
+  }).map((item, index) => ({
+    id: 2300 + index,
+    path: item.path.replace(/^\/settings\//, ''),
+    meta: { title: item.title, icon: 'Setting' }
+  }))
+
+  const children: MenuRouter[] = [
+    {
+      id: 221,
+      path: '',
+      meta: { title: '个人偏好', icon: 'User' },
+      children: personalItems
+    }
+  ]
+
+  if (adminItems.length) {
+    children.push({
+      id: 222,
+      path: '',
+      meta: { title: '系统管理', icon: 'Tools' },
+      children: adminItems
+    })
+  }
+
+  return {
+    id: 22,
+    path: 'settings',
+    name: 'Settings',
+    meta: { title: '设置中心', icon: 'Setting' },
+    children
+  }
+}
+
+/** 收集侧栏所有子菜单 index，用于 default-openeds */
+export function collectDefaultOpeneds(menus: MenuRouter[]): string[] {
+  const result: string[] = []
+
+  function walk(nodes: MenuRouter[]) {
+    for (const node of nodes) {
+      if (node.children?.length) {
+        result.push(node.id != null ? `submenu-${node.id}` : `submenu-${node.meta?.title || 'group'}`)
+        walk(node.children)
+      }
+    }
+  }
+
+  walk(menus)
+  return result
+}
+
+/** 回退侧栏默认展开的全部 submenu index */
+export const FALLBACK_DEFAULT_OPENEDS = collectDefaultOpeneds([
+  { id: 1, path: '', children: [{ id: 2 }] },
+  { id: 20, path: '', children: [{ id: 21 }] },
+  buildSettingsSidebarTree({ isAdmin: true, permissions: [] })
+])
+
+/** 设置中心侧栏兜底项（登录用户始终可见，路由由静态 /settings 承载） */
+export const SETTINGS_HUB_SIDEBAR_ENTRY: MenuRouter = buildSettingsSidebarTree({
+  isAdmin: true,
+  permissions: []
+})
+
 /**
- * 侧栏菜单收尾：补全设置中心、统一标题
+ * 侧栏菜单收尾：补全设置中心树、统一标题
  *
  * @param routes 后端 getRouters 原始树
+ * @param auth 侧栏鉴权上下文
  */
-export function finalizeSidebarMenus(routes: MenuRouter[]): MenuRouter[] {
+export function finalizeSidebarMenus(routes: MenuRouter[], auth?: SidebarAuthContext): MenuRouter[] {
   let menus = buildSidebarMenus(routes)
   menus = normalizeSettingsHubTitles(menus)
+  menus = injectSettingsSidebarTree(menus, auth)
   if (!containsSettingsHub(menus)) {
-    menus = [...menus, { ...SETTINGS_HUB_SIDEBAR_ENTRY }]
+    menus = [...menus, buildSettingsSidebarTree(auth || { isAdmin: true, permissions: [] })]
   }
   return menus
+}
+
+/** 将扁平「设置中心」替换为带子菜单的树 */
+function injectSettingsSidebarTree(menus: MenuRouter[], auth?: SidebarAuthContext): MenuRouter[] {
+  const ctx = auth || { isAdmin: true, permissions: [] }
+  return menus.map((menu) => {
+    if (normalizeMenuSegment(menu.path) === 'settings') {
+      return buildSettingsSidebarTree(ctx)
+    }
+    if (menu.children?.length) {
+      return { ...menu, children: injectSettingsSidebarTree(menu.children, ctx) }
+    }
+    return menu
+  })
 }
 
 /** 树中是否已有 settings 入口 */
