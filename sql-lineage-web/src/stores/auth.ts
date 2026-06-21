@@ -10,8 +10,9 @@ import {
 } from '../api/auth'
 import {
   filterAsyncRouter,
-  buildSidebarMenus,
-  STATIC_ROUTE_PATHS
+  finalizeSidebarMenus,
+  STATIC_ROUTE_PATHS,
+  shouldSkipDynamicRoute
 } from '../utils/permission'
 
 const TOKEN_KEY = 'token'
@@ -19,6 +20,10 @@ const TOKEN_KEY = 'token'
 /** 过滤与静态路由重复项 */
 function dedupeRoutes(routes: RouteRecordRaw[]): RouteRecordRaw[] {
   return routes.filter((r) => {
+    const path = typeof r.path === 'string' ? r.path : ''
+    if (shouldSkipDynamicRoute(path)) {
+      return false
+    }
     if (r.path && STATIC_ROUTE_PATHS.has(r.path)) {
       return false
     }
@@ -77,7 +82,7 @@ export const useAuthStore = defineStore('auth', () => {
   /** 拉取后端路由菜单 */
   async function fetchRouters() {
     const routers = await getRouters()
-    dynamicMenus.value = buildSidebarMenus(routers)
+    dynamicMenus.value = finalizeSidebarMenus(routers)
     return routers
   }
 

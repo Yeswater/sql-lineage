@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { SETTINGS_ADMIN_ROUTES, LEGACY_SYSTEM_REDIRECTS } from './settingsRoutes'
 
 /** 主布局内静态路由（详情页、设置子页等，不依赖后端菜单） */
 const layoutChildren = [
@@ -13,32 +14,33 @@ const layoutChildren = [
     name: 'Settings',
     component: () => import('../views/settings/index.vue'),
     redirect: '/settings/appearance',
-    meta: { title: '系统设置' },
+    meta: { title: '设置中心' },
     children: [
       {
         path: 'appearance',
         name: 'SettingsAppearance',
         component: () => import('../views/settings/SettingsAppearance.vue'),
-        meta: { title: '外观设置' }
+        meta: { title: '外观设置', hubGroup: 'personal' }
       },
       {
         path: 'parser',
         name: 'SettingsParser',
         component: () => import('../views/settings/SettingsParser.vue'),
-        meta: { title: '解析引擎' }
+        meta: { title: '解析引擎', hubGroup: 'personal' }
       },
       {
         path: 'ai',
         name: 'SettingsAi',
         component: () => import('../views/settings/SettingsAi.vue'),
-        meta: { title: 'AI 模型' }
+        meta: { title: 'AI 分析配置', hubGroup: 'personal' }
       },
       {
         path: 'mcp',
         name: 'SettingsMcp',
         component: () => import('../views/settings/SettingsMcp.vue'),
-        meta: { title: 'MCP 配置' }
+        meta: { title: 'MCP 配置', hubGroup: 'personal' }
       },
+      ...SETTINGS_ADMIN_ROUTES,
       {
         path: 'mcp-doc',
         name: 'McpDoc',
@@ -59,6 +61,7 @@ const layoutChildren = [
       }
     ]
   },
+  ...LEGACY_SYSTEM_REDIRECTS,
   {
     path: '/lineage/:id/audit',
     name: 'LineageAuditDetail',

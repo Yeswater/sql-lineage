@@ -1,7 +1,7 @@
 <template>
   <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">核心业务</div>
-    <el-menu-item index="/">
+    <div v-if="!collapsed" class="menu-group-title">血缘工作台</div>
+    <el-menu-item index="/dashboard">
       <el-icon><DataAnalysis /></el-icon>
       <template #title>工作台</template>
     </el-menu-item>
@@ -11,18 +11,12 @@
     </el-menu-item>
     <el-menu-item index="/data-browser">
       <el-icon><Share /></el-icon>
-      <template #title>血缘浏览</template>
+      <template #title>血缘图谱</template>
     </el-menu-item>
     <el-menu-item index="/flow-tracking">
       <el-icon><Operation /></el-icon>
       <template #title>流程跟踪</template>
     </el-menu-item>
-  </div>
-
-  <el-divider class="menu-divider" />
-
-  <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">智能分析</div>
     <el-menu-item index="/realtime">
       <el-icon><Monitor /></el-icon>
       <template #title>实时血缘</template>
@@ -32,14 +26,20 @@
   <el-divider class="menu-divider" />
 
   <div class="menu-group">
-    <div v-if="!collapsed" class="menu-group-title">系统</div>
+    <div v-if="!collapsed" class="menu-group-title">运维观测</div>
     <el-menu-item index="/ops">
       <el-icon><Tools /></el-icon>
       <template #title>运维中心</template>
     </el-menu-item>
+  </div>
+
+  <el-divider class="menu-divider" />
+
+  <div class="menu-group">
+    <div v-if="!collapsed" class="menu-group-title">设置中心</div>
     <el-menu-item index="/settings">
       <el-icon><Setting /></el-icon>
-      <template #title>设置</template>
+      <template #title>设置中心</template>
     </el-menu-item>
   </div>
 </template>

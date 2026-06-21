@@ -383,25 +383,24 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM lineage.sys_menu LIMIT 1) THEN
         INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon) VALUES
-        (1, 0, '核心业务', 1, '', '', 'M', TRUE, NULL, 'DataAnalysis'),
+        (1, 0, '血缘工作台', 1, '', '', 'M', TRUE, NULL, 'DataAnalysis'),
         (2, 1, '工作台', 1, 'dashboard', 'dashboard/index', 'C', TRUE, NULL, 'DataAnalysis'),
         (3, 1, '血缘分析', 2, 'lineage', 'lineage/index', 'C', TRUE, NULL, 'List'),
-        (4, 1, '血缘浏览', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
+        (4, 1, '血缘图谱', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
         (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, NULL, 'Operation'),
-        (10, 0, '智能分析', 2, '', '', 'M', TRUE, NULL, 'Monitor'),
-        (11, 10, '实时血缘', 1, 'realtime', 'realtime/index', 'C', TRUE, NULL, 'Monitor'),
-        (20, 0, '系统', 3, '', '', 'M', TRUE, NULL, 'Tools'),
+        (11, 1, '实时血缘', 5, 'realtime', 'realtime/index', 'C', TRUE, NULL, 'Monitor'),
+        (20, 0, '运维观测', 2, '', '', 'M', TRUE, NULL, 'Tools'),
         (21, 20, '运维中心', 1, 'ops', 'ops/index', 'C', TRUE, NULL, 'Tools'),
-        (22, 20, '设置', 2, 'settings', 'settings/index', 'C', TRUE, NULL, 'Setting'),
-        (30, 0, '系统管理', 4, 'system', '', 'M', TRUE, NULL, 'Setting'),
-        (31, 30, '用户管理', 1, 'user', 'system/user/index', 'C', TRUE, 'system:user:list', 'User'),
-        (32, 30, '角色管理', 2, 'role', 'system/role/index', 'C', TRUE, 'system:role:list', 'UserFilled'),
-        (33, 30, '菜单管理', 3, 'menu', 'system/menu/index', 'C', TRUE, 'system:menu:list', 'Menu'),
-        (34, 30, '部门管理', 4, 'dept', 'system/dept/index', 'C', TRUE, 'system:dept:list', 'OfficeBuilding'),
-        (35, 30, '岗位管理', 5, 'post', 'system/post/index', 'C', TRUE, 'system:post:list', 'Postcard'),
-        (36, 30, '字典管理', 6, 'dict', 'system/dict/index', 'C', TRUE, 'system:dict:list', 'Collection'),
-        (37, 30, '参数设置', 7, 'config', 'system/config/index', 'C', TRUE, 'system:config:list', 'Edit'),
-        (38, 30, 'AI 模型管理', 8, 'ai-model', 'system/ai-model/index', 'C', TRUE, 'system:aimodel:list', 'Cpu'),
+        (22, 0, '设置中心', 3, 'settings', 'settings/index', 'C', TRUE, NULL, 'Setting'),
+        (30, 0, '系统管理', 4, 'system', '', 'M', FALSE, NULL, 'Setting'),
+        (31, 30, '用户管理', 1, 'user', 'system/user/index', 'C', FALSE, 'system:user:list', 'User'),
+        (32, 30, '角色管理', 2, 'role', 'system/role/index', 'C', FALSE, 'system:role:list', 'UserFilled'),
+        (33, 30, '菜单管理', 3, 'menu', 'system/menu/index', 'C', FALSE, 'system:menu:list', 'Menu'),
+        (34, 30, '部门管理', 4, 'dept', 'system/dept/index', 'C', FALSE, 'system:dept:list', 'OfficeBuilding'),
+        (35, 30, '岗位管理', 5, 'post', 'system/post/index', 'C', FALSE, 'system:post:list', 'Postcard'),
+        (36, 30, '字典管理', 6, 'dict', 'system/dict/index', 'C', FALSE, 'system:dict:list', 'Collection'),
+        (37, 30, '系统参数', 7, 'config', 'system/config/index', 'C', FALSE, 'system:config:list', 'Edit'),
+        (38, 30, '模型资源', 8, 'ai-model', 'system/ai-model/index', 'C', FALSE, 'system:aimodel:list', 'Cpu'),
         (311, 31, '用户查询', 1, '', '', 'F', TRUE, 'system:user:query', ''),
         (312, 31, '用户新增', 2, '', '', 'F', TRUE, 'system:user:add', ''),
         (313, 31, '用户修改', 3, '', '', 'F', TRUE, 'system:user:edit', ''),
@@ -429,6 +428,23 @@ UPDATE lineage.sys_menu SET path = 'realtime' WHERE id = 11 AND path IN ('/realt
 UPDATE lineage.sys_menu SET path = 'ops' WHERE id = 21 AND path IN ('/ops', 'ops');
 UPDATE lineage.sys_menu SET path = 'settings' WHERE id = 22 AND path IN ('/settings', 'settings');
 UPDATE lineage.sys_menu SET path = 'system' WHERE id = 30 AND path IN ('/system', 'system');
+
+-- 栏目划分与命名优化（us_8_14）：已有库增量修正
+UPDATE lineage.sys_menu SET menu_name = '血缘工作台', order_num = 1 WHERE id = 1;
+UPDATE lineage.sys_menu SET menu_name = '血缘图谱' WHERE id = 4;
+UPDATE lineage.sys_menu SET parent_id = 1, order_num = 5 WHERE id = 11;
+UPDATE lineage.sys_menu SET menu_name = '运维观测', order_num = 2 WHERE id = 20;
+UPDATE lineage.sys_menu SET menu_name = '设置中心', parent_id = 0, order_num = 3 WHERE id = 22;
+UPDATE lineage.sys_menu SET order_num = 4 WHERE id = 30;
+UPDATE lineage.sys_menu SET menu_name = '系统参数' WHERE id = 37;
+UPDATE lineage.sys_menu SET menu_name = '模型资源' WHERE id = 38;
+DELETE FROM lineage.sys_role_menu WHERE menu_id = 10;
+DELETE FROM lineage.sys_menu WHERE id = 10;
+
+-- 设置中心合并（us_8_15）：侧栏仅保留「设置中心」，系统管理子页迁入 Hub 内导航
+UPDATE lineage.sys_menu SET menu_name = '设置中心' WHERE id = 22;
+UPDATE lineage.sys_menu SET visible = FALSE WHERE id = 30;
+UPDATE lineage.sys_menu SET visible = FALSE WHERE id IN (31, 32, 33, 34, 35, 36, 37, 38);
 
 -- 字典种子
 INSERT INTO lineage.sys_dict_type (dict_name, dict_type, status)

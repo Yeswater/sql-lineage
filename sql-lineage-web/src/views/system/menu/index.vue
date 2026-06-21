@@ -1,10 +1,7 @@
 <template>
-  <PageShell layout="table">
-    <template #header>
-      <div class="header-row">
-        <span class="page-title"><strong>菜单管理</strong></span>
-        <el-button v-hasPermi="['system:menu:add']" type="primary" @click="openDialog()">新增菜单</el-button>
-      </div>
+  <AliListPage title="菜单管理">
+    <template #actions>
+      <el-button v-hasPermi="['system:menu:add']" type="primary" @click="openDialog()">新增菜单</el-button>
     </template>
 
     <TableScrollWrap>
@@ -93,13 +90,13 @@
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
-  </PageShell>
+  </AliListPage>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import PageShell from '../../../components/layout/PageShell.vue'
+import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
 import { listMenuTree, createMenu, updateMenu, deleteMenu, type SysMenu } from '../../../api/system'
@@ -185,8 +182,3 @@ async function handleDelete(row: SysMenu) {
 
 onMounted(loadData)
 </script>
-
-<style scoped>
-.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.page-title { font-size: 16px; }
-</style>

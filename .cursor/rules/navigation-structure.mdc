@@ -1,0 +1,87 @@
+---
+description: 侧栏栏目划分、设置中心 Hub 内导航与路由 meta 规范
+alwaysApply: true
+---
+
+# 栏目划分与命名规范
+
+> 依据系统设计文档 §6/§7；侧栏以 `lineage.sys_menu` 为权威，Hub 内导航以 `shared/settingsHubNav.ts` 为权威。  
+> **布局与反模式**见 [ali-ux SKILL](../.agents/skills/ali-ux/SKILL.md)。
+
+## 1. 侧栏一级结构（3 组）
+
+| 分组 | order | 说明 |
+|------|-------|------|
+| **血缘工作台** | 1 | 工作台、血缘分析、血缘图谱、流程跟踪、实时血缘 |
+| **运维观测** | 2 | 运维中心（错误日志 / 监控大盘 Tab） |
+| **设置中心** | 3 | 唯一入口 `/settings`；内部分 **个人偏好** 与 **系统管理** |
+
+**禁止**侧栏并列「平台配置」「系统管理」或「系统 / 系统管理」。
+
+## 2. 设置中心 Hub 内导航
+
+### 2.1 个人偏好（所有登录用户）
+
+| menu_name | path |
+|-----------|------|
+| 外观设置 | `/settings/appearance` |
+| 解析引擎 | `/settings/parser` |
+| AI 分析配置 | `/settings/ai` |
+| MCP 配置 | `/settings/mcp` |
+
+### 2.2 系统管理（按权限显示，不在侧栏重复）
+
+| menu_name | path | perm |
+|-----------|------|------|
+| 用户管理 | `/settings/admin/user` | `system:user:list` |
+| 角色管理 | `/settings/admin/role` | `system:role:list` |
+| 菜单管理 | `/settings/admin/menu` | `system:menu:list` |
+| 部门管理 | `/settings/admin/dept` | `system:dept:list` |
+| 岗位管理 | `/settings/admin/post` | `system:post:list` |
+| 字典管理 | `/settings/admin/dict` | `system:dict:list` |
+| 系统参数 | `/settings/admin/config` | `system:config:list` |
+| 模型资源 | `/settings/admin/ai-model` | `system:aimodel:list` |
+
+- `sys_menu` id **30~38** 保持 `visible=false`（RBAC 按钮权限仍关联），页面路由由静态 `router/settingsRoutes.js` 注册。
+- 旧路径 `/system/*` 重定向至 `/settings/admin/*`。
+
+## 3. 命名对照
+
+| ❌ 旧名 | ✅ 标准名 |
+|--------|----------|
+| 平台配置（侧栏） | **设置中心** |
+| 血缘浏览 | **血缘图谱** |
+| 参数设置 | **系统参数**（Hub 内） |
+| AI 模型管理 | **模型资源** |
+
+## 4. 新增入口决策
+
+```
+新功能需要配置/管理入口？
+├─ 个人展示/分析偏好 → 个人偏好 + AliFormPanel
+├─ 管理员 CRUD/字典/参数 → 系统管理 + AliListPage
+├─ 运行监控/日志 → 运维观测（Tab 优先）
+├─ 血缘作业 → 血缘工作台
+└─ 详情/Drawer → hidden + meta.parent
+```
+
+## 5. 路由 meta
+
+```javascript
+meta: { title: '设置中心' }           // Hub 根
+meta: { title: '用户管理', hubGroup: 'admin' }
+meta: { title: '外观设置', hubGroup: 'personal' }
+```
+
+## 6. 开发自检
+
+- [ ] 侧栏 DB 仅 **设置中心** 一项（id 22）；30~38 不可见
+- [ ] 新 admin 子页写入 `settingsHubNav.ts` + `settingsRoutes.js`
+- [ ] Hub 子页使用 `AliFormPanel` / `AliListPage`，禁止嵌套 `PageShell`
+- [ ] 同步 `SidebarFallbackMenu.vue`
+
+## 7. 已废弃
+
+- 侧栏独立「平台配置」「系统管理」分组
+- Hub 内默认 `el-collapse` 藏说明
+- 侧栏「智能分析」「数据源」独立菜单

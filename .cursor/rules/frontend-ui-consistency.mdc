@@ -97,8 +97,8 @@ Element Plus 在 `width: 100%` 下先分配固定 `width` 列，**剩余空间�
 
 ## 6. 侧栏与流程跟踪
 
-- 「流程跟踪」归属 **核心业务** 分组，路由 `/flow-tracking`
-- 一次导入 = `analysis_task`；每条 SQL = 子任务（`lineage_analysis` + 子 taskId `#index` 流程节点）
+- 侧栏分组见 **[navigation-structure.mdc](./navigation-structure.mdc)**；设置中心 Hub 布局见 **[ali-ux SKILL](../.agents/skills/ali-ux/SKILL.md)**
+- 「流程跟踪」归属 **血缘工作台**，路由 `/flow-tracking`
 
 ## 7. 多栏布局与可拖动分隔（强制）
 

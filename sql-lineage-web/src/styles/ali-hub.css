@@ -1,0 +1,216 @@
+/**
+ * 支付宝商户平台风格 · 设置中心内容区
+ * 参考 https://b.alipay.com/page/home — 紧凑白卡片、分组侧栏、轻表头
+ */
+
+.ali-hub {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ali-hub__main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+}
+
+/* —— 左栏分组导航 —— */
+.ali-hub__nav {
+  width: 188px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.ali-hub__nav-group {
+  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 6px;
+  padding: 6px 0;
+}
+
+.ali-hub__nav-group-title {
+  padding: 6px 14px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
+
+.ali-hub__nav-item {
+  display: block;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--el-text-color-regular);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  transition: background 0.15s, color 0.15s;
+}
+
+.ali-hub__nav-item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+
+.ali-hub__nav-item.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  border-left-color: var(--el-color-primary);
+  font-weight: 500;
+}
+
+/* —— 右侧内容卡片 —— */
+.ali-hub__content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ali-hub__content-inner {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* —— 列表页（管理类） —— */
+.ali-list-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ali-list-page__head {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.ali-list-page__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.ali-list-page__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--el-text-color-primary);
+}
+
+.ali-list-page__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ali-list-page__filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 4px;
+}
+
+.ali-list-page__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ali-list-page__body .table-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.ali-list-page__footer {
+  flex-shrink: 0;
+  padding-top: 10px;
+}
+
+/* —— 表单配置页 —— */
+.ali-form-panel__title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ali-form-panel__desc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+.ali-form-panel__section-title {
+  margin: 20px 0 12px;
+  padding-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.ali-form-panel__section-title:first-child {
+  margin-top: 0;
+}
+
+.ali-form-panel__foot {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 表单项下灰色说明，替代 el-collapse */
+.ali-field-hint {
+  margin: 4px 0 0;
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+
+.ali-form-panel .el-form-item {
+  margin-bottom: 18px;
+}
+
+/* 设置中心内表格：轻表头，避免头重脚轻 */
+.ali-hub .el-table thead th {
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  padding: 8px 0 !important;
+  background: var(--el-fill-color-lighter) !important;
+}
+
+.ali-hub .el-table td {
+  padding: 7px 0 !important;
+}
+
+.ali-hub .el-table {
+  --el-table-header-bg-color: var(--el-fill-color-lighter);
+}

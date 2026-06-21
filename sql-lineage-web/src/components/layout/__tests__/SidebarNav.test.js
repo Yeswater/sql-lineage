@@ -7,13 +7,13 @@ import SidebarNav from '../SidebarNav.vue'
 
 function createTestRouter() {
   const routes = [
-    { path: '/', name: 'Dashboard', component: { template: '<div>工作台</div>' } },
+    { path: '/dashboard', name: 'Dashboard', component: { template: '<div>工作台</div>' } },
     { path: '/lineage', name: 'LineageList', component: { template: '<div>血缘分析</div>' } },
-    { path: '/data-browser', name: 'DataBrowser', component: { template: '<div>血缘浏览</div>' } },
+    { path: '/data-browser', name: 'DataBrowser', component: { template: '<div>血缘图谱</div>' } },
     { path: '/flow-tracking', name: 'FlowTracking', component: { template: '<div>流程跟踪</div>' } },
     { path: '/realtime', name: 'RealtimeLineage', component: { template: '<div>实时血缘</div>' } },
     { path: '/ops', name: 'OpsCenter', component: { template: '<div>运维中心</div>' } },
-    { path: '/settings', name: 'Settings', component: { template: '<div>设置</div>' } }
+    { path: '/settings', name: 'Settings', component: { template: '<div>平台配置</div>' } }
   ]
   return createRouter({ history: createWebHistory(), routes })
 }
@@ -45,6 +45,9 @@ describe('SidebarNav 组件', () => {
 
     const groupTitles = wrapper.findAll('.menu-group-title')
     expect(groupTitles.length).toBe(3)
+    expect(groupTitles[0].text()).toBe('血缘工作台')
+    expect(groupTitles[1].text()).toBe('运维观测')
+    expect(groupTitles[2].text()).toBe('设置中心')
 
     const versionText = wrapper.find('.version-text')
     expect(versionText.exists()).toBe(true)
@@ -75,7 +78,7 @@ describe('SidebarNav 组件', () => {
 
     const menuItems = wrapper.findAllComponents({ name: 'ElMenuItem' })
     expect(menuItems.length).toBe(7)
-    expect(menuItems[0].props('index')).toBe('/')
+    expect(menuItems[0].props('index')).toBe('/dashboard')
     expect(menuItems[6].props('index')).toBe('/settings')
   })
 })

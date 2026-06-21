@@ -1,14 +1,11 @@
 <template>
-  <PageShell layout="table">
-    <template #header>
-      <div class="header-row">
-        <span class="page-title"><strong>字典管理</strong></span>
-        <el-button v-hasPermi="['system:dict:add']" type="primary" @click="openTypeDialog()">新增类型</el-button>
-      </div>
-      <div class="filter-row">
-        <el-input v-model="keyword" placeholder="搜索字典名称 / 类型" clearable style="width: 240px" @keyup.enter="loadTypes" />
-        <el-button type="primary" @click="loadTypes">查询</el-button>
-      </div>
+  <AliListPage title="字典管理">
+    <template #actions>
+      <el-button v-hasPermi="['system:dict:add']" type="primary" @click="openTypeDialog()">新增类型</el-button>
+    </template>
+    <template #filter>
+      <el-input v-model="keyword" placeholder="搜索字典名称 / 类型" clearable style="width: 240px" @keyup.enter="loadTypes" />
+      <el-button type="primary" @click="loadTypes">查询</el-button>
     </template>
 
     <div class="dict-layout">
@@ -124,13 +121,13 @@
         <el-button type="primary" :loading="saving" @click="handleSaveData">保存</el-button>
       </template>
     </el-dialog>
-  </PageShell>
+  </AliListPage>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import PageShell from '../../../components/layout/PageShell.vue'
+import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
 import AppPagination from '../../../components/common/AppPagination.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
@@ -261,9 +258,6 @@ onMounted(loadTypes)
 </script>
 
 <style scoped>
-.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.filter-row { display: flex; gap: 8px; margin-bottom: 12px; }
-.page-title { font-size: 16px; }
 .dict-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 0; flex: 1; }
 .dict-data-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 </style>

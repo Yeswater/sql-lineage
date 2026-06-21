@@ -1,3 +1,3 @@
 <script lang="ts">
-export { default } from '../settings/SettingsLayout.vue'
+export { default } from './SettingsHubLayout.vue'
 </script>

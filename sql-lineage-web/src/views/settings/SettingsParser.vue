@@ -1,7 +1,9 @@
 <template>
-  <div class="settings-section">
-    <h3 class="settings-section__title">解析引擎配置</h3>
-    <el-form label-width="140px">
+  <AliFormPanel
+    title="解析引擎"
+    description="分析模式、解析器选型与 Sidecar 连接，变更后立即作用于新建分析任务。"
+  >
+    <el-form label-width="120px" label-position="left">
       <el-form-item label="分析模式">
         <el-select v-model="analyzeMode" style="width: 280px">
           <el-option label="AI 仅模式" value="AI_ONLY" />
@@ -9,34 +11,20 @@
           <el-option label="混合模式（推荐）" value="HYBRID" />
           <el-option label="自动路由（按 SQL 复杂度）" value="AUTO" />
         </el-select>
+        <AliFieldHint :text="desc('analyze_mode')" />
       </el-form-item>
-      <el-collapse v-if="desc('analyze_mode')" style="margin: -8px 0 16px 140px">
-        <el-collapse-item title="查看说明：分析模式" name="analyze_mode">
-          <p class="config-desc">{{ desc('analyze_mode') }}</p>
-        </el-collapse-item>
-      </el-collapse>
-
       <el-form-item label="AI 增强">
         <el-switch v-model="enableAiEnhance" />
+        <AliFieldHint :text="desc('enable_ai_enhance')" />
       </el-form-item>
-      <el-collapse v-if="desc('enable_ai_enhance')" style="margin: -8px 0 16px 140px">
-        <el-collapse-item title="查看说明：AI 增强" name="enable_ai_enhance">
-          <p class="config-desc">{{ desc('enable_ai_enhance') }}</p>
-        </el-collapse-item>
-      </el-collapse>
-
       <el-form-item label="解析引擎">
         <el-radio-group v-model="parseEngine" @change="onEngineChange">
           <el-radio-button value="jSqlParser">JSqlParser</el-radio-button>
           <el-radio-button value="sqlGlot">SQLGlot（推荐）</el-radio-button>
           <el-radio-button value="auto">自动选择</el-radio-button>
         </el-radio-group>
+        <AliFieldHint :text="desc('parse_engine')" />
       </el-form-item>
-      <el-collapse v-if="desc('parse_engine')" style="margin: -8px 0 16px 140px">
-        <el-collapse-item title="查看说明：解析引擎" name="parse_engine">
-          <p class="config-desc">{{ desc('parse_engine') }}</p>
-        </el-collapse-item>
-      </el-collapse>
 
       <template v-if="parseEngine === 'jSqlParser'">
         <el-form-item label="引擎类型">
@@ -105,12 +93,14 @@
         </el-form-item>
       </template>
     </el-form>
-  </div>
+  </AliFormPanel>
 </template>
 
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import AliFormPanel from '../../components/layout/ali/AliFormPanel.vue'
+import AliFieldHint from '../../components/layout/ali/AliFieldHint.vue'
 import { useAnalysisStore } from '../../stores/analysisStore'
 import { useSettingsConfigDesc } from '../../composables/useSettingsConfigDesc'
 import { getSidecarStatus } from '../../api/system'

@@ -1,22 +1,19 @@
 <template>
-  <PageShell layout="table">
-    <template #header>
-      <div class="header-row">
-        <span class="page-title"><strong>用户管理</strong></span>
-        <el-button v-hasPermi="['system:user:add']" type="primary" @click="openDialog()">
-          新增用户
-        </el-button>
-      </div>
-      <div class="filter-row">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索用户名 / 昵称"
-          clearable
-          style="width: 220px"
-          @keyup.enter="loadData"
-        />
-        <el-button type="primary" @click="loadData">查询</el-button>
-      </div>
+  <AliListPage title="用户管理">
+    <template #actions>
+      <el-button v-hasPermi="['system:user:add']" type="primary" @click="openDialog()">
+        新增用户
+      </el-button>
+    </template>
+    <template #filter>
+      <el-input
+        v-model="keyword"
+        placeholder="搜索用户名 / 昵称"
+        clearable
+        style="width: 220px"
+        @keyup.enter="loadData"
+      />
+      <el-button type="primary" @click="loadData">查询</el-button>
     </template>
 
     <TableScrollWrap>
@@ -80,13 +77,13 @@
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
-  </PageShell>
+  </AliListPage>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import PageShell from '../../../components/layout/PageShell.vue'
+import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
 import AppPagination from '../../../components/common/AppPagination.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
@@ -171,22 +168,3 @@ async function handleDelete(row: SysUser) {
 
 onMounted(loadData)
 </script>
-
-<style scoped>
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.filter-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.page-title {
-  font-size: 16px;
-}
-</style>

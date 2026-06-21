@@ -1,12 +1,9 @@
 <template>
-  <PageShell layout="table">
-    <template #header>
-      <div class="header-row">
-        <span class="page-title"><strong>参数设置</strong></span>
-        <el-button v-hasPermi="['system:config:edit']" type="primary" :loading="saving" @click="handleSave">
-          保存配置
-        </el-button>
-      </div>
+  <AliListPage title="系统参数">
+    <template #actions>
+      <el-button v-hasPermi="['system:config:edit']" type="primary" :loading="saving" @click="handleSave">
+        保存配置
+      </el-button>
     </template>
 
     <TableScrollWrap>
@@ -30,13 +27,13 @@
         <el-table-column prop="description" label="说明" :min-width="COL_MIN.desc" show-overflow-tooltip />
       </el-table>
     </TableScrollWrap>
-  </PageShell>
+  </AliListPage>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import PageShell from '../../../components/layout/PageShell.vue'
+import AliListPage from '../../../components/layout/ali/AliListPage.vue'
 import TableScrollWrap from '../../../components/layout/TableScrollWrap.vue'
 import { COL, COL_MIN } from '../../../shared/tableColumns'
 import { listSystemConfig, updateSystemConfig, type SystemConfigItem } from '../../../api/systemConfig'
@@ -70,8 +67,3 @@ async function handleSave() {
 
 onMounted(loadData)
 </script>
-
-<style scoped>
-.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.page-title { font-size: 16px; }
-</style>
