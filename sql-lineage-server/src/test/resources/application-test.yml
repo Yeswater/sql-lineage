@@ -33,13 +33,19 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
-
-logging:
-  level:
-    root: WARN
-    com.wateryes.sqllineage: WARN
   global-config:
     db-config:
       id-type: auto
       insert-strategy: not_null
       update-strategy: not_null
+
+logging:
+  level:
+    root: WARN
+    com.wateryes.sqllineage: WARN
+
+sqllineage:
+  security:
+    jwt:
+      secret: test-jwt-secret-key-for-unit-tests-only
+      expiration: 86400000

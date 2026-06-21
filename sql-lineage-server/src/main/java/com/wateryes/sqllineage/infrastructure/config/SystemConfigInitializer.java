@@ -7,12 +7,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
  * 系统配置种子数据初始化——首次启动写入默认配置项
  */
 @Component
+@Profile("!test")
 public class SystemConfigInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(SystemConfigInitializer.class);

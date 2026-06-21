@@ -17,6 +17,9 @@ public enum BizCode {
     /** 未授权 */
     UNAUTHORIZED(401, "未授权"),
 
+    /** 禁止访问 */
+    FORBIDDEN(403, "禁止访问"),
+
     /** 资源不存在 */
     NOT_FOUND(404, "资源不存在"),
 

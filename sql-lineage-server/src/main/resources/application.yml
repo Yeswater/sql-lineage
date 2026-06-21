@@ -74,6 +74,10 @@ management:
 
 # 实时血缘（RocketMQ + 可选 CDC 模拟器）
 sqllineage:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me}
+      expiration: 86400000
   websocket:
     health-push-ms: 30000
   mq:
@@ -95,7 +99,7 @@ sqllineage:
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
-  type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity,com.wateryes.sqllineage.infrastructure.ai.persistence.entity
+  type-aliases-package: com.wateryes.sqllineage.infrastructure.persistence.entity,com.wateryes.sqllineage.infrastructure.ai.persistence.entity,com.wateryes.sqllineage.infrastructure.iam.persistence.entity
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl

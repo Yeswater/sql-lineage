@@ -1,5 +1,7 @@
-import axios, { type AxiosRequestConfig } from 'axios'
+import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+
+const TOKEN_KEY = 'token'
 
 /** 解包 Result 后的 API 客户端类型 */
 export interface ApiClient {
@@ -13,6 +15,15 @@ const rawApi = axios.create({
   baseURL: '/api/v1',
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' }
+})
+
+/** 请求拦截：附加 Authorization Bearer */
+rawApi.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (token && config.headers) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
 })
 
 rawApi.interceptors.response.use(
@@ -30,6 +41,13 @@ rawApi.interceptors.response.use(
     } else if (error.response) {
       const status = error.response.status as number
       const msg = error.response.data?.message || ''
+      if (status === 401) {
+        localStorage.removeItem(TOKEN_KEY)
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login'
+        }
+        return Promise.reject(error)
+      }
       if (status >= 500) {
         ElMessage.error('服务器内部错误，请稍后重试')
       } else if (status === 404) {
