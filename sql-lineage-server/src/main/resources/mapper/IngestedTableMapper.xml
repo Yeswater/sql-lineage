@@ -57,4 +57,15 @@
         WHERE table_name = #{tableName}
     </select>
 
+    <!-- 按全限定名 / schema.table / 裸表名检查 -->
+    <select id="existsByQualifiedName" resultType="boolean">
+        SELECT COUNT(1) > 0
+        FROM ingested_table
+        WHERE table_name = #{qualifiedName}
+           OR (schema_name IS NOT NULL AND schema_name != ''
+               AND CONCAT(schema_name, '.', table_name) = #{qualifiedName})
+           OR (#{qualifiedName} LIKE '%.%'
+               AND table_name = SUBSTRING(#{qualifiedName} FROM POSITION('.' IN #{qualifiedName}) + 1))
+    </select>
+
 </mapper>

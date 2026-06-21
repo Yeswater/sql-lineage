@@ -236,8 +236,12 @@ def analyze_lineage(sql: str, dialect: str = "postgres", metadata: dict | None =
         for table in ast.find_all(exp.Table):
             result.source_tables.append(_extract_table_ref(table))
 
-    # ---- CREATE ... AS SELECT ----
+    # ---- CREATE ... AS SELECT / CREATE TABLE ----
     elif isinstance(ast, exp.Create):
+        kind = str(ast.args.get("kind") or "").upper()
+        # SCHEMA/DATABASE 等非表对象创建语句不产生血缘表节点
+        if kind in ("SCHEMA", "DATABASE", "INDEX", "ROLE", "USER", "SEQUENCE"):
+            return result
         target = ast.find(exp.Table)
         if target:
             result.target_tables.append(_extract_table_ref(target))

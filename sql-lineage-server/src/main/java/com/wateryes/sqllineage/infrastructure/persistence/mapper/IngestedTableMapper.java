@@ -40,4 +40,11 @@ public interface IngestedTableMapper extends BaseMapper<IngestedTableEntity> {
      * 检查表名是否已存在
      */
     boolean existsByTableName(@Param("tableName") String tableName);
+
+    /**
+     * 按全限定名或裸表名检查是否存在于基线元数据
+     *
+     * @param qualifiedName 如 ods.orders 或 orders
+     */
+    boolean existsByQualifiedName(@Param("qualifiedName") String qualifiedName);
 }

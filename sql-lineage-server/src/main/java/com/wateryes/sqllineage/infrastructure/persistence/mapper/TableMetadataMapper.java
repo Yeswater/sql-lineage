@@ -63,4 +63,11 @@ public interface TableMetadataMapper extends BaseMapper<TableMetadataEntity> {
      * 按同步状态查询
      */
     List<TableMetadataEntity> selectBySyncStatus(@Param("syncStatus") String syncStatus);
+
+    /**
+     * 按全限定名或裸表名检查是否存在于数据源同步元数据
+     *
+     * @param qualifiedName 如 ods.orders 或 orders
+     */
+    boolean existsByQualifiedName(@Param("qualifiedName") String qualifiedName);
 }

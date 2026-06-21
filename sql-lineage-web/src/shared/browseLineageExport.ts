@@ -3,6 +3,7 @@
  */
 
 import ExcelJS from 'exceljs'
+import { applySafeExcelCell, applyUrlExcelCell, sanitizeExcelCellValue } from './excelSafeCell'
 import type { BrowseListRow } from './browseLineageFilters'
 import { browseDirectionLabel } from './browseLineageFilters'
 
@@ -59,9 +60,7 @@ export async function exportBrowseLineageWorkbook(options: {
     url: graphUrl || '（当前环境无法生成链接）'
   })
   if (graphUrl) {
-    const linkCell = graphSheet.getCell('B2')
-    linkCell.value = { text: graphUrl, hyperlink: graphUrl }
-    linkCell.font = { color: { argb: 'FF1565C0' }, underline: true }
+    applyUrlExcelCell(graphSheet.getCell('B2'), graphUrl)
   }
 
   const listSheet = workbook.addWorksheet('上下游列表', {
@@ -79,7 +78,14 @@ export async function exportBrowseLineageWorkbook(options: {
     pattern: 'solid',
     fgColor: { argb: 'FF2E7D32' }
   }
-  options.listRows.forEach(row => listSheet.addRow(row))
+  options.listRows.forEach(row => {
+    listSheet.addRow({
+      directionText: sanitizeExcelCellValue(row.directionText),
+      tableName: sanitizeExcelCellValue(row.tableName),
+      depth: row.depth,
+      relationType: sanitizeExcelCellValue(row.relationType)
+    })
+  })
 
   if (options.columnRelations?.length) {
     const colSheet = workbook.addWorksheet('列级关系', {
@@ -98,7 +104,15 @@ export async function exportBrowseLineageWorkbook(options: {
       pattern: 'solid',
       fgColor: { argb: 'FFE65100' }
     }
-    options.columnRelations.forEach(row => colSheet.addRow(row))
+    options.columnRelations.forEach(row => {
+      colSheet.addRow({
+        sourceTable: sanitizeExcelCellValue(row.sourceTable),
+        sourceColumn: sanitizeExcelCellValue(row.sourceColumn),
+        targetTable: sanitizeExcelCellValue(row.targetTable),
+        targetColumn: sanitizeExcelCellValue(row.targetColumn),
+        relationType: sanitizeExcelCellValue(row.relationType)
+      })
+    })
   }
 
   const safeName = (options.meta.objectPath || 'lineage-browse')

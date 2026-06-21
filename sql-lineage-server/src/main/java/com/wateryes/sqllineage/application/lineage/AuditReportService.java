@@ -14,6 +14,7 @@ import com.wateryes.sqllineage.infrastructure.persistence.entity.LineageTableNod
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageAnalysisMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageRelationMapper;
 import com.wateryes.sqllineage.infrastructure.persistence.mapper.LineageTableNodeMapper;
+import com.wateryes.sqllineage.infrastructure.util.ExcelCellSanitizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,7 +104,8 @@ public class AuditReportService {
 
         // SQL 摘要
         dataList.add(new AuditReportSummaryData("SQL 摘要",
-                analysis.getSummary() != null ? analysis.getSummary() : ""));
+                ExcelCellSanitizer.sanitize(
+                        analysis.getSummary() != null ? analysis.getSummary() : "")));
 
         // 统计源表数和目标表数
         long sourceCount = nodes.stream()
@@ -132,9 +134,9 @@ public class AuditReportService {
 
         List<TableLineageRowData> dataList = nodes.stream()
                 .map(n -> new TableLineageRowData(
-                        n.getTableName() != null ? n.getTableName() : "",
-                        n.getNodeType() != null ? n.getNodeType() : "",
-                        n.getColumns() != null ? n.getColumns() : ""))
+                        ExcelCellSanitizer.sanitize(n.getTableName() != null ? n.getTableName() : ""),
+                        ExcelCellSanitizer.sanitize(n.getNodeType() != null ? n.getNodeType() : ""),
+                        ExcelCellSanitizer.sanitize(n.getColumns() != null ? n.getColumns() : "")))
                 .toList();
 
         excelWriter.write(dataList, writeSheet);
@@ -151,13 +153,13 @@ public class AuditReportService {
 
         List<FieldLineageRowData> dataList = relations.stream()
                 .map(r -> new FieldLineageRowData(
-                        r.getSourceTable() != null ? r.getSourceTable() : "",
-                        r.getSourceColumn() != null ? r.getSourceColumn() : "",
-                        r.getTargetTable() != null ? r.getTargetTable() : "",
-                        r.getTargetColumn() != null ? r.getTargetColumn() : "",
-                        r.getRelationType() != null ? r.getRelationType() : "",
-                        r.getConfidence() != null ? r.getConfidence() : "",
-                        r.getParseSource() != null ? r.getParseSource() : ""))
+                        ExcelCellSanitizer.sanitize(r.getSourceTable() != null ? r.getSourceTable() : ""),
+                        ExcelCellSanitizer.sanitize(r.getSourceColumn() != null ? r.getSourceColumn() : ""),
+                        ExcelCellSanitizer.sanitize(r.getTargetTable() != null ? r.getTargetTable() : ""),
+                        ExcelCellSanitizer.sanitize(r.getTargetColumn() != null ? r.getTargetColumn() : ""),
+                        ExcelCellSanitizer.sanitize(r.getRelationType() != null ? r.getRelationType() : ""),
+                        ExcelCellSanitizer.sanitize(r.getConfidence() != null ? r.getConfidence() : ""),
+                        ExcelCellSanitizer.sanitize(r.getParseSource() != null ? r.getParseSource() : "")))
                 .toList();
 
         excelWriter.write(dataList, writeSheet);

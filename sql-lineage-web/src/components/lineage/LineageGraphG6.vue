@@ -61,6 +61,7 @@
       <template v-else>
         <el-tag size="small" style="margin-right: 6px">源表</el-tag>
         <el-tag type="success" size="small" style="margin-right: 6px">目标表</el-tag>
+        <el-tag v-if="showBaselineLegend" type="warning" size="small" style="margin-right: 6px">基线表</el-tag>
       </template>
       <span class="legend-divider">|</span>
       <span class="legend-subtitle">边颜色=置信度</span>
@@ -126,6 +127,8 @@ const props = defineProps({
   /** 填满父容器高度 */
   fill: { type: Boolean, default: false },
   showLegend: { type: Boolean, default: true },
+  /** 图例中是否展示基线表说明 */
+  showBaselineLegend: { type: Boolean, default: false },
   /** 外部变更时递增以强制重建画布 */
   renderKey: { type: [Number, String], default: 0 }
 })
@@ -390,6 +393,7 @@ function buildGraphOptions(data, width, height) {
     container: containerRef.value,
     width,
     height,
+    devicePixelRatio: Math.max(2, window.devicePixelRatio || 1),
     autoFit: false,
     padding: 48,
     zoomRange: [0.15, 4],
@@ -759,17 +763,72 @@ onBeforeUnmount(() => {
   destroyGraph()
 })
 
+async function exportGraph(options = {}) {
+  const format = options.format || 'png'
+  const filename = options.filename || `lineage-graph.${format === 'jpeg' ? 'jpg' : format}`
+  if (!graph || !hasData.value) {
+    throw new Error('暂无图谱数据')
+  }
+  await graph.fitView({ padding: 48, animation: false })
+
+  if (format === 'svg') {
+    await exportGraphAsSvg(filename)
+    return
+  }
+
+  const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png'
+  const dataUrl = await graph.toDataURL({
+    mode: 'overall',
+    type: mimeType,
+    encoderOptions: format === 'jpeg' ? 0.92 : undefined
+  })
+  downloadDataUrl(dataUrl, filename)
+}
+
+/** 导出 SVG：优先序列化 DOM 中的 SVG；Canvas 渲染器下嵌入高清 PNG */
+async function exportGraphAsSvg(filename) {
+  const container = containerRef.value
+  const nativeSvg = container?.querySelector('svg')
+  if (nativeSvg) {
+    const svgStr = new XMLSerializer().serializeToString(nativeSvg)
+    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
+    saveBlob(blob, filename)
+    return
+  }
+  const pngUrl = await graph.toDataURL({ mode: 'overall', type: 'image/png' })
+  const { width, height } = getCanvasSize()
+  const svgDoc = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<image xlink:href="${pngUrl}" width="${width}" height="${height}"/>`,
+    '</svg>'
+  ].join('\n')
+  saveBlob(new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' }), filename)
+}
+
+function downloadDataUrl(dataUrl, filename) {
+  const anchor = document.createElement('a')
+  anchor.href = dataUrl
+  anchor.download = filename
+  anchor.click()
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 async function exportSvg(filename = 'lineage-graph.svg') {
-  if (!graph || !hasData.value) return
-  const dataUrl = await graph.toDataURL({ mode: 'overall', type: 'image/png' })
-  const a = document.createElement('a')
-  a.href = dataUrl
-  a.download = filename.replace(/\.svg$/, '.png')
-  a.click()
+  await exportGraph({ format: 'svg', filename })
 }
 
 async function exportAsImageBlob() {
   if (!graph || !hasData.value) return null
+  await graph.fitView({ padding: 48, animation: false })
   const dataUrl = await graph.toDataURL({ mode: 'overall', type: 'image/png' })
   const res = await fetch(dataUrl)
   return res.blob()
@@ -781,7 +840,7 @@ async function fitGraph() {
   await graph.fitView({ padding: 48, animation: { duration: 220 } })
 }
 
-defineExpose({ exportSvg, exportAsImageBlob, renderGraph, fitGraph })
+defineExpose({ exportGraph, exportSvg, exportAsImageBlob, renderGraph, fitGraph })
 </script>
 
 <style scoped>
