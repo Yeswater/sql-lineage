@@ -72,28 +72,10 @@
           @drop="onDrop(index)"
         >
           <span class="table-behavior-column__handle" aria-hidden="true">⋮⋮</span>
-          <el-checkbox v-model="col.visible">{{ col.label }}</el-checkbox>
-          <el-input v-model="col.label" size="small" style="width: 120px" />
-          <el-input-number
-            v-if="col.minWidth == null"
-            v-model="col.width"
-            size="small"
-            :min="48"
-            :max="600"
-            :step="4"
-            style="width: 110px"
-            placeholder="列宽"
-          />
-          <el-input-number
-            v-else
-            v-model="col.minWidth"
-            size="small"
-            :min="80"
-            :max="800"
-            :step="8"
-            style="width: 110px"
-            placeholder="最小宽"
-          />
+          <el-checkbox v-model="col.visible">
+            <span class="table-behavior-col-label">{{ col.label }}</span>
+            <span class="table-behavior-col-hint">{{ col.key }}</span>
+          </el-checkbox>
           <el-select v-model="col.format" size="small" style="width: 100px">
             <el-option
               v-for="opt in TABLE_COLUMN_FORMAT_OPTIONS"

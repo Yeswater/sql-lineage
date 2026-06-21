@@ -99,6 +99,7 @@
           :style="tableStyle"
           :height="resolveTableHeight(tableHeight)"
           :default-sort="{ prop: 'createdAt', order: 'descending' }"
+          @header-dragend="onHeaderDragEnd"
         >
           <el-table-column v-if="colVisible('index')" label="序号" :width="colWidth('index', 60)">
             <template #default="{ $index }">{{ rowIndex($index) }}</template>
@@ -126,11 +127,11 @@
             </template>
           </el-table-column>
           <el-table-column v-if="colVisible('taskId')" prop="taskId" label="任务 ID" :width="colWidth('taskId', 150)" show-overflow-tooltip />
-          <el-table-column v-if="colVisible('summary')" prop="summary" label="摘要" :min-width="colWidth('summary', 220)" show-overflow-tooltip />
+          <el-table-column v-if="colVisible('summary')" prop="summary" label="摘要" :min-width="colWidth('summary', 220)" show-overflow-tooltip :resizable="false" />
           <el-table-column v-if="colVisible('createdAt')" prop="createdAt" label="时间" :width="colWidth('createdAt', 160)" sortable="custom">
             <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column v-if="colVisible('actions')" label="操作" :width="actionsColumnWidth" fixed="right">
+          <el-table-column v-if="colVisible('actions')" label="操作" :width="actionsColumnWidth" fixed="right" :resizable="false">
             <template #default="{ row }">
               <el-button
                 text
@@ -288,19 +289,39 @@ function resolveTableHeight(measured) {
   return measured
 }
 
-/** 从配置读取列宽（px / min-width），兼容 key 映射 */
-function colWidth(key: string, fallbackPx: number, fallbackMin = 0) {
+/** 从配置读取列宽（px / min-width） */
+function colWidth(key, fallbackPx) {
   const col = lineageTableBehavior.value.columns.find((c) => c.key === key)
   if (!col) return fallbackPx
-  if (!col.visible) return 0 // 隐藏列宽度 0
-  if (col.minWidth != null) return col.minWidth > 0 ? col.minWidth : fallbackPx
+  if (!col.visible) return 0
   return col.width || fallbackPx
 }
 
 /** 列是否在配置中可见 */
-function colVisible(key: string): boolean {
+function colVisible(key) {
   const col = lineageTableBehavior.value.columns.find((c) => c.key === key)
   return col ? col.visible : true
+}
+
+/** 表格列拖动结束后持久化宽度 */
+function onHeaderDragEnd(newWidth, _oldWidth, column) {
+  if (!column?.property && !column?.id) return
+  const colKey = column.property || column.id
+  const config = lineageTableBehavior.value
+  const colCfg = config.columns.find((c) => c.key === colKey)
+  if (colCfg && newWidth > 0) {
+    colCfg.width = newWidth
+    syncTableBehaviorToServer()
+  }
+}
+
+/** 防抖持久化表格行为配置 */
+let behaviorSaveTimer = null
+function syncTableBehaviorToServer() {
+  if (behaviorSaveTimer) clearTimeout(behaviorSaveTimer)
+  behaviorSaveTimer = setTimeout(() => {
+    analysisStore.saveTableBehaviorConfig()
+  }, 2000)
 }
 
 /** 表格行为版本号监听：config 变更后自增 */
