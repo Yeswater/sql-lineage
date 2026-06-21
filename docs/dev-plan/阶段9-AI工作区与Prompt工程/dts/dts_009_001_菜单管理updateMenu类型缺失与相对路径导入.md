@@ -41,4 +41,5 @@
 
 ## 7. 修复记录
 
-- 2026-06-21：`updateMenu` 改为 `Partial<SysMenu>`，所有 import 改为 `@/` 别名
+- 2026-06-21：`updateMenu` 改为 `Partial<SysMenu>`，所有 import 改为 `@/` 别名；vitest 27 文件 85 用例全部通过
+- 提交：`3c27121`
