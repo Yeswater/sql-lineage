@@ -1,73 +1,66 @@
 <template>
   <PageShell layout="fill">
     <div class="audit-detail" v-loading="loading">
-      <HorizontalSplitPane
-        class="audit-split"
-        :default-ratio="0.48"
-        :min-left="320"
-        :min-right="360"
-        storage-key="lineage-audit-split"
-      >
-        <template #left>
-          <div class="audit-left">
-            <SqlCodeMirror
-              :sql="reviewRecord?.originalSql || ''"
-              :dialect="sqlDialect"
-              title="原始 SQL"
+      <div class="audit-toolbar">
+        <div class="audit-toolbar__meta">
+          <el-tag size="small" type="danger">冲突 {{ conflictCount }} 处</el-tag>
+          <el-tag v-if="reviewRecord?.fixAction" size="small" :type="fixActionTag(reviewRecord.fixAction)">
+            {{ fixActionLabel(reviewRecord.fixAction) }}
+          </el-tag>
+        </div>
+        <div class="audit-toolbar__actions">
+          <el-button size="small" @click="sqlDrawerOpen = true">原始 SQL</el-button>
+          <el-button size="small" @click="copilotDrawerOpen = true">审核 Copilot</el-button>
+          <el-button type="primary" @click="openManualDialog">人工审核</el-button>
+        </div>
+      </div>
+
+      <PageCard flat class="audit-compare-wrap">
+        <VerticalSplitPane
+          class="audit-compare-split"
+          :default-ratio="0.5"
+          :min-top="140"
+          :min-bottom="140"
+          storage-key="lineage-audit-compare-split"
+        >
+          <template #top>
+            <ConflictSideResultPanel
+              title="解析引擎结果"
+              :summary="reviewRecord?.parserSummary"
+              :relations="reviewRecord?.parserRelations || []"
             />
-          </div>
-        </template>
+          </template>
+          <template #bottom>
+            <ConflictSideResultPanel
+              title="AI 分析结果"
+              :summary="reviewRecord?.aiSummary"
+              :relations="reviewRecord?.aiRelations || []"
+            />
+          </template>
+        </VerticalSplitPane>
+      </PageCard>
 
-        <template #right>
-          <HorizontalSplitPane
-            class="audit-inner-split"
-            :default-ratio="0.72"
-            :min-left="280"
-            :min-right="240"
-            storage-key="lineage-audit-copilot-split"
-          >
-            <template #left>
-              <div class="audit-right">
-                <div class="audit-toolbar">
-                  <div class="audit-toolbar__meta">
-                    <el-tag size="small" type="danger">冲突 {{ conflictCount }} 处</el-tag>
-                    <el-tag v-if="reviewRecord?.fixAction" size="small" :type="fixActionTag(reviewRecord.fixAction)">
-                      {{ fixActionLabel(reviewRecord.fixAction) }}
-                    </el-tag>
-                  </div>
-                  <el-button type="primary" @click="openManualDialog">人工审核</el-button>
-                </div>
+      <ContextDrawer
+        v-model="sqlDrawerOpen"
+        title="原始 SQL"
+        size="min(92vw, 520px)"
+        storage-key="lineage-audit-sql-drawer-width"
+      >
+        <SqlCodeMirror
+          :sql="reviewRecord?.originalSql || ''"
+          :dialect="sqlDialect"
+          title="原始 SQL"
+        />
+      </ContextDrawer>
 
-                <VerticalSplitPane
-                  class="audit-compare-split"
-                  :default-ratio="0.5"
-                  :min-top="140"
-                  :min-bottom="140"
-                  storage-key="lineage-audit-compare-split"
-                >
-                  <template #top>
-                    <ConflictSideResultPanel
-                      title="解析引擎结果"
-                      :summary="reviewRecord?.parserSummary"
-                      :relations="reviewRecord?.parserRelations || []"
-                    />
-                  </template>
-                  <template #bottom>
-                    <ConflictSideResultPanel
-                      title="AI 分析结果"
-                      :summary="reviewRecord?.aiSummary"
-                      :relations="reviewRecord?.aiRelations || []"
-                    />
-                  </template>
-                </VerticalSplitPane>
-              </div>
-            </template>
-            <template #right>
-              <AuditCopilotPanel :analysis-id="route.params.id" />
-            </template>
-          </HorizontalSplitPane>
-        </template>
-      </HorizontalSplitPane>
+      <ContextDrawer
+        v-model="copilotDrawerOpen"
+        title="审核 Copilot"
+        size="min(92vw, 420px)"
+        storage-key="lineage-audit-copilot-drawer-width"
+      >
+        <AuditCopilotPanel :analysis-id="route.params.id" />
+      </ContextDrawer>
     </div>
 
     <el-dialog v-model="manualDialogVisible" title="人工审核" width="480px" destroy-on-close append-to-body>
@@ -97,7 +90,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageShell from '../components/layout/PageShell.vue'
-import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
+import PageCard from '../components/layout/PageCard.vue'
+import ContextDrawer from '../components/layout/ContextDrawer.vue'
 import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
 import SqlCodeMirror from '../components/common/SqlCodeMirror.vue'
 import ConflictSideResultPanel from '../components/lineage/ConflictSideResultPanel.vue'
@@ -111,6 +105,8 @@ const router = useRouter()
 const loading = ref(true)
 const reviewRecord = ref(null)
 const sqlDialect = ref('postgresql')
+const sqlDrawerOpen = ref(false)
+const copilotDrawerOpen = ref(false)
 
 const manualDialogVisible = ref(false)
 const manualResolution = ref('PARSER')
@@ -189,19 +185,7 @@ onMounted(loadDetail)
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.audit-split {
-  flex: 1;
-  min-height: 0;
-}
-
-.audit-left,
-.audit-right {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  gap: var(--card-gap, 16px);
 }
 
 .audit-toolbar {
@@ -209,24 +193,28 @@ onMounted(loadDetail)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
-.audit-toolbar__meta {
+.audit-toolbar__meta,
+.audit-toolbar__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.audit-compare-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 12px !important;
 }
 
 .audit-compare-split {
   flex: 1;
   min-height: 0;
-}
-
-.audit-inner-split {
   height: 100%;
-  min-height: 0;
 }
 
 .manual-hint {

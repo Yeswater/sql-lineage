@@ -51,67 +51,92 @@
       </template>
 
       <template #right>
-        <HorizontalSplitPane
-          class="ai-workspace-inner"
-          :default-ratio="0.68"
-          storage-key="ai-workspace-inner-split"
-          :min-left="360"
-          :min-right="280"
-        >
-          <template #left>
-            <main class="ai-workspace-panel ai-workspace-panel--center">
-              <WorkspaceChatPanel
-                :messages="chat.messages.value"
-                :is-thinking="chat.isThinking.value"
-                :messages-loading="chat.messagesLoading.value"
-                @pin-task="ctx.pinTask"
-                @suggest="onSuggest"
-              />
-              <WorkspaceComposer
-                ref="composerRef"
-                :scene-mode="chat.sceneMode.value"
-                :active-models="chat.activeModels.value"
-                :selected-model-id="chat.selectedModelId.value"
-                :analysis-id="chat.analysisId.value"
-                :busy="chat.isThinking.value"
-                @update:scene-mode="chat.sceneMode.value = $event"
-                @update:selected-model-id="chat.selectedModelId.value = $event"
-                @send-chat="chat.sendMessage"
-                @submit-analyze="chat.submitSqlAnalysis"
-                @bind-analysis="chat.bindAnalysis"
-                @clear-analysis="chat.analysisId.value = null"
-              />
-            </main>
-          </template>
-
-          <template #right>
-            <aside class="ai-workspace-panel ai-workspace-panel--context">
-              <el-tabs v-model="rightTab" class="workspace-right-tabs">
-                <el-tab-pane label="流程" name="flow">
-                  <WorkspaceFlowPanel :task-id="ctx.activeTaskId" @diagnose-task="onDiagnoseTask" />
-                </el-tab-pane>
-                <el-tab-pane label="洞察" name="insight">
-                  <WorkspaceInsightPanel
-                    :analysis-id="chat.analysisId.value ?? ctx.pinnedAnalysisId"
-                  />
-                </el-tab-pane>
-                <el-tab-pane label="工具" name="tools">
-                  <WorkspaceToolsPanel />
-                </el-tab-pane>
-              </el-tabs>
-            </aside>
-          </template>
-        </HorizontalSplitPane>
+        <main class="ai-workspace-panel ai-workspace-panel--center ai-workspace-panel--full">
+          <WorkspaceChatPanel
+            :messages="chat.messages.value"
+            :is-thinking="chat.isThinking.value"
+            :messages-loading="chat.messagesLoading.value"
+            @pin-task="ctx.pinTask"
+            @suggest="onSuggest"
+          />
+          <WorkspaceComposer
+            ref="composerRef"
+            :scene-mode="chat.sceneMode.value"
+            :active-models="chat.activeModels.value"
+            :selected-model-id="chat.selectedModelId.value"
+            :analysis-id="chat.analysisId.value"
+            :recent-analyses="recentAnalyses"
+            :active-task-id="ctx.activeTaskId"
+            :busy="chat.isThinking.value"
+            @update:scene-mode="chat.sceneMode.value = $event"
+            @update:selected-model-id="chat.selectedModelId.value = $event"
+            @send-chat="chat.sendMessage"
+            @submit-analyze="chat.submitSqlAnalysis"
+            @bind-analysis="chat.bindAnalysis"
+            @clear-analysis="chat.analysisId.value = null"
+          >
+            <template #context-actions>
+              <div class="workspace-context-triggers">
+                <button
+                  type="button"
+                  class="workspace-context-triggers__btn"
+                  :class="{ 'is-active': contextDrawerOpen && rightTab === 'flow' }"
+                  @click="openContext('flow')"
+                >
+                  流程
+                </button>
+                <button
+                  type="button"
+                  class="workspace-context-triggers__btn"
+                  :class="{ 'is-active': contextDrawerOpen && rightTab === 'insight' }"
+                  @click="openContext('insight')"
+                >
+                  洞察
+                </button>
+                <button
+                  type="button"
+                  class="workspace-context-triggers__btn"
+                  :class="{ 'is-active': contextDrawerOpen && rightTab === 'tools' }"
+                  @click="openContext('tools')"
+                >
+                  工具
+                </button>
+              </div>
+            </template>
+          </WorkspaceComposer>
+        </main>
       </template>
     </HorizontalSplitPane>
+
+    <ContextDrawer
+      v-model="contextDrawerOpen"
+      :title="contextDrawerTitle"
+      size="min(92vw, 420px)"
+      storage-key="ai-workspace-context-drawer-width"
+      :destroy-on-close="false"
+    >
+      <WorkspaceFlowPanel
+        v-if="rightTab === 'flow'"
+        :task-id="ctx.activeTaskId"
+        @diagnose-task="onDiagnoseTask"
+      />
+      <WorkspaceInsightPanel
+        v-else-if="rightTab === 'insight'"
+        :analysis-id="chat.analysisId.value ?? ctx.pinnedAnalysisId"
+      />
+      <WorkspaceToolsPanel v-else-if="rightTab === 'tools'" />
+    </ContextDrawer>
+
     <OpsDiagnoseDialog ref="diagnoseDialogRef" />
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { listAnalyses } from '../../api/lineage'
 import HorizontalSplitPane from '../../components/layout/HorizontalSplitPane.vue'
 import VerticalSplitPane from '../../components/layout/VerticalSplitPane.vue'
+import ContextDrawer from '../../components/layout/ContextDrawer.vue'
 import WorkspaceSessionList from '../../components/workspace/WorkspaceSessionList.vue'
 import WorkspaceChatPanel from '../../components/workspace/WorkspaceChatPanel.vue'
 import WorkspaceComposer from '../../components/workspace/WorkspaceComposer.vue'
@@ -128,7 +153,19 @@ const ctx = useWorkspaceContextStore()
 const composerRef = ref(null)
 const diagnoseDialogRef = ref(null)
 const rightTab = ref('flow')
+const contextDrawerOpen = ref(false)
+const recentAnalyses = ref([])
 const slashCommands = WORKSPACE_SLASH_COMMANDS
+
+const contextDrawerTitle = computed(() => {
+  const map = { flow: '流程跟踪', insight: '洞察', tools: '工具面板' }
+  return map[rightTab.value] || '上下文'
+})
+
+function openContext(tab) {
+  rightTab.value = tab
+  contextDrawerOpen.value = true
+}
 
 async function onCreateSession() {
   await chat.createSession()
@@ -150,8 +187,14 @@ function onDiagnoseTask(taskId) {
   diagnoseDialogRef.value?.open({ taskId })
 }
 
-onMounted(() => {
-  chat.init()
+onMounted(async () => {
+  await chat.init()
+  try {
+    const res = await listAnalyses(1, 8, {})
+    recentAnalyses.value = res?.records || []
+  } catch {
+    recentAnalyses.value = []
+  }
 })
 </script>
 
@@ -164,7 +207,6 @@ onMounted(() => {
 }
 
 .ai-workspace-outer,
-.ai-workspace-inner,
 .ai-workspace-left-split {
   height: 100%;
   min-height: 0;
@@ -175,22 +217,56 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  background: var(--color-bg-primary, #fff);
+  border-radius: var(--radius-md, 6px);
   overflow: hidden;
 }
 
 .ai-workspace-panel--left {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--radius-md, 6px) 0 0 var(--radius-md, 6px);
 }
 
 .ai-workspace-panel--center {
-  border-radius: 0;
+  position: relative;
 }
 
-.ai-workspace-panel--context {
-  border-radius: 0 8px 8px 0;
+.ai-workspace-panel--full {
+  border-radius: 0 var(--radius-md, 6px) var(--radius-md, 6px) 0;
+  width: 100%;
+}
+
+.workspace-context-triggers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.workspace-context-triggers__btn {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-light, #e8eaed);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--color-bg-page, #f7f8fa);
+  color: var(--color-text-secondary, #606266);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.workspace-context-triggers__btn:hover {
+  color: var(--color-text-primary, #303133);
+}
+
+.workspace-context-triggers__btn.is-active {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.24);
+  color: var(--color-accent, #3b82f6);
+  font-weight: 500;
+}
+
+.workspace-context-triggers__btn:active {
+  transform: scale(0.97);
 }
 
 .panel-section {
@@ -232,28 +308,5 @@ onMounted(() => {
 
 .shortcut-tag {
   cursor: pointer;
-}
-
-.workspace-right-tabs {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.workspace-right-tabs :deep(.el-tabs__header) {
-  margin: 0;
-  padding: 0 12px;
-  flex-shrink: 0;
-}
-
-.workspace-right-tabs :deep(.el-tabs__content) {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.workspace-right-tabs :deep(.el-tab-pane) {
-  height: 100%;
 }
 </style>

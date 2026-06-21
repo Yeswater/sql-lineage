@@ -50,7 +50,7 @@ describe('Dashboard AI 工作区', () => {
     expect(wrapper.text()).not.toContain('最近分析')
   })
 
-  it('TC-DASH-02: 三栏分隔组件应挂载且带 storage-key', async () => {
+  it('TC-DASH-02: 双栏骨架 + 上下文抽屉入口（US927）', async () => {
     const router = createRouter({
       history: createWebHistory(),
       routes: [{ path: '/dashboard', component: Dashboard }]
@@ -64,7 +64,8 @@ describe('Dashboard AI 工作区', () => {
 
     const outer = wrapper.find('.ai-workspace-outer')
     expect(outer.exists()).toBe(true)
-    expect(wrapper.find('.ai-workspace-inner').exists()).toBe(true)
     expect(wrapper.find('.ai-workspace-left-split').exists()).toBe(true)
+    expect(wrapper.find('.workspace-context-triggers').exists()).toBe(true)
+    expect(wrapper.find('.ai-workspace-inner').exists()).toBe(false)
   })
 })

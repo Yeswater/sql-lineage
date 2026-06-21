@@ -107,53 +107,66 @@ defineExpose({ messagesRef })
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 16px;
-  background: var(--el-fill-color-light, #f5f7fa);
+  padding: 16px 20px;
+  background: var(--color-bg-page, #f7f8fa);
 }
 
 .workspace-chat__welcome {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 32px 16px;
+  justify-content: center;
+  min-height: min(420px, 50vh);
+  padding: 40px 24px;
   text-align: center;
 }
 
 .workspace-chat__welcome h3 {
-  margin: 12px 0 8px;
-  font-size: 16px;
+  margin: 16px 0 10px;
+  font-size: var(--font-page-title, 18px);
+  font-weight: var(--font-page-title-weight, 500);
+  color: var(--color-text-primary, #303133);
+  text-wrap: balance;
 }
 
 .workspace-chat__welcome-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 12px;
+  font-size: var(--font-body, 14px);
+  color: var(--color-text-secondary, #606266);
+  margin-bottom: 20px;
+  max-width: 520px;
+  line-height: 1.55;
 }
 
 .workspace-chat__suggestions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  max-width: 360px;
+  max-width: 520px;
 }
 
 .suggestion-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--el-color-primary);
+  gap: 8px;
+  background: var(--color-bg-primary, #fff);
+  border: 1px solid var(--color-border-light, #e8eaed);
+  border-radius: var(--radius-md, 6px);
+  padding: 12px 16px;
+  font-size: var(--font-body, 14px);
+  color: var(--color-accent, #3b82f6);
   cursor: pointer;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 
 .suggestion-item:hover {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.04);
+}
+
+.suggestion-item:active {
+  transform: scale(0.98);
 }
 
 .message {
@@ -205,10 +218,65 @@ defineExpose({ messagesRef })
 
 .message-bubble :deep(pre) {
   background: var(--el-fill-color);
-  padding: 8px;
+  padding: 8px 12px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   overflow-x: auto;
+  margin: 8px 0;
+}
+
+.message-bubble :deep(pre code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.message-bubble :deep(code) {
+  background: var(--el-fill-color);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.message-bubble :deep(p) {
+  margin: 0 0 8px;
+}
+
+.message-bubble :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.message-bubble :deep(ul),
+.message-bubble :deep(ol) {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.message-bubble :deep(h1),
+.message-bubble :deep(h2),
+.message-bubble :deep(h3) {
+  margin: 8px 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.message-bubble :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin: 8px 0;
+}
+
+.message-bubble :deep(th),
+.message-bubble :deep(td) {
+  border: 1px solid var(--el-border-color-lighter);
+  padding: 4px 8px;
+}
+
+.message.user .message-bubble :deep(code),
+.message.user .message-bubble :deep(pre) {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
 }
 
 .message-bubble.thinking {

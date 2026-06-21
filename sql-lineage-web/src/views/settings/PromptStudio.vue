@@ -1,85 +1,77 @@
 <template>
   <div class="prompt-studio">
-    <HorizontalSplitPane
-      class="prompt-studio-split"
-      :default-ratio="0.28"
-      storage-key="prompt-studio-split"
-      :min-left="200"
-      :min-right="360"
+    <AliFormPanel
+      v-loading="detailLoading"
+      title="Prompt 工程台"
+      :description="activeMeta?.label ? `编辑 ${activeMeta.label}（${activeMeta.promptKey}）` : '选择模板开始编辑'"
     >
-      <template #left>
-        <aside class="prompt-studio__list">
-          <div class="prompt-studio__list-head">Prompt 模板</div>
-          <div v-loading="listLoading" class="prompt-studio__list-body">
-            <div
-              v-for="item in templates"
-              :key="item.promptKey"
-              class="prompt-item"
-              :class="{ 'prompt-item--active': item.promptKey === activeKey }"
-              @click="selectTemplate(item.promptKey)"
-            >
-              <span class="prompt-item__label">{{ item.label }}</span>
-              <span class="prompt-item__key">{{ item.promptKey }}</span>
+      <div class="prompt-studio__toolbar">
+        <el-button size="small" @click="listDrawerOpen = true">模板列表</el-button>
+      </div>
+
+      <template v-if="activeKey">
+        <el-tabs v-model="studioTab">
+          <el-tab-pane label="编辑" name="edit">
+            <el-form label-width="88px" label-position="left">
+              <el-form-item label="配置键">
+                <el-input :model-value="activeKey" disabled />
+              </el-form-item>
+              <el-form-item label="版本">
+                <el-input v-model="form.version" style="width: 160px" :disabled="!canEdit" />
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="form.status" style="width: 160px" :disabled="!canEdit">
+                  <el-option label="启用" value="ACTIVE" />
+                  <el-option label="停用" value="INACTIVE" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="正文">
+                <el-input
+                  v-model="form.content"
+                  type="textarea"
+                  :rows="18"
+                  :disabled="!canEdit"
+                  placeholder="System Prompt 正文"
+                />
+                <AliFieldHint :text="variableHint" />
+              </el-form-item>
+            </el-form>
+            <div class="prompt-studio__actions">
+              <el-button v-if="canEdit" type="primary" :loading="saving" @click="save">
+                保存
+              </el-button>
+              <el-tag v-else size="small" type="info">只读（需管理员权限）</el-tag>
             </div>
-          </div>
-        </aside>
+          </el-tab-pane>
+          <el-tab-pane v-if="canEdit" label="评测" name="eval">
+            <PromptEvalTab :prompt-key="activeKey" />
+          </el-tab-pane>
+        </el-tabs>
       </template>
-      <template #right>
-        <AliFormPanel
-          v-loading="detailLoading"
-          title="Prompt 工程台"
-          :description="activeMeta?.label ? `编辑 ${activeMeta.label}（${activeMeta.promptKey}）` : '选择左侧模板开始编辑'"
+      <el-empty v-else description="请从「模板列表」选择 Prompt" :image-size="72" />
+    </AliFormPanel>
+
+    <ContextDrawer v-model="listDrawerOpen" title="Prompt 模板" size="min(92vw, 320px)">
+      <div v-loading="listLoading" class="prompt-studio__list-body">
+        <div
+          v-for="item in templates"
+          :key="item.promptKey"
+          class="prompt-item"
+          :class="{ 'prompt-item--active': item.promptKey === activeKey }"
+          @click="onSelectTemplate(item.promptKey)"
         >
-          <template v-if="activeKey">
-            <el-tabs v-model="studioTab">
-              <el-tab-pane label="编辑" name="edit">
-                <el-form label-width="88px" label-position="left">
-                  <el-form-item label="配置键">
-                    <el-input :model-value="activeKey" disabled />
-                  </el-form-item>
-                  <el-form-item label="版本">
-                    <el-input v-model="form.version" style="width: 160px" :disabled="!canEdit" />
-                  </el-form-item>
-                  <el-form-item label="状态">
-                    <el-select v-model="form.status" style="width: 160px" :disabled="!canEdit">
-                      <el-option label="启用" value="ACTIVE" />
-                      <el-option label="停用" value="INACTIVE" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="正文">
-                    <el-input
-                      v-model="form.content"
-                      type="textarea"
-                      :rows="18"
-                      :disabled="!canEdit"
-                      placeholder="System Prompt 正文"
-                    />
-                    <AliFieldHint :text="variableHint" />
-                  </el-form-item>
-                </el-form>
-                <div class="prompt-studio__actions">
-                  <el-button v-if="canEdit" type="primary" :loading="saving" @click="save">
-                    保存
-                  </el-button>
-                  <el-tag v-else size="small" type="info">只读（需管理员权限）</el-tag>
-                </div>
-              </el-tab-pane>
-              <el-tab-pane v-if="canEdit" label="评测" name="eval">
-                <PromptEvalTab :prompt-key="activeKey" />
-              </el-tab-pane>
-            </el-tabs>
-          </template>
-          <el-empty v-else description="请选择 Prompt 模板" :image-size="72" />
-        </AliFormPanel>
-      </template>
-    </HorizontalSplitPane>
+          <span class="prompt-item__label">{{ item.label }}</span>
+          <span class="prompt-item__key">{{ item.promptKey }}</span>
+        </div>
+      </div>
+    </ContextDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import HorizontalSplitPane from '../../components/layout/HorizontalSplitPane.vue'
+import ContextDrawer from '../../components/layout/ContextDrawer.vue'
 import AliFormPanel from '../../components/layout/ali/AliFormPanel.vue'
 import AliFieldHint from '../../components/layout/ali/AliFieldHint.vue'
 import PromptEvalTab from '../../components/settings/PromptEvalTab.vue'
@@ -100,6 +92,7 @@ const listLoading = ref(false)
 const detailLoading = ref(false)
 const saving = ref(false)
 const studioTab = ref('edit')
+const listDrawerOpen = ref(false)
 
 const form = reactive({
   content: '',
@@ -142,6 +135,11 @@ async function selectTemplate(key: string) {
   }
 }
 
+async function onSelectTemplate(key: string) {
+  await selectTemplate(key)
+  listDrawerOpen.value = false
+}
+
 async function save() {
   if (!activeKey.value || !form.content.trim()) {
     ElMessage.warning('正文不能为空')
@@ -173,33 +171,13 @@ onMounted(loadList)
   min-height: 480px;
 }
 
-.prompt-studio-split {
-  height: 100%;
-  min-height: 480px;
-}
-
-.prompt-studio__list {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-bg-color);
-  overflow: hidden;
-}
-
-.prompt-studio__list-head {
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter);
+.prompt-studio__toolbar {
+  margin-bottom: 12px;
 }
 
 .prompt-studio__list-body {
   flex: 1;
   overflow: auto;
-  padding: 6px;
 }
 
 .prompt-item {

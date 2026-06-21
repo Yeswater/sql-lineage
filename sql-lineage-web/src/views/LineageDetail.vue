@@ -1,291 +1,287 @@
 <template>
   <PageShell layout="fill">
     <div class="detail-body" v-loading="loading">
-      <HorizontalSplitPane
-        class="detail-split"
-        :default-ratio="0.38"
-        :min-left="280"
-        :min-right="420"
-        storage-key="lineage-detail-split"
-      >
-        <!-- 左侧：Tab 切换 SQL / 表节点 / 字段关系 / 智能建模 -->
-        <template #left>
-          <div class="detail-left-panel">
-            <div class="left-tabs">
-              <el-radio-group v-model="leftTab" size="small">
-                <el-radio-button value="sql">SQL 语句</el-radio-button>
-                <el-radio-button value="nodes">
-                  表节点 ({{ detail.nodes?.length || 0 }})
-                </el-radio-button>
-                <el-radio-button value="relations">
-                  字段关系 ({{ detail.relations?.length || 0 }})
-                </el-radio-button>
-                <el-radio-button value="schema" :disabled="!analysisId">智能建模</el-radio-button>
-                <el-radio-button v-if="detail.conflictReview" value="review">冲突审核</el-radio-button>
-              </el-radio-group>
-            </div>
+      <div class="detail-toolbar">
+        <el-button size="small" @click="detailDrawerOpen = true">SQL 与明细</el-button>
+        <el-button v-if="showCopilotEntry" size="small" @click="copilotDrawerOpen = true">
+          审核 Copilot
+        </el-button>
+      </div>
 
-            <div class="left-tab-content">
-              <div v-show="leftTab === 'sql' || leftTab === 'review'" class="left-tab-pane">
-                <div v-if="sqlStats.charCount" class="sql-stats-bar">
-                  <span class="sql-stats-text">共 {{ sqlStats.lineCount }} 行 / {{ sqlStats.charCount }} 字符</span>
-                  <el-button size="small" @click="downloadSqlFile">
-                    <el-icon><Download /></el-icon>
-                    下载 SQL 文件
-                  </el-button>
-                  <el-alert
-                    v-if="sqlExceedsAiLimit"
-                    type="warning"
-                    :closable="false"
-                    show-icon
-                    title="当前 SQL 超过 AI 输入上限，分析时将被截断；可在系统设置 → AI 模型配置中调整"
-                    class="sql-limit-alert"
+      <div class="detail-main">
+        <PageCard v-if="showConflictRightPane" flat class="detail-conflict-main">
+          <VerticalSplitPane
+            class="detail-right-conflict__split detail-right-split"
+            :default-ratio="0.5"
+            :min-top="160"
+            :min-bottom="160"
+            storage-key="lineage-detail-conflict-split"
+          >
+            <template #top>
+              <ConflictSideResultPanel
+                title="解析引擎"
+                :summary="detail.conflictReview?.parserSummary"
+                :relations="detail.conflictReview?.parserRelations || []"
+              />
+            </template>
+            <template #bottom>
+              <div class="detail-right-conflict__bottom">
+                <ConflictSideResultPanel
+                  class="detail-right-conflict__ai-panel"
+                  title="AI 分析"
+                  :summary="detail.conflictReview?.aiSummary"
+                  :relations="detail.conflictReview?.aiRelations || []"
+                />
+                <div v-if="reviewBlocked && detail.conflictReview" class="detail-review-footer">
+                  <el-input
+                    v-model="manualComment"
+                    type="textarea"
+                    :rows="2"
+                    placeholder="审核备注（可选）"
+                    size="small"
                   />
+                  <div class="detail-review-footer__actions">
+                    <el-button
+                      size="small"
+                      type="primary"
+                      :loading="manualSubmitting"
+                      @click="submitManualResolve('PARSER')"
+                    >
+                      采纳解析器
+                    </el-button>
+                    <el-button
+                      size="small"
+                      type="success"
+                      :loading="manualSubmitting"
+                      @click="submitManualResolve('AI')"
+                    >
+                      采纳 AI
+                    </el-button>
+                    <el-button
+                      size="small"
+                      :loading="manualSubmitting"
+                      @click="submitManualResolve('REJECT')"
+                    >
+                      忽略冲突
+                    </el-button>
+                  </div>
                 </div>
-                <SqlCodeMirror
-                  :sql="detail.analysis?.originalSql || ''"
-                  dialect="postgresql"
-                  title="原始 SQL"
-                />
               </div>
+            </template>
+          </VerticalSplitPane>
+        </PageCard>
 
-              <div v-show="leftTab === 'nodes'" class="left-tab-pane">
-                <TableScrollWrap v-slot="{ tableHeight }">
-                  <el-table
-                    :data="detail.nodes || []"
-                    size="small"
-                    stripe
-                    :height="tableHeight"
-                    style="width: 100%"
-                  >
-                    <el-table-column prop="tableName" label="表名" min-width="120" show-overflow-tooltip />
-                    <el-table-column prop="alias" label="别名" width="64" />
-                    <el-table-column prop="nodeType" label="类型" width="72">
-                      <template #default="{ row }">
-                        <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
-                          {{ row.nodeType }}
-                        </el-tag>
-                      </template>
-                    </el-table-column>
-                    <el-table-column label="置信度" width="80">
-                      <template #default="{ row }">
-                        <el-tag
-                          v-if="row.confidence"
-                          :color="confidenceColor(row.confidence)"
-                          size="small"
-                          style="color:#fff"
-                        >
-                          {{ confidenceLabel(row.confidence) }}
-                        </el-tag>
-                        <span v-else>-</span>
-                      </template>
-                    </el-table-column>
-                    <el-table-column prop="columns" label="列" min-width="100" show-overflow-tooltip />
-                  </el-table>
-                </TableScrollWrap>
+        <PageCard v-else flat class="detail-graph-main">
+          <div class="graph-card-wrap">
+            <div class="graph-header">
+              <div class="graph-header__summary">
+                <strong>血缘图谱</strong>
+                <el-tooltip
+                  v-if="detail.analysis?.summary"
+                  :content="detail.analysis.summary"
+                  placement="bottom-start"
+                  :show-after="300"
+                >
+                  <span class="graph-summary-inline">
+                    {{ detail.analysis.summary }}
+                  </span>
+                </el-tooltip>
+                <span v-if="detail.analysis?.confidence" class="graph-meta-inline">
+                  · {{ confidenceLabel(detail.analysis.confidence) }}
+                  · {{ formatTime(detail.analysis?.createdAt) }}
+                </span>
               </div>
-
-              <div v-show="leftTab === 'relations'" class="left-tab-pane">
-                <TableScrollWrap v-slot="{ tableHeight }">
-                  <el-table
-                    :data="detail.relations || []"
-                    size="small"
-                    stripe
-                    :height="tableHeight"
-                    style="width: 100%"
-                  >
-                    <el-table-column prop="sourceTable" label="源表" :min-width="LINEAGE_REL_COL.sourceTable" show-overflow-tooltip />
-                    <el-table-column prop="sourceColumn" label="源列" :min-width="LINEAGE_REL_COL.sourceColumn" show-overflow-tooltip />
-                    <el-table-column label="" :width="LINEAGE_REL_COL.arrow">
-                      <template #default><span class="col-arrow">→</span></template>
-                    </el-table-column>
-                    <el-table-column prop="targetTable" label="目标表" :min-width="LINEAGE_REL_COL.targetTable" show-overflow-tooltip />
-                    <el-table-column prop="targetColumn" label="目标列" :min-width="LINEAGE_REL_COL.targetColumn" show-overflow-tooltip />
-                    <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType">
-                      <template #default="{ row }">
-                        <el-tag :type="relationTagType(row.relationType)" size="small">
-                          {{ row.relationType }}
-                        </el-tag>
-                      </template>
-                    </el-table-column>
-                    <el-table-column label="置信度" :width="LINEAGE_REL_COL.confidence">
-                      <template #default="{ row }">
-                        <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
-                        <span v-else>-</span>
-                      </template>
-                    </el-table-column>
-                    <el-table-column prop="parseSource" label="来源" :width="LINEAGE_REL_COL.parseSource">
-                      <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
-                    </el-table-column>
-                  </el-table>
-                </TableScrollWrap>
-              </div>
-
-              <div v-show="leftTab === 'schema'" class="left-tab-pane left-tab-pane--schema">
-                <el-empty v-if="!analysisId" description="无分析记录" :image-size="64" />
-                <SchemaSuggestionPanel
-                  v-else
-                  :analysis-id="analysisId"
-                  :active="leftTab === 'schema'"
-                />
+              <div class="graph-toolbar">
+                <el-button size="small" @click="handleRefreshGraph">
+                  <el-icon><Refresh /></el-icon> 刷新
+                </el-button>
+                <el-button size="small" @click="handleFitGraph">
+                  <el-icon><FullScreen /></el-icon> 自动布局
+                </el-button>
+                <el-dropdown trigger="click" @command="handleExportCommand">
+                  <el-button size="small" type="primary" :loading="exportingExcel">
+                    <el-icon><Download /></el-icon> 导出
+                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="excel">
+                        导出 Excel（明细 + 审计报告）
+                      </el-dropdown-item>
+                      <el-dropdown-item divided command="graph-png">
+                        导出图谱 · PNG（高清，兼容最好）
+                      </el-dropdown-item>
+                      <el-dropdown-item command="graph-jpeg">
+                        导出图谱 · JPEG（体积小，有损）
+                      </el-dropdown-item>
+                      <el-dropdown-item command="graph-svg">
+                        导出图谱 · SVG（矢量，可编辑）
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </div>
+            <div class="graph-body">
+              <el-alert
+                v-if="unlinkedAnalysisTables.length"
+                type="info"
+                :closable="false"
+                show-icon
+                class="graph-unlinked-alert"
+                :title="`有 ${unlinkedAnalysisTables.length} 张表未解析出字段级血缘关系，已在图谱中以灰色弱化展示；完整列表见「SQL 与明细」抽屉中的表节点 Tab`"
+              />
+              <LineageGraphG6
+                ref="graphRef"
+                fill
+                layout-mode="analysis"
+                :show-baseline-legend="(detail.ingestedTables || []).length > 0"
+                :nodes="detail.nodes || []"
+                :relations="detail.relations || []"
+                :baseline-nodes="detail.ingestedTables || []"
+              />
+            </div>
           </div>
-        </template>
+        </PageCard>
+      </div>
 
-        <!-- 右侧：冲突审核对比 + Copilot 或 血缘图谱 -->
-        <template #right>
-          <div v-if="showConflictRightPane" class="detail-right-conflict">
-            <HorizontalSplitPane
-              class="detail-right-conflict__outer"
-              :default-ratio="0.68"
-              :min-left="300"
-              :min-right="260"
-              storage-key="lineage-detail-copilot-split"
-            >
-              <template #left>
-                <VerticalSplitPane
-                  class="detail-right-conflict__split detail-right-split"
-                  :default-ratio="0.5"
-                  :min-top="160"
-                  :min-bottom="160"
-                  storage-key="lineage-detail-conflict-split"
-                >
-                  <template #top>
-                    <ConflictSideResultPanel
-                      title="解析引擎"
-                      :summary="detail.conflictReview?.parserSummary"
-                      :relations="detail.conflictReview?.parserRelations || []"
-                    />
-                  </template>
-                  <template #bottom>
-                    <div class="detail-right-conflict__bottom">
-                      <ConflictSideResultPanel
-                        class="detail-right-conflict__ai-panel"
-                        title="AI 分析"
-                        :summary="detail.conflictReview?.aiSummary"
-                        :relations="detail.conflictReview?.aiRelations || []"
-                      />
-                      <div v-if="reviewBlocked && detail.conflictReview" class="detail-review-footer">
-                        <el-input
-                          v-model="manualComment"
-                          type="textarea"
-                          :rows="2"
-                          placeholder="审核备注（可选）"
-                          size="small"
-                        />
-                        <div class="detail-review-footer__actions">
-                          <el-button
-                            size="small"
-                            type="primary"
-                            :loading="manualSubmitting"
-                            @click="submitManualResolve('PARSER')"
-                          >
-                            采纳解析器
-                          </el-button>
-                          <el-button
-                            size="small"
-                            type="success"
-                            :loading="manualSubmitting"
-                            @click="submitManualResolve('AI')"
-                          >
-                            采纳 AI
-                          </el-button>
-                          <el-button
-                            size="small"
-                            :loading="manualSubmitting"
-                            @click="submitManualResolve('REJECT')"
-                          >
-                            忽略冲突
-                          </el-button>
-                        </div>
-                      </div>
-                    </div>
-                  </template>
-                </VerticalSplitPane>
-              </template>
-              <template #right>
-                <AuditCopilotPanel :analysis-id="analysisId" />
-              </template>
-            </HorizontalSplitPane>
+      <ContextDrawer
+        v-model="detailDrawerOpen"
+        title="SQL 与明细"
+        size="min(92vw, 520px)"
+        storage-key="lineage-detail-sql-drawer-width"
+      >
+        <div class="detail-drawer-panel">
+          <div class="left-tabs">
+            <el-radio-group v-model="leftTab" size="small">
+              <el-radio-button value="sql">SQL 语句</el-radio-button>
+              <el-radio-button value="nodes">
+                表节点 ({{ detail.nodes?.length || 0 }})
+              </el-radio-button>
+              <el-radio-button value="relations">
+                字段关系 ({{ detail.relations?.length || 0 }})
+              </el-radio-button>
+              <el-radio-button value="schema" :disabled="!analysisId">智能建模</el-radio-button>
+              <el-radio-button v-if="detail.conflictReview" value="review">冲突审核</el-radio-button>
+            </el-radio-group>
           </div>
 
-          <div v-else class="detail-right-graph">
-            <el-card shadow="never" class="graph-card">
-              <template #header>
-                <div class="graph-header">
-                  <div class="graph-header__summary">
-                    <strong>血缘图谱</strong>
-                    <el-tooltip
-                      v-if="detail.analysis?.summary"
-                      :content="detail.analysis.summary"
-                      placement="bottom-start"
-                      :show-after="300"
-                    >
-                      <span class="graph-summary-inline">
-                        {{ detail.analysis.summary }}
-                      </span>
-                    </el-tooltip>
-                    <span v-if="detail.analysis?.confidence" class="graph-meta-inline">
-                      · {{ confidenceLabel(detail.analysis.confidence) }}
-                      · {{ formatTime(detail.analysis?.createdAt) }}
-                    </span>
-                  </div>
-                  <div class="graph-toolbar">
-                    <el-button size="small" @click="handleRefreshGraph">
-                      <el-icon><Refresh /></el-icon> 刷新
-                    </el-button>
-                    <el-button size="small" @click="handleFitGraph">
-                      <el-icon><FullScreen /></el-icon> 自动布局
-                    </el-button>
-                    <el-dropdown trigger="click" @command="handleExportCommand">
-                      <el-button size="small" type="primary" :loading="exportingExcel">
-                        <el-icon><Download /></el-icon> 导出
-                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                      </el-button>
-                      <template #dropdown>
-                        <el-dropdown-menu>
-                          <el-dropdown-item command="excel">
-                            导出 Excel（明细 + 审计报告）
-                          </el-dropdown-item>
-                          <el-dropdown-item divided command="graph-png">
-                            导出图谱 · PNG（高清，兼容最好）
-                          </el-dropdown-item>
-                          <el-dropdown-item command="graph-jpeg">
-                            导出图谱 · JPEG（体积小，有损）
-                          </el-dropdown-item>
-                          <el-dropdown-item command="graph-svg">
-                            导出图谱 · SVG（矢量，可编辑）
-                          </el-dropdown-item>
-                        </el-dropdown-menu>
-                      </template>
-                    </el-dropdown>
-                  </div>
-                </div>
-              </template>
-              <div class="graph-body">
+          <div class="left-tab-content">
+            <div v-show="leftTab === 'sql' || leftTab === 'review'" class="left-tab-pane">
+              <div v-if="sqlStats.charCount" class="sql-stats-bar">
+                <span class="sql-stats-text">共 {{ sqlStats.lineCount }} 行 / {{ sqlStats.charCount }} 字符</span>
+                <el-button size="small" @click="downloadSqlFile">
+                  <el-icon><Download /></el-icon>
+                  下载 SQL 文件
+                </el-button>
                 <el-alert
-                  v-if="unlinkedAnalysisTables.length"
-                  type="info"
+                  v-if="sqlExceedsAiLimit"
+                  type="warning"
                   :closable="false"
                   show-icon
-                  class="graph-unlinked-alert"
-                  :title="`有 ${unlinkedAnalysisTables.length} 张表未解析出字段级血缘关系，已在图谱中以灰色弱化展示；完整列表见左侧「表节点」Tab`"
-                />
-                <LineageGraphG6
-                  ref="graphRef"
-                  fill
-                  layout-mode="analysis"
-                  :show-baseline-legend="(detail.ingestedTables || []).length > 0"
-                  :nodes="detail.nodes || []"
-                  :relations="detail.relations || []"
-                  :baseline-nodes="detail.ingestedTables || []"
+                  title="当前 SQL 超过 AI 输入上限，分析时将被截断；可在系统设置 → AI 模型配置中调整"
+                  class="sql-limit-alert"
                 />
               </div>
-            </el-card>
+              <SqlCodeMirror
+                :sql="detail.analysis?.originalSql || ''"
+                dialect="postgresql"
+                title="原始 SQL"
+              />
+            </div>
+
+            <div v-show="leftTab === 'nodes'" class="left-tab-pane">
+              <TableScrollWrap v-slot="{ tableHeight }">
+                <el-table
+                  :data="detail.nodes || []"
+                  size="small"
+                  stripe
+                  :height="tableHeight"
+                  style="width: 100%"
+                >
+                  <el-table-column prop="tableName" label="表名" min-width="120" show-overflow-tooltip />
+                  <el-table-column prop="alias" label="别名" width="64" />
+                  <el-table-column prop="nodeType" label="类型" width="72">
+                    <template #default="{ row }">
+                      <el-tag :type="row.nodeType === 'source' ? '' : 'success'" size="small">
+                        {{ row.nodeType }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="置信度" width="80">
+                    <template #default="{ row }">
+                      <el-tag
+                        v-if="row.confidence"
+                        :color="confidenceColor(row.confidence)"
+                        size="small"
+                        style="color:#fff"
+                      >
+                        {{ confidenceLabel(row.confidence) }}
+                      </el-tag>
+                      <span v-else>-</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="columns" label="列" min-width="100" show-overflow-tooltip />
+                </el-table>
+              </TableScrollWrap>
+            </div>
+
+            <div v-show="leftTab === 'relations'" class="left-tab-pane">
+              <TableScrollWrap v-slot="{ tableHeight }">
+                <el-table
+                  :data="detail.relations || []"
+                  size="small"
+                  stripe
+                  :height="tableHeight"
+                  style="width: 100%"
+                >
+                  <el-table-column prop="sourceTable" label="源表" :min-width="LINEAGE_REL_COL.sourceTable" show-overflow-tooltip />
+                  <el-table-column prop="sourceColumn" label="源列" :min-width="LINEAGE_REL_COL.sourceColumn" show-overflow-tooltip />
+                  <el-table-column label="" :width="LINEAGE_REL_COL.arrow">
+                    <template #default><span class="col-arrow">→</span></template>
+                  </el-table-column>
+                  <el-table-column prop="targetTable" label="目标表" :min-width="LINEAGE_REL_COL.targetTable" show-overflow-tooltip />
+                  <el-table-column prop="targetColumn" label="目标列" :min-width="LINEAGE_REL_COL.targetColumn" show-overflow-tooltip />
+                  <el-table-column prop="relationType" label="类型" :width="LINEAGE_REL_COL.relationType">
+                    <template #default="{ row }">
+                      <el-tag :type="relationTagType(row.relationType)" size="small">
+                        {{ row.relationType }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="置信度" :width="LINEAGE_REL_COL.confidence">
+                    <template #default="{ row }">
+                      <span v-if="row.confidence">{{ confidenceLabel(row.confidence) }}</span>
+                      <span v-else>-</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="parseSource" label="来源" :width="LINEAGE_REL_COL.parseSource">
+                    <template #default="{ row }">{{ parseSourceLabel(row.parseSource) }}</template>
+                  </el-table-column>
+                </el-table>
+              </TableScrollWrap>
+            </div>
+
+            <div v-show="leftTab === 'schema'" class="left-tab-pane left-tab-pane--schema">
+              <el-empty v-if="!analysisId" description="无分析记录" :image-size="64" />
+              <SchemaSuggestionPanel
+                v-else
+                :analysis-id="analysisId"
+                :active="leftTab === 'schema'"
+              />
+            </div>
           </div>
-        </template>
-      </HorizontalSplitPane>
+        </div>
+      </ContextDrawer>
+
+      <ContextDrawer
+        v-model="copilotDrawerOpen"
+        title="审核 Copilot"
+        size="min(92vw, 420px)"
+        storage-key="lineage-detail-copilot-drawer-width"
+      >
+        <AuditCopilotPanel :analysis-id="analysisId" />
+      </ContextDrawer>
     </div>
   </PageShell>
 </template>
@@ -300,7 +296,8 @@ import {
   ArrowDown
 } from '@element-plus/icons-vue'
 import PageShell from '../components/layout/PageShell.vue'
-import HorizontalSplitPane from '../components/layout/HorizontalSplitPane.vue'
+import PageCard from '../components/layout/PageCard.vue'
+import ContextDrawer from '../components/layout/ContextDrawer.vue'
 import VerticalSplitPane from '../components/layout/VerticalSplitPane.vue'
 import TableScrollWrap from '../components/layout/TableScrollWrap.vue'
 import SqlCodeMirror from '../components/common/SqlCodeMirror.vue'
@@ -330,6 +327,8 @@ const graphRef = ref(null)
 const leftTab = ref('sql')
 const manualComment = ref('')
 const manualSubmitting = ref(false)
+const detailDrawerOpen = ref(false)
+const copilotDrawerOpen = ref(false)
 
 const AI_MAX_INPUT_SQL_LENGTH_DEFAULT = 20000
 
@@ -360,6 +359,11 @@ const reviewBlocked = computed(() => {
 /** 右侧展示冲突对比（待审或处于冲突审核 Tab） */
 const showConflictRightPane = computed(() => {
   return reviewBlocked.value || leftTab.value === 'review'
+})
+
+/** 冲突模式下展示 Copilot 入口 */
+const showCopilotEntry = computed(() => {
+  return !!detail.value?.conflictReview && showConflictRightPane.value
 })
 
 /** 未出现在字段关系中的表（含基线），用于图谱提示 */
@@ -708,20 +712,46 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  gap: var(--card-gap, 16px);
 }
 
-.detail-split {
+.detail-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.detail-main {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.detail-left-panel {
+.detail-graph-main,
+.detail-conflict-main {
+  flex: 1;
+  min-height: 0;
+  padding: 12px !important;
+}
+
+.graph-card-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-drawer-panel {
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 4px 8px 0;
 }
 
 .left-tabs {
@@ -750,24 +780,10 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 
-.detail-right-conflict,
-.detail-right-graph {
-  height: 100%;
-  min-height: 0;
-  padding-left: 4px;
-  display: flex;
-  flex-direction: column;
-}
-
-.detail-right-conflict__outer {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-}
-
 .detail-right-conflict__split {
   flex: 1;
   min-height: 0;
+  height: 100%;
 }
 
 .detail-right-conflict__bottom {
@@ -803,10 +819,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.detail-right-graph .graph-card {
-  height: 100%;
 }
 
 .graph-header__summary {
@@ -861,90 +873,13 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.detail-right-top {
-  height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-left: 4px;
-}
-
-.detail-right-bottom {
-  height: 100%;
-  min-height: 0;
-  padding-left: 4px;
-}
-
-.detail-right-bottom--blocked {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
-}
-
-.summary-card {
-  flex-shrink: 0;
-}
-
-.summary-card :deep(.el-card__body) {
-  padding-top: 8px;
-  padding-bottom: 12px;
-}
-
-.summary-text {
-  margin: 0 0 8px;
-  line-height: 1.6;
-}
-
-.summary-meta {
-  margin: 0;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.graph-card {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.review-card {
-  flex-shrink: 0;
-}
-
-.review-collapse {
-  flex-shrink: 0;
-}
-
-.review-collapse :deep(.el-collapse-item__header) {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.review-link-hint {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.graph-card :deep(.el-card__body) {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding-top: 0;
-}
-
 .graph-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .graph-toolbar {
