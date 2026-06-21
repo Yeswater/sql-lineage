@@ -12,8 +12,6 @@
       </el-main>
     </el-container>
 
-    <StatusBar />
-
     <AIChatWidget v-if="!isAiWorkspaceRoute" :analysis-id="currentAnalysisId" />
   </el-container>
 </template>
@@ -23,7 +21,6 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import TopBar from '../components/layout/TopBar.vue'
 import SidebarNav from '../components/layout/SidebarNav.vue'
-import StatusBar from '../components/layout/StatusBar.vue'
 import AIChatWidget from '../components/AIChatWidget.vue'
 import { useAnalysisStore } from '../stores/analysisStore'
 

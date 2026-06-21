@@ -32,7 +32,7 @@
         待审核 {{ health.pendingReview }}
       </span>
       <!-- 待重试计数 -->
-      <span v-if="health.pendingRetry > 0" class="status-badge warning" @click="goTo('/ops?tab=error-logs')">
+      <span v-if="health.pendingRetry > 0" class="status-badge warning" @click="goTo('/ops/error-logs')">
         待重试 {{ health.pendingRetry }}
       </span>
       <!-- 队列积压 -->

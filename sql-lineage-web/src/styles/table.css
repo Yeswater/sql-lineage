@@ -1,20 +1,21 @@
-/* ==========================================
-   SQL 血缘分析平台 — 表格统一样式
-   规范要求：表头居中 · 内容居左 · 列宽自适应
-   ========================================== */
+/**
+ * SQL 血缘分析平台 — 表格统一样式
+ * 艺术品级：轻表头 · 舒适行高 · 克制悬浮 · 无边框极简
+ */
 
-/* ---------- 表头样式：居中、加粗、浅灰底 ---------- */
+/* ── 表头：轻量、居中 ── */
 .el-table thead th {
-  text-align: center !important;
-  font-weight: 600;
+  text-align: var(--table-header-text-align, center) !important;
+  font-weight: 500;
   font-size: 13px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-primary, #303133);
+  background: var(--table-head-bg, #f8f9fa);
+  color: var(--color-text-secondary);
   padding: 10px 0;
+  border-bottom: 1px solid var(--color-border-light);
 }
 
 .el-table thead th .cell {
-  text-align: center !important;
+  text-align: var(--table-header-text-align, center) !important;
   font-size: 13px;
   line-height: 1.4;
   word-break: keep-all;
@@ -23,41 +24,46 @@
   padding-right: 12px;
 }
 
-/* ---------- 表体样式：内容居左、舒适间距 ---------- */
+/* ── 表体：居左、固定 44px 行高 ── */
 .el-table tbody td {
-  text-align: left !important;
-  padding: 8px 0;
+  text-align: var(--table-body-text-align, left) !important;
+  padding: 0 !important;
+  height: var(--table-row-height, 44px);
 }
 
 .el-table tbody td .cell {
-  text-align: left !important;
-  font-size: 13px;
-  line-height: 1.5;
+  text-align: var(--table-body-text-align, left) !important;
+  font-size: var(--font-body, 14px);
+  font-weight: var(--font-body-weight, 400);
+  line-height: var(--table-row-height, 44px);
   white-space: nowrap;
   word-break: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding-left: 12px;
   padding-right: 12px;
 }
 
-/* 仅长文本列显式加 class="cell-wrap" 时允许换行 */
+/* 换行长文本 */
 .el-table tbody td .cell.cell-wrap {
   white-space: normal;
   word-break: break-word;
 }
 
-/* 数值类列可在列上单独加 class="text-right" */
+/* 数值右对齐 + 等宽数字 */
 .el-table tbody td.text-right .cell,
 .el-table tbody td .cell.text-right {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
 }
 
+/* 居中列 */
 .el-table tbody td.text-center .cell,
 .el-table tbody td .cell.text-center {
   text-align: center !important;
 }
 
-/* ---------- 嵌入面板：按内容收缩，避免宽屏下中间空荡 ---------- */
+/* ── 适配面板 ── */
 .el-table.el-table--content-fit {
   width: auto !important;
   max-width: 100%;
@@ -68,28 +74,23 @@
   width: auto !important;
 }
 
-/* ---------- 边框：仅下边框（极简风格） ---------- */
+/* ── 去除默认伪边框 ── */
 .el-table::before {
   display: none;
 }
 
-.el-table--border {
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-/* ---------- 斑马条纹：极浅色 ---------- */
+/* ── 斑马纹：极浅 ── */
 .el-table--striped .el-table__body tr.el-table__row--striped td {
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: #fafbfc;
 }
 
+/* ── 悬浮行：极浅蓝，克制不突兀 ── */
 .el-table__body tr:hover > td {
-  background-color: var(--el-color-primary-light-9, #ecf5ff) !important;
-  transition: background-color 0.15s ease;
+  background-color: rgba(59, 130, 246, 0.04) !important;
+  transition: background-color 150ms var(--ease-out);
 }
 
-/* ---------- 操作列横向按钮组 ---------- */
+/* ── 操作列按钮 ── */
 .el-table .cell > .el-button-group,
 .el-table .cell > .el-button + .el-button {
   margin-left: 0;
@@ -100,30 +101,39 @@
   font-size: 13px;
 }
 
-/* ---------- 紧凑模式（size="small"） ---------- */
-.el-table--small thead th {
-  padding: 8px 0;
+/* ── 紧凑模式：与全局 44px 行高对齐 ── */
+.el-table.el-table--small thead th {
+  padding: 0 !important;
+  height: 36px;
 }
 
-.el-table--small tbody td {
-  padding: 6px 0;
+.el-table.el-table--small thead th .cell {
+  line-height: 36px;
+  padding-left: 12px;
+  padding-right: 12px;
 }
 
-.el-table--small thead th .cell,
-.el-table--small tbody td .cell {
-  padding-left: 10px;
-  padding-right: 10px;
+.el-table.el-table--small tbody td {
+  padding: 0 !important;
+  height: var(--table-row-height, 44px);
 }
 
-/* ---------- 固定列阴影 ---------- */
+.el-table.el-table--small tbody td .cell {
+  line-height: var(--table-row-height, 44px);
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* ── 固定列阴影 ── */
 .el-table__fixed-right::before,
 .el-table__fixed::before {
-  background-color: var(--el-border-color-lighter, #e4e7ed);
+  background-color: var(--color-border-light);
 }
 
-/* ---------- 表内标签和按钮间距 ---------- */
+/* ── 标签与按钮间距 ── */
 .el-table .cell .el-tag {
   margin-right: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .el-table .cell .el-tag + .el-tag,
@@ -131,31 +141,52 @@
   margin-left: 4px;
 }
 
-/* ---------- 空状态 ---------- */
+/* ── 空状态 ── */
 .el-table__empty-block {
   min-height: 120px;
 }
 
 .el-table__empty-text {
   font-size: 13px;
-  color: var(--el-text-color-placeholder, #c0c4cc);
+  color: var(--color-text-muted);
 }
 
-/* ---------- 箭头分隔（源→目标） ---------- */
+/* ── 箭头分隔 ── */
 .el-table .col-arrow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--color-text-muted);
   font-size: 14px;
   user-select: none;
 }
 
-/* ---------- 暗色模式适配 ---------- */
+/* ── 表格按钮 :active 反馈 ── */
+.el-table .cell .el-button:not(.is-disabled):active {
+  transform: scale(0.97);
+  transition: transform 160ms var(--ease-out);
+}
+
+/* ── 暗色模式 ── */
 html.dark .el-table thead th {
-  background: var(--el-fill-color-lighter, #1d1e1f);
+  background: #1d1e1f;
 }
 
 html.dark .el-table__body tr:hover > td {
-  background-color: var(--el-color-primary-light-8, #18222c) !important;
+  background-color: rgba(59, 130, 246, 0.08) !important;
+}
+
+/* ── 表格溢出预览：限制长文本 tooltip 尺寸 ── */
+.el-popper.table-cell-tooltip {
+  max-width: min(480px, calc(100vw - var(--sidebar-width, 220px) - 48px));
+}
+
+.el-popper.table-cell-tooltip .el-tooltip__content {
+  max-width: min(480px, calc(100vw - var(--sidebar-width, 220px) - 48px));
+  max-height: min(280px, 40vh);
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  text-align: left;
 }

@@ -11,6 +11,7 @@ import { setupHasPermi } from './directives/hasPermi'
 import './styles/variables.css'
 import './styles/dark.css'
 import './styles/table.css'
+import './styles/page-ui.css'
 import './styles/ali-hub.css'
 
 const app = createApp(App)

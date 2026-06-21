@@ -1,0 +1,211 @@
+/**
+ * 全站页面 UI 统一规范（艺术品级 · US924 / US925 / US926）
+ * 克制、轻盈：卡片无边框无阴影，标题轻量，间距 8px 节奏
+ */
+
+:root {
+  /* ── 圆角（克制）── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* ── 字体层级（轻量化）── */
+  --font-page-title: 18px;
+  --font-page-title-weight: 500;
+  --font-section-title: 15px;
+  --font-section-weight: 500;
+  --font-body: 14px;
+  --font-body-weight: 400;
+  --font-hint: 12px;
+
+  /* ── 卡片与间距（8px 节奏）── */
+  --card-padding: 16px;
+  --card-gap: 16px;
+  --card-bg: var(--color-bg-primary, #fff);
+
+  /* ── 控件 ── */
+  --control-height: 32px;
+  --table-row-height: 44px;
+  --table-head-bg: #f8f9fa;
+}
+
+/* ── 内容卡片：仅底色，无边框无阴影 ── */
+.page-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--card-bg);
+  border-radius: var(--radius-md);
+  padding: var(--card-padding);
+}
+
+.page-card + .page-card {
+  margin-top: var(--card-gap);
+}
+
+.page-card__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 页面标题行 ── */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  min-height: var(--control-height);
+  margin-bottom: var(--card-gap);
+}
+
+.page-header__title {
+  margin: 0;
+  font-size: var(--font-page-title);
+  font-weight: var(--font-page-title-weight);
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  text-wrap: balance;
+}
+
+.page-header__subtitle {
+  margin: 4px 0 0;
+  font-size: var(--font-hint);
+  font-weight: var(--font-body-weight);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.page-header__left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── 筛选栏 ── */
+.filter-bar {
+  flex-shrink: 0;
+  margin-bottom: var(--card-gap);
+}
+
+.filter-bar__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.filter-bar__toggle {
+  font-size: var(--font-hint);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 150ms var(--ease-out);
+}
+
+.filter-bar__toggle:hover {
+  color: var(--color-accent);
+}
+
+.filter-bar__panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f5f6f8;
+  border-radius: var(--radius-md);
+}
+
+.filter-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ── 统一控件高度 ── */
+.page-header .el-button,
+.filter-bar .el-button {
+  height: var(--control-height);
+  transition: transform 160ms var(--ease-out);
+}
+
+.page-header .el-button:not(.is-disabled):active,
+.filter-bar .el-button:not(.is-disabled):active {
+  transform: scale(0.97);
+}
+
+/* ── 空状态 ── */
+.app-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  min-height: 160px;
+}
+
+.app-empty__icon {
+  font-size: 40px;
+  color: var(--color-text-muted);
+  margin-bottom: 12px;
+  opacity: 0.5;
+}
+
+.app-empty__text {
+  font-size: var(--font-body);
+  color: var(--color-text-secondary);
+  margin: 0 0 12px;
+}
+
+/* ── 交互反馈 ── */
+.page-card .el-button:not(.is-disabled):hover,
+.page-header .el-button:not(.is-disabled):hover {
+  transition: background-color 150ms var(--ease-out),
+              border-color 150ms var(--ease-out),
+              color 150ms var(--ease-out);
+}
+
+/* ── 取消 Element Plus 全局 card 默认样式 ── */
+.el-card {
+  box-shadow: none !important;
+  border: none !important;
+}
+
+/* ── 暗色模式 ── */
+html.dark {
+  --table-head-bg: #1d1e1f;
+  --card-bg: #141414;
+  --color-bg-page: #0f0f0f;
+}
+
+.page-card--table-content-fit :deep(.el-table) {
+  width: auto !important;
+  max-width: 100%;
+}
+
+/* ── 无障碍：尊重系统动效偏好 ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

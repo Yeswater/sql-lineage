@@ -80,8 +80,8 @@ onBeforeUnmount(() => {
 .topbar {
   display: flex;
   align-items: center;
-  height: 48px;
-  padding: 0 12px;
+  height: var(--topbar-height, 56px);
+  padding: 0 16px;
   background: var(--color-bg-topbar);
   color: var(--color-shell-text);
   border-bottom: 1px solid var(--color-shell-border);
@@ -131,7 +131,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  height: var(--control-height, 32px);
+  padding: 0 12px;
   background: var(--color-bg-secondary);
   border-radius: 6px;
   color: var(--color-shell-text-muted);

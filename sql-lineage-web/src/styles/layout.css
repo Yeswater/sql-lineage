@@ -1,12 +1,12 @@
-/* ==========================================
-   SQL 血缘分析平台 — 三段式布局样式变量
-   ========================================== */
+/**
+ * SQL 血缘分析平台 — 三段式布局
+ * 无边框层级区分 · 8px 节奏 · 极简壳层
+ */
 
 :root {
   --sidebar-width: 220px;
   --sidebar-width-collapsed: 64px;
-  --topbar-height: 48px;
-  --statusbar-height: 32px;
+  --topbar-height: 56px;
 }
 
 html, body, #app {
@@ -19,11 +19,10 @@ html, body, #app {
 html,
 .topbar,
 .sidebar-container,
-.layout-main,
-.statusbar {
-  transition: background-color var(--transition-normal, 0.3s ease),
-              color var(--transition-normal, 0.3s ease),
-              border-color var(--transition-normal, 0.3s ease);
+.layout-main {
+  transition: background-color var(--transition-normal),
+              color var(--transition-normal),
+              border-color var(--transition-normal);
 }
 
 .layout-main {
@@ -33,7 +32,7 @@ html,
   min-height: 0;
   overflow: hidden;
   padding: 16px;
-  background: var(--color-bg-secondary, #f1f5f9);
+  background: var(--color-bg-page, #f7f8fa);
 }
 
 .layout-main-inner {
@@ -61,7 +60,7 @@ html,
 
 .page-shell__breadcrumb {
   flex-shrink: 0;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .page-shell__header {
@@ -92,6 +91,8 @@ html,
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .page-shell__table-footer {
@@ -99,6 +100,7 @@ html,
   padding-top: 12px;
 }
 
+/* ── 设置中心布局：无边框，仅底色区分 ── */
 .settings-layout {
   height: 100%;
   min-height: 0;
@@ -110,16 +112,12 @@ html,
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 16px;
   overflow: hidden;
 }
 
 .settings-layout__nav {
-  width: 200px;
+  width: 188px;
   flex-shrink: 0;
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  border-radius: 8px;
-  background: var(--el-bg-color, #fff);
   padding: 8px 0;
   overflow-y: auto;
 }
@@ -129,10 +127,10 @@ html,
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  border-radius: 8px;
-  background: var(--el-bg-color, #fff);
+  background: var(--color-bg-primary, #fff);
+  border-radius: var(--radius-md);
   padding: 16px;
+  margin-left: 12px;
 }
 
 .settings-layout__menu {
