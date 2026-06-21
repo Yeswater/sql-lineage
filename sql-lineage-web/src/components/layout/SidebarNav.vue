@@ -90,6 +90,32 @@ const currentRoute = computed(() => route.path)
   background: rgba(64, 158, 255, 0.1);
 }
 
+.sidebar-menu :deep(.el-menu--inline) {
+  background: transparent;
+}
+
+.sidebar-menu :deep(.el-sub-menu .el-menu) {
+  background: transparent;
+}
+
+.sidebar-menu :deep(.el-menu--inline .el-menu-item) {
+  background: transparent;
+  min-width: auto;
+}
+
+.sidebar-menu :deep(.el-menu--inline .el-menu-item.is-active) {
+  background: rgba(64, 158, 255, 0.12);
+}
+
+.sidebar-menu :deep(.el-sub-menu__title) {
+  color: var(--color-shell-text-muted-on-deep);
+}
+
+.sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title),
+.sidebar-menu :deep(.el-sub-menu.is-opened > .el-sub-menu__title) {
+  color: var(--color-shell-text-on-deep);
+}
+
 .sidebar-menu.el-menu--collapse :deep(.el-menu-item) {
   padding: 0 12px;
 }

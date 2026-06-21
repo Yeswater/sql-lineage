@@ -55,7 +55,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                 new LambdaQueryWrapper<SysApiKeyEntity>()
                         .eq(SysApiKeyEntity::getApiKeyHash, hash)
                         .eq(SysApiKeyEntity::getStatus, CommonStatusEnum.ACTIVE.name()));
-        if (entity != null) {
+        if (entity != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             LoginUser apiUser = new LoginUser(0L, null, "api-key:" + entity.getKeyName(), "",
                     Collections.emptySet(), Collections.singleton("api_key"), true);
             UsernamePasswordAuthenticationToken authentication =

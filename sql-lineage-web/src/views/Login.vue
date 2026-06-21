@@ -89,7 +89,7 @@ async function handleLogin() {
     await auth.fetchInfo()
     await auth.generateRoutes(router)
     const redirect = (route.query.redirect as string) || '/'
-    router.replace(redirect)
+    await router.replace(redirect)
     ElMessage.success('登录成功')
   } catch {
     /* 错误已由 request 拦截器提示 */

@@ -21,7 +21,6 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String SQLLINEAGE_API_PREFIX = "/api/v1/sqllineage/";
 
     private final JwtTokenProvider jwtTokenProvider;
     private final UserDetailsServiceImpl userDetailsService;
@@ -34,8 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.startsWith(SQLLINEAGE_API_PREFIX)
-                || path.equals("/api/v1/auth/login")
+        return path.equals("/api/v1/auth/login")
                 || path.startsWith("/actuator/health");
     }
 
