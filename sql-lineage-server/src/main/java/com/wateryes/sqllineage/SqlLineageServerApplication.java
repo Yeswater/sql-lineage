@@ -13,7 +13,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication(scanBasePackages = "com.wateryes.sqllineage")
 @MapperScan(basePackages = {
     "com.wateryes.sqllineage.infrastructure.persistence.mapper",
-    "com.wateryes.sqllineage.infrastructure.ai.persistence.mapper"
+    "com.wateryes.sqllineage.infrastructure.ai.persistence.mapper",
+    "com.wateryes.sqllineage.infrastructure.iam.persistence.mapper"
 })
 @EnableScheduling
 public class SqlLineageServerApplication {

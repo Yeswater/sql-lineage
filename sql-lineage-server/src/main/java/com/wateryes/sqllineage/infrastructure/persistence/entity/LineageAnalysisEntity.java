@@ -65,6 +65,14 @@ public class LineageAnalysisEntity {
     @TableField("datasource_id")
     private Long datasourceId;
 
+    /** 创建人用户 ID */
+    @TableField("create_by")
+    private Long createBy;
+
+    /** 所属部门 ID */
+    @TableField("dept_id")
+    private Long deptId;
+
     /** 传统解析器原始输出（审计用） */
     @TableField("parser_raw_json")
     private String parserRawJson;

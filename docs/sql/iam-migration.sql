@@ -1,0 +1,446 @@
+-- ============================================================
+-- 阶段 8：IAM + AI 模型管理表结构迁移
+-- 执行：psql -U lineage -d sql_lineage -f docs/sql/iam-migration.sql
+-- ============================================================
+
+BEGIN;
+
+SET search_path TO lineage, public;
+
+-- ------------------------------------------------------------
+-- 部门表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.sys_dept (
+    id              BIGSERIAL       PRIMARY KEY,
+    parent_id       BIGINT          NOT NULL DEFAULT 0,
+    ancestors       VARCHAR(512)    NOT NULL DEFAULT '',
+    dept_name       VARCHAR(64)     NOT NULL,
+    order_num       INTEGER         NOT NULL DEFAULT 0,
+    leader          VARCHAR(64),
+    phone           VARCHAR(32),
+    email           VARCHAR(128),
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE lineage.sys_dept IS '部门表：组织架构树';
+COMMENT ON COLUMN lineage.sys_dept.id IS '部门 ID';
+COMMENT ON COLUMN lineage.sys_dept.parent_id IS '父部门 ID，根为 0';
+COMMENT ON COLUMN lineage.sys_dept.ancestors IS '祖级列表，逗号分隔';
+COMMENT ON COLUMN lineage.sys_dept.dept_name IS '部门名称';
+COMMENT ON COLUMN lineage.sys_dept.order_num IS '显示顺序';
+COMMENT ON COLUMN lineage.sys_dept.leader IS '负责人';
+COMMENT ON COLUMN lineage.sys_dept.phone IS '联系电话';
+COMMENT ON COLUMN lineage.sys_dept.email IS '邮箱';
+COMMENT ON COLUMN lineage.sys_dept.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_dept.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_dept.updated_at IS '最后更新时间';
+
+-- ------------------------------------------------------------
+-- 岗位表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.sys_post (
+    id              BIGSERIAL       PRIMARY KEY,
+    post_code       VARCHAR(64)     NOT NULL,
+    post_name       VARCHAR(64)     NOT NULL,
+    order_num       INTEGER         NOT NULL DEFAULT 0,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_post_code UNIQUE (post_code)
+);
+
+COMMENT ON TABLE lineage.sys_post IS '岗位表';
+COMMENT ON COLUMN lineage.sys_post.id IS '岗位 ID';
+COMMENT ON COLUMN lineage.sys_post.post_code IS '岗位编码';
+COMMENT ON COLUMN lineage.sys_post.post_name IS '岗位名称';
+COMMENT ON COLUMN lineage.sys_post.order_num IS '显示顺序';
+COMMENT ON COLUMN lineage.sys_post.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_post.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_post.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_post.updated_at IS '最后更新时间';
+
+-- ------------------------------------------------------------
+-- 用户表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.sys_user (
+    id              BIGSERIAL       PRIMARY KEY,
+    dept_id         BIGINT,
+    username        VARCHAR(64)     NOT NULL,
+    nick_name       VARCHAR(64)     NOT NULL DEFAULT '',
+    password        VARCHAR(128)    NOT NULL,
+    email           VARCHAR(128),
+    phone           VARCHAR(32),
+    avatar          VARCHAR(256),
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    login_ip        VARCHAR(64),
+    login_date      TIMESTAMP,
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_user_username UNIQUE (username)
+);
+
+COMMENT ON TABLE lineage.sys_user IS '系统用户表';
+COMMENT ON COLUMN lineage.sys_user.id IS '用户 ID';
+COMMENT ON COLUMN lineage.sys_user.dept_id IS '所属部门 ID';
+COMMENT ON COLUMN lineage.sys_user.username IS '登录账号';
+COMMENT ON COLUMN lineage.sys_user.nick_name IS '用户昵称';
+COMMENT ON COLUMN lineage.sys_user.password IS 'BCrypt 加密密码';
+COMMENT ON COLUMN lineage.sys_user.email IS '邮箱';
+COMMENT ON COLUMN lineage.sys_user.phone IS '手机号';
+COMMENT ON COLUMN lineage.sys_user.avatar IS '头像地址';
+COMMENT ON COLUMN lineage.sys_user.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_user.login_ip IS '最后登录 IP';
+COMMENT ON COLUMN lineage.sys_user.login_date IS '最后登录时间';
+COMMENT ON COLUMN lineage.sys_user.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_user.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_user.updated_at IS '最后更新时间';
+
+-- ------------------------------------------------------------
+-- 角色表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.sys_role (
+    id                      BIGSERIAL       PRIMARY KEY,
+    role_name               VARCHAR(64)     NOT NULL,
+    role_key                VARCHAR(64)     NOT NULL,
+    order_num               INTEGER         NOT NULL DEFAULT 0,
+    data_scope              VARCHAR(16)     NOT NULL DEFAULT 'ALL',
+    menu_check_strictly     BOOLEAN         NOT NULL DEFAULT TRUE,
+    status                  VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark                  VARCHAR(256),
+    created_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_role_key UNIQUE (role_key)
+);
+
+COMMENT ON TABLE lineage.sys_role IS '角色表';
+COMMENT ON COLUMN lineage.sys_role.id IS '角色 ID';
+COMMENT ON COLUMN lineage.sys_role.role_name IS '角色名称';
+COMMENT ON COLUMN lineage.sys_role.role_key IS '角色权限字符';
+COMMENT ON COLUMN lineage.sys_role.order_num IS '显示顺序';
+COMMENT ON COLUMN lineage.sys_role.data_scope IS '数据范围：ALL/CUSTOM/DEPT/DEPT_AND_CHILD/SELF';
+COMMENT ON COLUMN lineage.sys_role.menu_check_strictly IS '菜单树父子是否关联';
+COMMENT ON COLUMN lineage.sys_role.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_role.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_role.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_role.updated_at IS '最后更新时间';
+
+-- ------------------------------------------------------------
+-- 菜单权限表
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lineage.sys_menu (
+    id              BIGSERIAL       PRIMARY KEY,
+    parent_id       BIGINT          NOT NULL DEFAULT 0,
+    menu_name       VARCHAR(64)     NOT NULL,
+    order_num       INTEGER         NOT NULL DEFAULT 0,
+    path            VARCHAR(256),
+    component       VARCHAR(256),
+    query_param     VARCHAR(256),
+    menu_type       VARCHAR(1)      NOT NULL DEFAULT 'C',
+    visible         BOOLEAN         NOT NULL DEFAULT TRUE,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    perms           VARCHAR(128),
+    icon            VARCHAR(64),
+    is_frame        BOOLEAN         NOT NULL DEFAULT FALSE,
+    is_cache        BOOLEAN         NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE lineage.sys_menu IS '菜单与按钮权限表';
+COMMENT ON COLUMN lineage.sys_menu.id IS '菜单 ID';
+COMMENT ON COLUMN lineage.sys_menu.parent_id IS '父菜单 ID';
+COMMENT ON COLUMN lineage.sys_menu.menu_name IS '菜单名称';
+COMMENT ON COLUMN lineage.sys_menu.order_num IS '显示顺序';
+COMMENT ON COLUMN lineage.sys_menu.path IS '路由地址';
+COMMENT ON COLUMN lineage.sys_menu.component IS '组件路径';
+COMMENT ON COLUMN lineage.sys_menu.query_param IS '路由参数';
+COMMENT ON COLUMN lineage.sys_menu.menu_type IS '类型：M 目录 / C 菜单 / F 按钮';
+COMMENT ON COLUMN lineage.sys_menu.visible IS '是否显示';
+COMMENT ON COLUMN lineage.sys_menu.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_menu.perms IS '权限标识';
+COMMENT ON COLUMN lineage.sys_menu.icon IS '菜单图标';
+COMMENT ON COLUMN lineage.sys_menu.is_frame IS '是否外链';
+COMMENT ON COLUMN lineage.sys_menu.is_cache IS '是否缓存';
+COMMENT ON COLUMN lineage.sys_menu.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_menu.updated_at IS '最后更新时间';
+
+-- 关联表
+CREATE TABLE IF NOT EXISTS lineage.sys_user_role (
+    user_id         BIGINT          NOT NULL,
+    role_id         BIGINT          NOT NULL,
+    PRIMARY KEY (user_id, role_id)
+);
+COMMENT ON TABLE lineage.sys_user_role IS '用户与角色关联表';
+COMMENT ON COLUMN lineage.sys_user_role.user_id IS '用户 ID';
+COMMENT ON COLUMN lineage.sys_user_role.role_id IS '角色 ID';
+
+CREATE TABLE IF NOT EXISTS lineage.sys_user_post (
+    user_id         BIGINT          NOT NULL,
+    post_id         BIGINT          NOT NULL,
+    PRIMARY KEY (user_id, post_id)
+);
+COMMENT ON TABLE lineage.sys_user_post IS '用户与岗位关联表';
+COMMENT ON COLUMN lineage.sys_user_post.user_id IS '用户 ID';
+COMMENT ON COLUMN lineage.sys_user_post.post_id IS '岗位 ID';
+
+CREATE TABLE IF NOT EXISTS lineage.sys_role_menu (
+    role_id         BIGINT          NOT NULL,
+    menu_id         BIGINT          NOT NULL,
+    PRIMARY KEY (role_id, menu_id)
+);
+COMMENT ON TABLE lineage.sys_role_menu IS '角色与菜单关联表';
+COMMENT ON COLUMN lineage.sys_role_menu.role_id IS '角色 ID';
+COMMENT ON COLUMN lineage.sys_role_menu.menu_id IS '菜单 ID';
+
+CREATE TABLE IF NOT EXISTS lineage.sys_role_dept (
+    role_id         BIGINT          NOT NULL,
+    dept_id         BIGINT          NOT NULL,
+    PRIMARY KEY (role_id, dept_id)
+);
+COMMENT ON TABLE lineage.sys_role_dept IS '角色与部门关联表（自定义数据权限）';
+COMMENT ON COLUMN lineage.sys_role_dept.role_id IS '角色 ID';
+COMMENT ON COLUMN lineage.sys_role_dept.dept_id IS '部门 ID';
+
+-- 字典
+CREATE TABLE IF NOT EXISTS lineage.sys_dict_type (
+    id              BIGSERIAL       PRIMARY KEY,
+    dict_name       VARCHAR(64)     NOT NULL,
+    dict_type       VARCHAR(64)     NOT NULL,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_dict_type UNIQUE (dict_type)
+);
+COMMENT ON TABLE lineage.sys_dict_type IS '字典类型表';
+COMMENT ON COLUMN lineage.sys_dict_type.id IS '字典类型 ID';
+COMMENT ON COLUMN lineage.sys_dict_type.dict_name IS '字典名称';
+COMMENT ON COLUMN lineage.sys_dict_type.dict_type IS '字典类型标识';
+COMMENT ON COLUMN lineage.sys_dict_type.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_dict_type.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_dict_type.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_dict_type.updated_at IS '最后更新时间';
+
+CREATE TABLE IF NOT EXISTS lineage.sys_dict_data (
+    id              BIGSERIAL       PRIMARY KEY,
+    dict_type       VARCHAR(64)     NOT NULL,
+    dict_label      VARCHAR(64)     NOT NULL,
+    dict_value      VARCHAR(64)     NOT NULL,
+    order_num       INTEGER         NOT NULL DEFAULT 0,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.sys_dict_data IS '字典数据表';
+COMMENT ON COLUMN lineage.sys_dict_data.id IS '字典数据 ID';
+COMMENT ON COLUMN lineage.sys_dict_data.dict_type IS '字典类型标识';
+COMMENT ON COLUMN lineage.sys_dict_data.dict_label IS '字典标签';
+COMMENT ON COLUMN lineage.sys_dict_data.dict_value IS '字典键值';
+COMMENT ON COLUMN lineage.sys_dict_data.order_num IS '显示顺序';
+COMMENT ON COLUMN lineage.sys_dict_data.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_dict_data.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_dict_data.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_dict_data.updated_at IS '最后更新时间';
+
+-- AI 模型
+CREATE TABLE IF NOT EXISTS lineage.ai_model (
+    id              BIGSERIAL       PRIMARY KEY,
+    model_name      VARCHAR(128)    NOT NULL,
+    provider        VARCHAR(32)     NOT NULL,
+    base_url        VARCHAR(256)    NOT NULL,
+    api_key_enc     VARCHAR(512)    NOT NULL DEFAULT '',
+    model_code      VARCHAR(128)    NOT NULL,
+    temperature     NUMERIC(4,2)    NOT NULL DEFAULT 0.10,
+    max_tokens      INTEGER         NOT NULL DEFAULT 4096,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.ai_model IS 'AI 大模型配置表';
+COMMENT ON COLUMN lineage.ai_model.id IS '模型 ID';
+COMMENT ON COLUMN lineage.ai_model.model_name IS '展示名称';
+COMMENT ON COLUMN lineage.ai_model.provider IS '提供商：OPENAI_COMPAT 等';
+COMMENT ON COLUMN lineage.ai_model.base_url IS 'API 基础地址';
+COMMENT ON COLUMN lineage.ai_model.api_key_enc IS '加密后的 API Key';
+COMMENT ON COLUMN lineage.ai_model.model_code IS '模型编码（如 deepseek-v4-flash）';
+COMMENT ON COLUMN lineage.ai_model.temperature IS '温度参数';
+COMMENT ON COLUMN lineage.ai_model.max_tokens IS '最大 Token';
+COMMENT ON COLUMN lineage.ai_model.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.ai_model.remark IS '备注';
+COMMENT ON COLUMN lineage.ai_model.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.ai_model.updated_at IS '最后更新时间';
+
+CREATE TABLE IF NOT EXISTS lineage.ai_model_scenario (
+    id              BIGSERIAL       PRIMARY KEY,
+    scenario        VARCHAR(32)     NOT NULL,
+    model_id        BIGINT          NOT NULL REFERENCES lineage.ai_model(id),
+    priority        INTEGER         NOT NULL DEFAULT 0,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_ai_model_scenario UNIQUE (scenario, model_id)
+);
+COMMENT ON TABLE lineage.ai_model_scenario IS 'AI 模型场景绑定表';
+COMMENT ON COLUMN lineage.ai_model_scenario.id IS '主键 ID';
+COMMENT ON COLUMN lineage.ai_model_scenario.scenario IS '场景：ANALYZE/CHAT/SCHEMA_SUGGEST/AUTO_FIX';
+COMMENT ON COLUMN lineage.ai_model_scenario.model_id IS '模型 ID';
+COMMENT ON COLUMN lineage.ai_model_scenario.priority IS '优先级，越小越优先';
+COMMENT ON COLUMN lineage.ai_model_scenario.created_at IS '创建时间';
+
+CREATE TABLE IF NOT EXISTS lineage.ai_chat_session (
+    id              BIGSERIAL       PRIMARY KEY,
+    user_id         BIGINT          NOT NULL,
+    title           VARCHAR(128)    NOT NULL DEFAULT '新对话',
+    analysis_id     BIGINT,
+    model_id        BIGINT,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.ai_chat_session IS 'AI 对话会话表';
+COMMENT ON COLUMN lineage.ai_chat_session.id IS '会话 ID';
+COMMENT ON COLUMN lineage.ai_chat_session.user_id IS '用户 ID';
+COMMENT ON COLUMN lineage.ai_chat_session.title IS '会话标题';
+COMMENT ON COLUMN lineage.ai_chat_session.analysis_id IS '关联分析 ID';
+COMMENT ON COLUMN lineage.ai_chat_session.model_id IS '使用的模型 ID';
+COMMENT ON COLUMN lineage.ai_chat_session.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.ai_chat_session.updated_at IS '最后更新时间';
+
+CREATE TABLE IF NOT EXISTS lineage.ai_chat_message (
+    id              BIGSERIAL       PRIMARY KEY,
+    session_id      BIGINT          NOT NULL REFERENCES lineage.ai_chat_session(id) ON DELETE CASCADE,
+    role            VARCHAR(16)     NOT NULL,
+    content         TEXT            NOT NULL,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE lineage.ai_chat_message IS 'AI 对话消息表';
+COMMENT ON COLUMN lineage.ai_chat_message.id IS '消息 ID';
+COMMENT ON COLUMN lineage.ai_chat_message.session_id IS '会话 ID';
+COMMENT ON COLUMN lineage.ai_chat_message.role IS '角色：user / assistant';
+COMMENT ON COLUMN lineage.ai_chat_message.content IS '消息内容';
+COMMENT ON COLUMN lineage.ai_chat_message.created_at IS '创建时间';
+
+CREATE TABLE IF NOT EXISTS lineage.sys_api_key (
+    id              BIGSERIAL       PRIMARY KEY,
+    key_name        VARCHAR(64)     NOT NULL,
+    api_key_hash    VARCHAR(128)    NOT NULL,
+    status          VARCHAR(8)      NOT NULL DEFAULT 'ACTIVE',
+    remark          VARCHAR(256),
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_api_key_hash UNIQUE (api_key_hash)
+);
+COMMENT ON TABLE lineage.sys_api_key IS 'SDK 集成 API Key 表';
+COMMENT ON COLUMN lineage.sys_api_key.id IS '主键 ID';
+COMMENT ON COLUMN lineage.sys_api_key.key_name IS '密钥名称';
+COMMENT ON COLUMN lineage.sys_api_key.api_key_hash IS 'API Key SHA-256 哈希';
+COMMENT ON COLUMN lineage.sys_api_key.status IS '状态：ACTIVE / DISABLED';
+COMMENT ON COLUMN lineage.sys_api_key.remark IS '备注';
+COMMENT ON COLUMN lineage.sys_api_key.created_at IS '创建时间';
+COMMENT ON COLUMN lineage.sys_api_key.updated_at IS '最后更新时间';
+
+-- 业务表扩展：数据权限字段
+ALTER TABLE lineage.datasource ADD COLUMN IF NOT EXISTS create_by BIGINT;
+ALTER TABLE lineage.datasource ADD COLUMN IF NOT EXISTS dept_id BIGINT;
+COMMENT ON COLUMN lineage.datasource.create_by IS '创建人用户 ID';
+COMMENT ON COLUMN lineage.datasource.dept_id IS '所属部门 ID';
+
+ALTER TABLE lineage.lineage_analysis ADD COLUMN IF NOT EXISTS create_by BIGINT;
+ALTER TABLE lineage.lineage_analysis ADD COLUMN IF NOT EXISTS dept_id BIGINT;
+COMMENT ON COLUMN lineage.lineage_analysis.create_by IS '创建人用户 ID';
+COMMENT ON COLUMN lineage.lineage_analysis.dept_id IS '所属部门 ID';
+
+ALTER TABLE lineage.analysis_task ADD COLUMN IF NOT EXISTS create_by BIGINT;
+ALTER TABLE lineage.analysis_task ADD COLUMN IF NOT EXISTS dept_id BIGINT;
+COMMENT ON COLUMN lineage.analysis_task.create_by IS '创建人用户 ID';
+COMMENT ON COLUMN lineage.analysis_task.dept_id IS '所属部门 ID';
+
+-- 种子：部门、岗位、管理员（密码 admin123）
+INSERT INTO lineage.sys_dept (id, parent_id, ancestors, dept_name, order_num, status)
+SELECT 1, 0, '0', 'SQL血缘平台', 0, 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_dept WHERE id = 1);
+
+INSERT INTO lineage.sys_post (id, post_code, post_name, order_num, status)
+SELECT 1, 'ceo', '董事长', 1, 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_post WHERE id = 1);
+
+INSERT INTO lineage.sys_user (id, dept_id, username, nick_name, password, status)
+SELECT 1, 1, 'admin', '超级管理员', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_user WHERE id = 1);
+
+INSERT INTO lineage.sys_role (id, role_name, role_key, order_num, data_scope, status)
+SELECT 1, '超级管理员', 'admin', 1, 'ALL', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_role WHERE id = 1);
+
+INSERT INTO lineage.sys_user_role (user_id, role_id)
+SELECT 1, 1 WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_user_role WHERE user_id = 1 AND role_id = 1);
+
+-- 菜单种子（仅当 sys_menu 为空时）
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM lineage.sys_menu LIMIT 1) THEN
+        INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon) VALUES
+        (1, 0, '核心业务', 1, '', '', 'M', TRUE, NULL, 'DataAnalysis'),
+        (2, 1, '工作台', 1, 'dashboard', 'dashboard/index', 'C', TRUE, NULL, 'DataAnalysis'),
+        (3, 1, '血缘分析', 2, 'lineage', 'lineage/index', 'C', TRUE, NULL, 'List'),
+        (4, 1, '血缘浏览', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
+        (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, NULL, 'Operation'),
+        (10, 0, '智能分析', 2, '', '', 'M', TRUE, NULL, 'Monitor'),
+        (11, 10, '实时血缘', 1, 'realtime', 'realtime/index', 'C', TRUE, NULL, 'Monitor'),
+        (20, 0, '系统', 3, '', '', 'M', TRUE, NULL, 'Tools'),
+        (21, 20, '运维中心', 1, 'ops', 'ops/index', 'C', TRUE, NULL, 'Tools'),
+        (22, 20, '设置', 2, 'settings', 'settings/index', 'C', TRUE, NULL, 'Setting'),
+        (30, 0, '系统管理', 4, 'system', '', 'M', TRUE, NULL, 'Setting'),
+        (31, 30, '用户管理', 1, 'user', 'system/user/index', 'C', TRUE, 'system:user:list', 'User'),
+        (32, 30, '角色管理', 2, 'role', 'system/role/index', 'C', TRUE, 'system:role:list', 'UserFilled'),
+        (33, 30, '菜单管理', 3, 'menu', 'system/menu/index', 'C', TRUE, 'system:menu:list', 'Menu'),
+        (34, 30, '部门管理', 4, 'dept', 'system/dept/index', 'C', TRUE, 'system:dept:list', 'OfficeBuilding'),
+        (35, 30, '岗位管理', 5, 'post', 'system/post/index', 'C', TRUE, 'system:post:list', 'Postcard'),
+        (36, 30, '字典管理', 6, 'dict', 'system/dict/index', 'C', TRUE, 'system:dict:list', 'Collection'),
+        (37, 30, '参数设置', 7, 'config', 'system/config/index', 'C', TRUE, 'system:config:list', 'Edit'),
+        (38, 30, 'AI 模型管理', 8, 'ai-model', 'system/ai-model/index', 'C', TRUE, 'system:aimodel:list', 'Cpu'),
+        (311, 31, '用户查询', 1, '', '', 'F', TRUE, 'system:user:query', ''),
+        (312, 31, '用户新增', 2, '', '', 'F', TRUE, 'system:user:add', ''),
+        (313, 31, '用户修改', 3, '', '', 'F', TRUE, 'system:user:edit', ''),
+        (314, 31, '用户删除', 4, '', '', 'F', TRUE, 'system:user:remove', ''),
+        (321, 32, '角色查询', 1, '', '', 'F', TRUE, 'system:role:query', ''),
+        (322, 32, '角色新增', 2, '', '', 'F', TRUE, 'system:role:add', ''),
+        (323, 32, '角色修改', 3, '', '', 'F', TRUE, 'system:role:edit', ''),
+        (324, 32, '角色删除', 4, '', '', 'F', TRUE, 'system:role:remove', ''),
+        (381, 38, '模型查询', 1, '', '', 'F', TRUE, 'system:aimodel:query', ''),
+        (382, 38, '模型新增', 2, '', '', 'F', TRUE, 'system:aimodel:add', ''),
+        (383, 38, '模型修改', 3, '', '', 'F', TRUE, 'system:aimodel:edit', ''),
+        (384, 38, '模型删除', 4, '', '', 'F', TRUE, 'system:aimodel:remove', '');
+
+        INSERT INTO lineage.sys_role_menu (role_id, menu_id)
+        SELECT 1, id FROM lineage.sys_menu;
+    END IF;
+END $$;
+
+-- 修正历史种子菜单绝对 path（避免前端 MainLayout 子路由空白）
+UPDATE lineage.sys_menu SET path = 'dashboard' WHERE id = 2 AND path IN ('/', '/dashboard');
+UPDATE lineage.sys_menu SET path = 'lineage' WHERE id = 3 AND path IN ('/lineage', 'lineage');
+UPDATE lineage.sys_menu SET path = 'data-browser' WHERE id = 4 AND path IN ('/data-browser', 'data-browser');
+UPDATE lineage.sys_menu SET path = 'flow-tracking' WHERE id = 5 AND path IN ('/flow-tracking', 'flow-tracking');
+UPDATE lineage.sys_menu SET path = 'realtime' WHERE id = 11 AND path IN ('/realtime', 'realtime');
+UPDATE lineage.sys_menu SET path = 'ops' WHERE id = 21 AND path IN ('/ops', 'ops');
+UPDATE lineage.sys_menu SET path = 'settings' WHERE id = 22 AND path IN ('/settings', 'settings');
+UPDATE lineage.sys_menu SET path = 'system' WHERE id = 30 AND path IN ('/system', 'system');
+
+-- 字典种子
+INSERT INTO lineage.sys_dict_type (dict_name, dict_type, status)
+SELECT '用户状态', 'sys_user_status', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_dict_type WHERE dict_type = 'sys_user_status');
+
+INSERT INTO lineage.sys_dict_data (dict_type, dict_label, dict_value, order_num, status)
+SELECT 'sys_user_status', '正常', 'ACTIVE', 1, 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_dict_data WHERE dict_type = 'sys_user_status' AND dict_value = 'ACTIVE');
+
+INSERT INTO lineage.sys_dict_data (dict_type, dict_label, dict_value, order_num, status)
+SELECT 'sys_user_status', '停用', 'DISABLED', 2, 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_dict_data WHERE dict_type = 'sys_user_status' AND dict_value = 'DISABLED');
+
+COMMIT;

@@ -56,6 +56,14 @@ public class DatasourceEntity {
     @TableField("properties_json")
     private String propertiesJson;
 
+    /** 创建人用户 ID */
+    @TableField("create_by")
+    private Long createBy;
+
+    /** 所属部门 ID */
+    @TableField("dept_id")
+    private Long deptId;
+
     /** 创建时间 */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
