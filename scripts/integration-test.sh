@@ -9,6 +9,8 @@ set -euo pipefail
 
 BASE_URL="http://localhost:8080"
 FRONTEND_URL="http://localhost:5173"
+INTEGRATION_API_KEY="integration-test-key"
+JWT_TOKEN=""
 
 PASS=0
 FAIL=0
@@ -118,17 +120,32 @@ test_backend() {
   echo "━━━ 第一部分：后端 API 集成测试 ━━━"
   echo ""
 
+  # ---- 0. 认证与 IAM ----
+  echo "【0】认证与 IAM"
+  local login_resp
+  login_resp=$(curl -s -X POST "${BASE_URL}/api/v1/auth/login" \
+    -H "Content-Type: application/json" \
+    -d '{"username":"admin","password":"admin123"}')
+  JWT_TOKEN=$(python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('data') or {}).get('token',''))" <<< "$login_resp")
+  assert_true "admin 登录获取 JWT" "[ -n \"${JWT_TOKEN}\" ]"
+
+  local info_resp
+  info_resp=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${JWT_TOKEN}" \
+    "${BASE_URL}/api/v1/auth/getInfo")
+  assert_http_code "获取当前用户信息" 200 "$info_resp"
+
   # ---- 1. 系统健康检查 ----
   echo "【1.1】系统监控 API"
 
   # 1.1.1 线程池监控
   local thread_pool_resp
-  thread_pool_resp=$(curl -s -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/system/thread-pools")
+  thread_pool_resp=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${JWT_TOKEN}" \
+    "${BASE_URL}/api/v1/system/thread-pools")
   assert_http_code "获取线程池状态" 200 "$thread_pool_resp"
 
   # 1.1.2 检查线程池详情
   local tp_detail
-  tp_detail=$(curl -s "${BASE_URL}/api/v1/system/thread-pools")
+  tp_detail=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/system/thread-pools")
   assert_eq "线程池响应格式正确" "200" "$(echo "$tp_detail" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('code',0))" 2>/dev/null || echo "parse-error")"
   assert_contains "线程池包含 sql-analysis-executor" "sql-analysis-executor" "$tp_detail"
   assert_contains "线程池包含 ai-concurrency-limiter" "ai-concurrency-limiter" "$tp_detail"
@@ -139,7 +156,7 @@ test_backend() {
 
   # 2.1 analyze/sql — 简单 SELECT
   local analyze_resp
-  analyze_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  analyze_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "SELECT a, b FROM t1")
   local http_code=$(echo "$analyze_resp" | tail -1)
@@ -149,7 +166,7 @@ test_backend() {
 
   # 2.2 analyze/sql — INSERT...SELECT
   local insert_resp
-  insert_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  insert_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "INSERT INTO t2 SELECT * FROM t1")
   local icode=$(echo "$insert_resp" | tail -1)
@@ -157,7 +174,7 @@ test_backend() {
 
   # 2.3 analyze/sql — CTE
   local cte_resp
-  cte_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  cte_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "WITH cte AS (SELECT id, name FROM t1) SELECT * FROM cte")
   local ccode=$(echo "$cte_resp" | tail -1)
@@ -165,7 +182,7 @@ test_backend() {
 
   # 2.4 analyze/sql — CREATE...AS SELECT
   local create_resp
-  create_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  create_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "CREATE TABLE t2 AS SELECT * FROM t1")
   local crcode=$(echo "$create_resp" | tail -1)
@@ -173,7 +190,7 @@ test_backend() {
 
   # 2.5 analyze/sql — UPDATE
   local update_resp
-  update_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  update_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "UPDATE t1 SET col = 1")
   local ucode=$(echo "$update_resp" | tail -1)
@@ -182,7 +199,7 @@ test_backend() {
   # 2.6 analyze/sql — 空 SQL 应返回错误
   # 注意：当前全局异常处理器将 BusinessException 转为 HTTP 500
   local empty_resp
-  empty_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  empty_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "")
   local ecode=$(echo "$empty_resp" | tail -1)
@@ -192,7 +209,7 @@ test_backend() {
 
   # 2.7 POST /analyze — Request 体方式
   local req_resp
-  req_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze" \
+  req_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze" \
     -H "Content-Type: application/json" \
     -d '{"sqlText":"SELECT a, b FROM t1","dialect":"postgresql","enableAiEnhance":false}')
   local rcode=$(echo "$req_resp" | tail -1)
@@ -200,7 +217,7 @@ test_backend() {
 
   # 2.8 分析历史列表
   local list_resp
-  list_resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/sqllineage/analyses" -G -d "page=1" -d "size=10")
+  list_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" "${BASE_URL}/api/v1/sqllineage/analyses" -G -d "page=1" -d "size=10")
   local lcode=$(echo "$list_resp" | tail -1)
   local lbody=$(echo "$list_resp" | sed '$d')
   assert_http_code "查询分析历史列表" 200 "$lcode"
@@ -212,7 +229,7 @@ test_backend() {
 
   # 3.1 列表
   local ds_list
-  ds_list=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/datasources")
+  ds_list=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/datasources")
   local dscode=$(echo "$ds_list" | tail -1)
   if [ "$dscode" = "500" ]; then
     skip_test "数据源列表" "datasource 表未初始化"
@@ -224,7 +241,7 @@ test_backend() {
 
   # 3.2 创建数据源（databaseName = sql_lineage）
   local create_resp
-  create_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/datasources" \
+  create_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/datasources" \
     -H "Content-Type: application/json" \
     -d '{"name":"集成测试-新数据源","type":"PostgreSQL","host":"192.168.1.100","port":5432,"databaseName":"sql_lineage","username":"lineage","password":"encrypted_2024"}')
   local create_code=$(echo "$create_resp" | tail -1)
@@ -242,7 +259,7 @@ print(d['data']['id'])
   # 3.3 根据 ID 查询
   [ -n "$new_ds_id" ] && {
     local get_resp
-    get_resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/datasources/${new_ds_id}")
+    get_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/datasources/${new_ds_id}")
     local get_code=$(echo "$get_resp" | tail -1)
     assert_http_code "查询单个数据源 HTTP 200" 200 "$get_code"
     assert_contains "查询数据源 databaseName 为 sql_lineage" '"sql_lineage"' "$(echo "$get_resp" | sed '$d')"
@@ -251,7 +268,7 @@ print(d['data']['id'])
   # 3.4 更新数据源
   [ -n "$new_ds_id" ] && {
     local update_resp
-    update_resp=$(curl -s -w "\n%{http_code}" -X PUT "${BASE_URL}/api/v1/datasources/${new_ds_id}" \
+    update_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" -X PUT "${BASE_URL}/api/v1/datasources/${new_ds_id}" \
       -H "Content-Type: application/json" \
       -d '{"name":"集成测试-已更新","host":"10.0.0.200","port":5433,"databaseName":"sql_lineage"}')
     local update_code=$(echo "$update_resp" | tail -1)
@@ -261,23 +278,23 @@ print(d['data']['id'])
 
   # 3.5 查询不存在的 ID 应返回 404
   local nf_resp
-  nf_resp=$(curl -s "${BASE_URL}/api/v1/datasources/9999999")
+  nf_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/datasources/9999999")
   assert_contains "查询不存在数据源返回 code=404" '"code":404' "$nf_resp"
 
   # 3.6 删除数据源
   [ -n "$new_ds_id" ] && {
     local del_resp
-    del_resp=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "${BASE_URL}/api/v1/datasources/${new_ds_id}")
+    del_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -o /dev/null -w "%{http_code}" -X DELETE "${BASE_URL}/api/v1/datasources/${new_ds_id}")
     assert_http_code "删除数据源 HTTP 200" 200 "$del_resp"
     # 删除后再查验证返回 404
     local del_check
-    del_check=$(curl -s "${BASE_URL}/api/v1/datasources/${new_ds_id}")
+    del_check=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/datasources/${new_ds_id}")
     assert_contains "删除后查询返回 code=404" '"code":404' "$del_check"
   }
 
   # 3.7 验证 CRUD 前后列表记录数一致
   local ds_list_end
-  ds_list_end=$(curl -s "${BASE_URL}/api/v1/datasources")
+  ds_list_end=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/datasources")
   local final_count=$(echo "$ds_list_end" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['data']))" 2>/dev/null || echo "-1")
   local init_count=$(echo "$ds_list" | sed '$d' | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['data']))" 2>/dev/null || echo "-2")
   if [ "$init_count" != "-2" ] && [ "$final_count" != "-1" ]; then
@@ -290,19 +307,19 @@ print(d['data']['id'])
 
   # 4.1 任务列表
   local tasks_resp
-  tasks_resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/system/tasks/recent?page=1&size=10")
+  tasks_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/system/tasks/recent?page=1&size=10")
   local tcode=$(echo "$tasks_resp" | tail -1)
   assert_http_code "查询近期任务列表" 200 "$tcode"
 
   # 4.2 错误日志列表
   local err_resp
-  err_resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/system/error-logs?page=1&size=10")
+  err_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/system/error-logs?page=1&size=10")
   local ecode2=$(echo "$err_resp" | tail -1)
   assert_http_code "查询错误日志列表" 200 "$ecode2"
 
   # 4.3 流程节点查询
   local flow_resp
-  flow_resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/api/v1/system/flow-nodes?analysisId=0")
+  flow_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -w "\n%{http_code}" "${BASE_URL}/api/v1/system/flow-nodes?analysisId=0")
   local fcode=$(echo "$flow_resp" | tail -1)
   assert_http_code "查询流程节点" 200 "$fcode"
 
@@ -319,7 +336,7 @@ print(d['data']['id'])
     HAVING COUNT(*) > 1
     ORDER BY o.amount DESC"
   local complex_resp
-  complex_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  complex_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "$complex_sql")
   local cxcode=$(echo "$complex_resp" | tail -1)
@@ -330,7 +347,7 @@ print(d['data']['id'])
     CREATE TABLE temp AS SELECT id, name FROM t1;
     SELECT * FROM temp;"
   local multi_resp
-  multi_resp=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  multi_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "$multi_sql")
   local mcode=$(echo "$multi_resp" | tail -1)
@@ -427,7 +444,7 @@ test_e2e_scenarios() {
   # 场景：输入 SQL → 得到分析结果（可能走 AI 或纯解析器路径）
   local sql="SELECT a, b FROM t1"
   local resp1
-  resp1=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  resp1=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "$sql")
   # 优先验证 AI 分析成功（包含 sourceTables），AI 未配置时验证 API 正常响应（不崩溃）
@@ -449,7 +466,7 @@ test_e2e_scenarios() {
 
   local multi="CREATE TABLE summary AS SELECT id, val FROM raw_data;"
   local resp2
-  resp2=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  resp2=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "$multi")
   assert_contains "多语句分析结果包含 sourceTables" '"sourceTables"' "$resp2"
@@ -470,7 +487,7 @@ test_e2e_scenarios() {
     FROM ods.orders o
     JOIN ods.users u ON o.user_id = u.id"
   local full_resp
-  full_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  full_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "$full_sql")
   if echo "$full_resp" | grep -q '"sourceTables"'; then
@@ -518,7 +535,7 @@ test_phase2() {
 
   # 影响分析：dwd.fact_order 的下游
   local impact_resp
-  impact_resp=$(curl -s "${BASE_URL}/api/v1/impact/analyze?tableName=dwd.fact_order&depth=10")
+  impact_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/impact/analyze?tableName=dwd.fact_order&depth=10")
   assert_contains "影响分析 API 返回 code 200" '"code":200' "$impact_resp"
   assert_contains "影响分析返回 tableName" 'dwd.fact_order' "$impact_resp"
   assert_contains "影响分析返回 directDownstream" 'directDownstream' "$impact_resp"
@@ -526,7 +543,7 @@ test_phase2() {
 
   # 影响分析：无下游的表
   local impact_empty
-  impact_empty=$(curl -s "${BASE_URL}/api/v1/impact/analyze?tableName=nonexistent_table")
+  impact_empty=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/impact/analyze?tableName=nonexistent_table")
   assert_contains "不存在的表影响分析返回 code 200" '"code":200' "$impact_empty"
   local impact_empty_n=$(
     echo "$impact_empty" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('totalAffectedN',-1))" 2>/dev/null || echo 0
@@ -539,7 +556,7 @@ test_phase2() {
   echo "【4.2】溯源分析 API"
 
   local trace_resp
-  trace_resp=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=dws.ws_order_daily&depth=10")
+  trace_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/trace/analyze?tableName=dws.ws_order_daily&depth=10")
   assert_contains "溯源分析 API 返回 code 200" '"code":200' "$trace_resp"
   assert_contains "溯源分析返回 tableName" 'dws.ws_order_daily' "$trace_resp"
   assert_contains "溯源分析返回 directUpstream" 'directUpstream' "$trace_resp"
@@ -547,12 +564,12 @@ test_phase2() {
 
   # 溯源分析：无上游的表
   local trace_empty
-  trace_empty=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=nonexistent_table")
+  trace_empty=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/trace/analyze?tableName=nonexistent_table")
   assert_contains "不存在的表溯源分析返回 code 200" '"code":200' "$trace_empty"
 
   # 多跳溯源：从 ADS 追溯到 ODS
   local trace_chain
-  trace_chain=$(curl -s "${BASE_URL}/api/v1/trace/analyze?tableName=ads.rpt_trade_analysis&depth=10")
+  trace_chain=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/trace/analyze?tableName=ads.rpt_trade_analysis&depth=10")
   local trace_count=$(
     echo "$trace_chain" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('totalAffectedN',0))" 2>/dev/null || echo 0
   )
@@ -565,7 +582,7 @@ test_phase2() {
 
   # 空表名应返回错误
   local bad_resp
-  bad_resp=$(curl -s "${BASE_URL}/api/v1/impact/analyze" -G --data-urlencode "tableName=")
+  bad_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/impact/analyze" -G --data-urlencode "tableName=")
   assert_contains "空表名影响分析返回非 200 code" '"code"' "$bad_resp"
 
   # -------------------------------------------------------
@@ -583,7 +600,7 @@ CREATE TABLE tmp_test (id INT);
 SQLEOF
 
   local import_resp
-  import_resp=$(curl -s -X POST "${BASE_URL}/api/v1/integration/sql-file" \
+  import_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/integration/sql-file" \
     -F "file=@${tmp_sql}" \
     -F "enableAi=true")
   rm -f "$tmp_sql"
@@ -599,12 +616,12 @@ SQLEOF
   import_task_id=$(echo "$import_resp" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',{}); print(d.get('taskId',''))" 2>/dev/null || echo "")
   if [ -n "$import_task_id" ]; then
     local task_detail_resp
-    task_detail_resp=$(curl -s "${BASE_URL}/api/v1/system/tasks/${import_task_id}")
+    task_detail_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/system/tasks/${import_task_id}")
     assert_contains "任务详情 system/tasks 可查询" '"code":200' "$task_detail_resp"
     assert_contains "任务详情含 task 字段" '"task"' "$task_detail_resp"
 
     local integration_task_resp
-    integration_task_resp=$(curl -s "${BASE_URL}/api/v1/integration/tasks/${import_task_id}")
+    integration_task_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/integration/tasks/${import_task_id}")
     assert_contains "任务详情 integration/tasks 别名可查询" '"code":200' "$integration_task_resp"
   else
     assert_contains "SQL 导入应返回 taskId" 'taskId' "$import_resp"
@@ -612,7 +629,7 @@ SQLEOF
 
   echo "【4.4.1】批量 SQL 分析 API"
   local batch_resp
-  batch_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/batch" \
+  batch_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/batch" \
     -H "Content-Type: application/json" \
     -d '{"sqlTexts":["SELECT 1","SELECT 2"],"taskName":"集成测试批量"}')
   assert_contains "批量分析返回 code 200" '"code":200' "$batch_resp"
@@ -620,12 +637,12 @@ SQLEOF
 
   echo "【4.4.2】数据源元数据同步 API"
   local ds_for_sync
-  ds_for_sync=$(curl -s "${BASE_URL}/api/v1/datasources")
+  ds_for_sync=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/datasources")
   local ds_sync_id
   ds_sync_id=$(echo "$ds_for_sync" | python3 -c "import sys,json; d=json.load(sys.stdin).get('data',[]); print(d[0]['id'] if d else '')" 2>/dev/null || echo "")
   if [ -n "$ds_sync_id" ]; then
     local sync_resp
-    sync_resp=$(curl -s -X POST "${BASE_URL}/api/v1/datasources/${ds_sync_id}/sync")
+    sync_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/datasources/${ds_sync_id}/sync")
     assert_contains "数据源同步返回 code 200" '"code":200' "$sync_resp"
     assert_contains "数据源同步返回 syncedTables" '"syncedTables"' "$sync_resp"
   fi
@@ -634,7 +651,7 @@ SQLEOF
   local tmp_txt=$(mktemp)
   echo "not sql" > "$tmp_txt"
   local fail_resp
-  fail_resp=$(curl -s -X POST "${BASE_URL}/api/v1/integration/sql-file" \
+  fail_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/integration/sql-file" \
     -F "file=@${tmp_txt}" \
     -F "enableAi=true" 2>/dev/null || echo "{}")
   rm -f "$tmp_txt"
@@ -684,7 +701,7 @@ test_phase3() {
   echo "【5.1】审计报告导出 API"
 
   local audit_prepare_resp audit_analysis_id
-  audit_prepare_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
+  audit_prepare_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/sql" \
     -H "Content-Type: text/plain" \
     -d "SELECT id, name FROM audit_report_test_src")
   audit_analysis_id=$(echo "$audit_prepare_resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('analysisId',''))" 2>/dev/null || echo "")
@@ -711,7 +728,7 @@ test_phase3() {
   echo "【5.2】存储过程解析 API"
 
   local proc_resp
-  proc_resp=$(curl -s -X POST "${BASE_URL}/api/v1/sqllineage/analyze/procedure" \
+  proc_resp=$(curl -s -H "X-Api-Key: ${INTEGRATION_API_KEY}" -X POST "${BASE_URL}/api/v1/sqllineage/analyze/procedure" \
     -H "Content-Type: text/plain" \
     -d 'CREATE OR REPLACE FUNCTION sp_etl_orders()
 LANGUAGE plpgsql AS $$
@@ -791,7 +808,7 @@ print(len(sqls))
 
   # 展开 {{ ref() }}
   local dbt_expand
-  dbt_expand=$(curl -s -X POST "${BASE_URL}/api/v1/dbt/expand" \
+  dbt_expand=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/dbt/expand" \
     -H "Content-Type: application/json" \
     -d '{"templateSql":"SELECT * FROM {{ ref(\"orders\") }} WHERE status = 1","modelMapping":{"orders":"ods.orders"}}')
   assert_contains "dbt 展开返回 code 200" '"code":200' "$dbt_expand"
@@ -800,14 +817,14 @@ print(len(sqls))
 
   # 展开 {{ source() }}
   local dbt_source
-  dbt_source=$(curl -s -X POST "${BASE_URL}/api/v1/dbt/expand" \
+  dbt_source=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -X POST "${BASE_URL}/api/v1/dbt/expand" \
     -H "Content-Type: application/json" \
     -d '{"templateSql":"SELECT * FROM {{ source(\"raw\",\"users\") }}"}')
   assert_contains "dbt source 展开含 raw.users" 'raw.users' "$dbt_source"
 
   # 分析 dbt 模型（依赖 AI 服务可用性）
   local dbt_analyze_code
-  dbt_analyze_code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/dbt/analyze" \
+  dbt_analyze_code=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/dbt/analyze" \
     -H "Content-Type: application/json" \
     -d '{"modelName":"orders_daily","templateSql":"{{ config(materialized=\"table\") }} SELECT o.id, o.amount FROM {{ ref(\"orders\") }} o","modelMapping":{"orders":"ods.orders"}}')
   assert_http_code "dbt 分析接口 HTTP 200" 200 "$dbt_analyze_code"
@@ -863,7 +880,7 @@ print(len(tables.get('sourceTables', [])))
 
   # 5.8.3 后端 Sidecar 状态端点
   local status_resp
-  status_resp=$(curl -s "${BASE_URL}/api/v1/system/parser/sidecar-status")
+  status_resp=$(curl -s -H "Authorization: Bearer ${JWT_TOKEN}" "${BASE_URL}/api/v1/system/parser/sidecar-status")
   assert_contains "后端 Sidecar 状态返回 code 200" '"code":200' "$status_resp"
   assert_contains "后端 Sidecar 状态显示已连接" '"connected":true' "$status_resp"
   assert_contains "后端 Sidecar 状态含 dialectCount" '"dialectCount"' "$status_resp"
@@ -941,7 +958,7 @@ print_banner
 
 # 检查服务
 echo "检查服务可用性..."
-if curl -sf -o /dev/null "${BASE_URL}/api/v1/system/thread-pools" 2>/dev/null; then
+if curl -sf -o /dev/null "${BASE_URL}/actuator/health" 2>/dev/null; then
   echo -e "  ${GREEN}✅ 后端服务正常${NC}"
 else
   echo -e "  ${RED}❌ 后端服务不可用 (${BASE_URL})${NC}"

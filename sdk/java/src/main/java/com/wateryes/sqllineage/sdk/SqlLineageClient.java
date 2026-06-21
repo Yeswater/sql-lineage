@@ -38,6 +38,7 @@ import java.util.Map;
 public class SqlLineageClient {
 
     private final String baseUrl;
+    private final String apiKey;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
@@ -50,19 +51,29 @@ public class SqlLineageClient {
      * @param baseUrl 服务基础 URL（如 "http://localhost:8080"）
      */
     public SqlLineageClient(String baseUrl) {
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS))
-                .build();
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.registerModule(new JavaTimeModule());
+        this(baseUrl, null, DEFAULT_TIMEOUT_SECONDS);
     }
 
     /**
-     * 创建客户端（自定义超时）
+     * 创建客户端（自定义超时，无 API Key）
      */
     public SqlLineageClient(String baseUrl, int timeoutSeconds) {
+        this(baseUrl, null, timeoutSeconds);
+    }
+
+    /**
+     * 创建客户端（带 API Key，用于 /api/v1/sqllineage 接口鉴权）
+     */
+    public SqlLineageClient(String baseUrl, String apiKey) {
+        this(baseUrl, apiKey, DEFAULT_TIMEOUT_SECONDS);
+    }
+
+    /**
+     * 创建客户端（API Key + 超时）
+     */
+    public SqlLineageClient(String baseUrl, String apiKey, int timeoutSeconds) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.apiKey = apiKey;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(timeoutSeconds))
                 .build();
@@ -159,11 +170,11 @@ public class SqlLineageClient {
             url.setLength(url.length() - 1);
         }
 
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(url.toString()))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
+                .header("Accept", "application/json");
+        applyApiKey(builder);
+        HttpRequest request = builder.GET().build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         return response.body();
@@ -176,15 +187,23 @@ public class SqlLineageClient {
     private String post(String path, Object body, String contentType) throws Exception {
         String jsonBody = body instanceof String s ? s : objectMapper.writeValueAsString(body);
 
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + path))
                 .header("Content-Type", contentType)
-                .header("Accept", "application/json")
+                .header("Accept", "application/json");
+        applyApiKey(builder);
+        HttpRequest request = builder
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         return response.body();
+    }
+
+    private void applyApiKey(HttpRequest.Builder builder) {
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.header("X-Api-Key", apiKey);
+        }
     }
 
     @SuppressWarnings("unchecked")
