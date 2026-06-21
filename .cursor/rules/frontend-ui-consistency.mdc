@@ -1,115 +1,273 @@
 ---
-description: 前端页面布局、分页、表格与系统配置持久化规范
+description: 前端页面布局、动效、排版、分页、表格与系统配置 — 简约·灵动·自然的艺术品级规范
 alwaysApply: true
 ---
 
-# 前端 UI 与系统配置规范
+# 前端 UI 与系统配置规范（艺术品级）
 
-## 1. 页面内容区
+> **设计哲学**：每一处间距、每一条缓动曲线、每一次 hover 反馈都是刻意为之。细节在看不见的地方复合，最终形成「说不上哪里好，但就是舒服」的品质感。
 
-- 业务页根节点必须使用 `class="page-container"`，**禁止**额外 `max-width` 居中（如血缘浏览曾用的 1200px 限制）
-- 内容区宽度与 `layout.css` 中 `.layout-main` 一致，新增页面先对照 `Dashboard.vue` / `LineageList.vue`
+---
 
-## 2. 分页（强制统一）
+## 0. 设计令牌（全局 CSS 变量，定义于 `styles/variables.css` + `styles/page-ui.css`）
 
-- 使用公共组件 `AppPagination` 或常量 `DEFAULT_PAGINATION`（`sql-lineage-web/src/shared/pagination.ts`）
-- 默认 layout：`total, sizes, prev, pager, next, jumper`
-- 默认 `page-sizes`：`[10, 20, 50, 100]`，文案为 Element Plus 中文 locale
-- 禁止各页自定义 `layout="prev, pager, next"` 等不一致写法
+### 0.1 缓动曲线（强制使用自定义曲线，禁止泛型 `ease`）
 
-## 3. 表格展示（强制统一）
+```css
+:root {
+  /* 交互反馈 — 快速响应，用户操作后立刻看到运动 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);       /* hover / 按钮反馈 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);    /* 元素在屏幕内移动 */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);     /* Drawer / 面板进出 */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);  /* 轻弹跳，仅装饰性 */
+}
+```
 
-### 3.1 全局样式
+| 场景 | 曲线 | 时长 |
+|------|------|------|
+| hover 背景/颜色变化 | `--ease-out` | 150ms |
+| 按钮 `:active` 缩放 | `--ease-out` | 160ms |
+| 表格悬浮行 | `--ease-out` | 150ms |
+| 筛选栏展开/折叠 | `--ease-in-out` | 200ms |
+| Drawer 进出 | `--ease-drawer` | 300ms |
+| 页面切换淡化 | `--ease-out` | 200ms |
+| Toast 进出 | `--ease-out` | 250ms |
 
-所有 `el-table` 统一由 `src/styles/table.css` 控制全局样式：
+**禁止**：`transition: all`（必须列出具体属性）、`transition: 0.3s ease`（必须使用自定义曲线）
+
+### 0.2 排版
+
+```css
+:root {
+  --font-page-title: 18px;
+  --font-page-title-weight: 500;
+  --font-section-title: 15px;
+  --font-section-weight: 500;
+  --font-body: 14px;
+  --font-body-weight: 400;
+  --font-hint: 12px;
+}
+```
+
+- 页面标题 `h1` → `font-size: 18px; font-weight: 500; text-wrap: balance`
+- 分区标题 → `font-size: 15px; font-weight: 500`
+- 正文 → `font-size: 14px; font-weight: 400; line-height: 1.55`
+- 辅助说明 / 占位 → `font-size: 12px; color: #909399`
+- 数字列必须加 `font-variant-numeric: tabular-nums`（数字等宽对齐）
+
+### 0.3 圆角与间距（8px 节奏）
+
+```css
+:root {
+  --radius-sm: 4px;    /* 输入框、标签、小按钮 */
+  --radius-md: 6px;    /* 卡片、面板、抽屉 */
+  --radius-lg: 8px;    /* 弹窗 */
+}
+```
+
+- 所有间距基于 **8px 节奏**：`4 / 8 / 12 / 16 / 20 / 24`
+- 卡片内边距统一 `16px`
+- 标题与内容间距 `16px`
+- 同组控件间距 `8px`
+- **禁止** `padding: 10px` / `padding: 14px` 等破坏节奏的值
+
+### 0.4 层级与阴影（极简策略）
+
+- 卡片 **默认无边框无阴影**，仅靠底色区分层级
+- `box-shadow` 仅用于浮层（弹窗、下拉菜单、Drawer 覆盖层）
+- 单条 `1px solid #e8eaed` 仅用于分割不同的内容区块，**禁止**在容器外包多条边框
+
+```css
+/* 取消 Element Plus 默认卡片阴影 */
+.el-card { box-shadow: none !important; border: none !important; }
+```
+
+---
+
+## 1. 页面内容区与布局骨架
+
+- 壳层：**TopBar（56px）+ 侧栏（220px）+ 主内容**
+- 业务页：`PageShell` → `#header` 内 `PageHeader` + `FilterBar` → 默认槽 `PageCard` 包裹表格
+- 公共组件：`PageHeader`、`FilterBar`、`PageCard`、`TableActionMenu`、`AppEmpty`
+- 主内容区底色 `#f7f8fa`（比纯白柔和），卡片底色 `#fff`
+- 业务页根节点 `class="page-container"`，**禁止** `max-width` 居中
+
+---
+
+## 2. 动效系统（强制）
+
+### 2.1 按钮反馈
+
+```css
+.el-button:not(.is-disabled):active {
+  transform: scale(0.97);
+  transition: transform 160ms var(--ease-out);
+}
+```
+
+所有可按压元素（按钮、表格行点击区、标签关闭）必须有 `:active` 缩放反馈。
+
+### 2.2 hover 过渡
+
+```css
+.el-table__body tr,
+.ali-hub__nav-item,
+.filter-bar__toggle {
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+```
+
+### 2.3 抽屉 / 面板进出
+
+- 使用 `<el-drawer>` 或 `ContextDrawer` 组件
+- 统一 CSS：`transition: transform 300ms var(--ease-drawer), opacity 300ms var(--ease-out)`
+- Drawer 标题行固定、内容区 `overflow-y: auto`
+
+### 2.4 禁止动效的场景
+
+| 场景 | 原因 |
+|------|------|
+| 键盘快捷键结果 | 每天数百次触发，动画造成延迟感 |
+| 筛选下拉选项展开 | 每天数十次，去除或极度缩减（≤100ms） |
+| 表格列宽拖拽 | 必须即时跟随，禁止动画 |
+
+### 2.5 无障碍
+
+- 所有动效 CSS 后必须附加 `@media (prefers-reduced-motion: reduce)` 禁用规则
+- 过渡优先使用 `opacity` + `transform`（GPU 合成，不触发重排）
+
+---
+
+## 3. 分页（强制统一）
+
+- 使用 `AppPagination` 或常量 `DEFAULT_PAGINATION`
+- layout：`total, sizes, prev, pager, next, jumper`
+- `page-sizes`：`[10, 20, 50, 100]`
+- 禁止自定义不一致的 layout
+
+---
+
+## 4. 表格展示（强制统一）
+
+### 4.1 全局样式（`styles/table.css`）
 
 | 部位 | 对齐 | 字体 | 底色 |
 |------|------|------|------|
-| 表头 (`thead th`) | **居中** | 600 字重 / 13px | `--el-fill-color-light` |
-| 表体 (`tbody td`) | **居左** | 13px | 白底 / 斑马纹 `--el-fill-color-lighter` |
-| 悬浮行 | — | — | `--el-color-primary-light-9`（浅蓝） |
+| 表头 | 居中 | 500 字重 / 13px | `#f8f9fa` |
+| 表体 | 居左 | 14px / 行高 44px | 白底 / 斑马 `#fafbfc` |
+| 悬浮行 | — | — | `rgba(64, 158, 255, 0.04)`（极浅蓝） |
 
-### 3.2 表格属性（强制）
+### 4.2 表格属性
 
-- **必须**使用 `stripe`（斑马纹）+ `size="small"`（紧凑）
-- **禁止**使用 `border` 属性（全局 CSS 已提供极简边框）
-- **禁止**在 `<el-table-column` 上使用 `align="center"` 或 `align="right"`（对齐由 CSS 统一控制）
-- 数值列如需右对齐，用 `class="text-right"` 替代 `align` 属性
-- 逻辑居中列（如状态图标、开关），用 `class="text-center"` 替代
+- `stripe` + `size="small"`（强制）
+- 禁止 `border` 属性
+- 禁止 `<el-table-column align="center">`，改用 `class="text-center"` / `class="text-right"`
+- 禁止 `fixed` 列（除操作列 `fixed="right"`）
 
-### 3.3 列宽规范（分层策略）
+### 4.3 列宽策略
 
-Element Plus 在 `width: 100%` 下先分配固定 `width` 列，**剩余空间全部分给仅含 `min-width` 的列**。因此：
+每表**最多 1 个主弹性列**（`min-width` 最大）；短语义列用 `width`。
 
-| 列类型 | 属性 | 示例 | 禁止 |
-|--------|------|------|------|
-| 序号、状态 tag、开关、箭头、时间 | **`width` 固定** | 序号 60、时间 160 | 不要用 `min-width` |
-| 表名、列名、摘要、描述 | **`min-width` + `show-overflow-tooltip`** | 摘要 min 220 | 不要用固定 `width` |
-| 低信息密度（冲突信息、主键图标） | **`width` 固定（窄）** | 冲突信息 100 | **禁止 `min-width`** |
-| 主弹性列（每表仅 1 列） | **`min-width` 最大** | 摘要 220、描述 240 | 不要多个 `min-width` 竞争 |
+| 列类型 | 属性 | 参考值 |
+|--------|------|--------|
+| 序号 | `width` | 60 |
+| 状态/类型标签 | `width` | 88 |
+| 时间戳 | `width` | 160 |
+| 名称/摘要（主弹性列） | `min-width` | 220 |
+| 操作列 | `width` | 按按钮数 |
 
-**每表最多 1 个主弹性列**；其余可变列用适中 `min-width`，短语义列用 `width`。
+### 4.4 列内容
 
-列宽常量见 [`src/shared/tableColumns.ts`](sql-lineage-web/src/shared/tableColumns.ts)（`COL` / `COL_MIN` / `LINEAGE_REL_COL`）。
+- 长文本加 `show-overflow-tooltip`
+- 标签用 `<el-tag size="small">`
+- 箭头分隔：`<span class="col-arrow">→</span>`
+- 数值列加 `class="text-right"` + `font-variant-numeric: tabular-nums`
 
-| 列类型 | 参考宽度 | 示例 |
-|-------|------|------|
-| 序号 / ID | `COL.seq` (60) | |
-| 状态 / 类型 | `COL.status` (88) | 审核状态、置信度 |
-| 时间戳 | `COL.time` (160) | 创建时间 |
-| 名称 / 摘要 | `COL_MIN.summary` (220) | 主弹性列 |
-| 操作列 | `COL.actions` 或按按钮数 | 查看、编辑、删除 |
-| 箭头列 | `COL.arrow` (24) + `class="col-arrow"` | 源 → 目标 |
+---
 
-### 3.4 表格容器与 fit
+## 5. 筛选栏（`FilterBar`）
 
-| 场景 | 配置 |
+- 折叠区灰色底：`background: #f5f6f8; border-radius: var(--radius-md); padding: 10px 12px`
+- 控件间距 `8px`，行内 flex
+- 查询/重置按钮放在 `#actions` 插槽，`margin-left: auto` 靠右
+- 筛选条件变更 → `currentPage` 重置为 1
+
+---
+
+## 6. SQL 展示
+
+- 支持复制（`SqlPreviewCell` 或带复制按钮的 `<pre>`）
+- 详情页 SQL 区域须一键复制按钮
+
+---
+
+## 7. 系统配置（强制）
+
+- 禁止仅 Pinia 内存或 localStorage 保存分析配置
+- 持久化到 `lineage.system_config`，经 `GET/PUT /api/v1/system/config` 读写
+- 设置页每个配置项须有常显说明（`AliFieldHint`），**禁止**默认 `el-collapse` 隐藏
+- 新增配置：先 DB 种子 → 再 Settings 注册
+
+---
+
+## 8. 侧栏与设置中心
+
+- 侧栏一级：**血缘工作台** / **运维中心** / **设置中心**
+- 侧栏结构权威定义见 `navigation-structure.mdc`
+- 设置中心 Hub：`AliListPage`（管理类）/ `AliFormPanel`（偏好类）
+- Hub 内禁止嵌套 `PageShell` 或重复面包屑
+- Hub 布局细节：见 `ali-ux` SKILL
+
+---
+
+## 9. 多栏布局
+
+- **列表/表格页禁止常驻左右分栏**
+- 详情辅助信息用 `ContextDrawer`（右侧滑出）
+- 仅以下场景允许 SplitPane：
+
+| 场景 | 组件 |
 |------|------|
-| 全宽列表页（LineageList 等） | `style="width:100%"`，`:fit="true"`（默认），一个主弹性列 |
-| 嵌入窄面板（审核对比等） | `class="el-table--content-fit"` + `:fit="false"`，或 `AppTable` 的 `content-fit` |
-| 新页面推荐 | 使用 [`AppTable.vue`](sql-lineage-web/src/components/common/AppTable.vue)，默认 `stripe` + `size="small"` |
+| 详情页上下分栏（图谱 + SQL） | `VerticalSplitPane` |
+| AI 工作区（迁移期暂留） | `HorizontalSplitPane` |
+| 窄屏 `< 1200px` | 降级 Drawer / 单栏 |
 
-### 3.5 列内容规范
+---
 
-- **长文本**：必须加 `show-overflow-tooltip` 属性
-- **固定列**：仅操作列可 `fixed="right"`，其他列禁止固定
-- **自定义模板列**：标签、按钮、置信度 badge 等统一用 `<el-tag size="small">` 或 `<el-button text>`
-- **箭头分隔**：使用 `<span class="col-arrow">→</span>`（该 class 定义在 `table.css` 中，自动居中）
-- **空状态**：表格高度不足时自动展示 `el-empty`，无需额外处理
+## 10. 反模式清单（强制禁止）
 
-### 3.6 列表页特殊要求
+| ❌ 反模式 | ✅ 正确做法 |
+|----------|------------|
+| `transition: all 0.3s ease` | `transition: background-color 150ms var(--ease-out)` |
+| 卡片 `border + border-radius + box-shadow` 三件套 | 仅底色区分，无边框无阴影 |
+| 标题 `font-size: 20px; font-weight: 600` | `font-size: 18px; font-weight: 500; text-wrap: balance` |
+| 表头 `font-size: 14px; font-weight: 600` | `font-size: 13px; font-weight: 500` |
+| 表格行高 `48px` | `44px` |
+| 筛选区独立白色 `el-card` 包裹 | 浅灰底色连续条带，与标题行无缝衔接 |
+| 设置中心左右双边框 box-in-box | 左栏仅文字无边框，右栏底色区分 |
+| 多个 `min-width` 列互相竞争 | 最多 1 个主弹性列 |
+| 无 `:active` 反馈的按钮 | `transform: scale(0.97); transition: 160ms var(--ease-out)` |
+| 未处理 `prefers-reduced-motion` | 所有动效需追加 `@media (prefers-reduced-motion: reduce)` |
+| `font-weight: 700` 或 `bold` | 最大 `600`，常规 `400-500` |
+| `box-shadow` 用 `rgba(0,0,0,0.1)` | 黑阴影视觉沉重，用 `rgba(0,0,0,0.04)` 或去除 |
+| 筛选控件用 `el-card` 包裹 | 用 `filter-bar__panel` 灰底条带 |
+| 按钮散落各处 | 主操作集中 `#actions`，筛选操作集中 `#filter` |
+| 白色背景上再放白色卡片 | 主内容区用极浅灰 `#f7f8fa`，卡片纯白自然浮现 |
 
-- 列表页须提供筛选区（关键词 / 状态下拉等），筛选变更重置 `currentPage` 为 1
-- 大数据量表格使用 `TableScrollWrap` 包裹以实现表内滚动
-- 表格须展示有业务意义的字段（类型、状态、时间、任务 ID 等），避免仅展示技术字段
+---
 
-## 4. SQL 展示
+## 11. 自检清单
 
-- 列表/详情中的 SQL 须支持复制（`SqlPreviewCell` 或带复制按钮的 `pre`）
-- 详情页 SQL 区域须有一键复制
-
-## 5. 系统配置（强制）
-
-- **禁止**仅 Pinia 内存或 localStorage 保存影响分析行为的配置（分析模式、AI 开关、解析引擎等）
-- 须持久化到 `lineage.system_config`，经 `GET/PUT /api/v1/system/config` 读写
-- 设置页每个配置项须有可展开的具体说明（`el-collapse-item` 或等价 UI）
-- 新增同类配置：先加 DB 种子与描述，再在 Settings 注册展示项
-
-## 6. 侧栏与流程跟踪
-
-- 侧栏分组见 **[navigation-structure.mdc](./navigation-structure.mdc)**；设置中心 Hub 布局见 **[ali-ux SKILL](../.agents/skills/ali-ux/SKILL.md)**
-- 「流程跟踪」归属 **血缘工作台**，路由 `/flow-tracking`
-
-## 7. 多栏布局与可拖动分隔（强制）
-
-三段式或多栏布局（左右分栏 + 左侧上下分栏等）须支持用户拖动调整区域大小，并**记住上次位置**：
-
-| 要求 | 说明 |
-|------|------|
-| 左右分栏 | 使用 [`HorizontalSplitPane.vue`](sql-lineage-web/src/components/layout/HorizontalSplitPane.vue) |
-| 上下分栏 | 使用 [`VerticalSplitPane.vue`](sql-lineage-web/src/components/layout/VerticalSplitPane.vue) |
-| 持久化 | 必须传入唯一 `storage-key`，写入 `localStorage` 保存比例 |
-| 参考页 | `FlowTracking.vue`、`LineageAuditDetail.vue`、`LineageDetail.vue` |
-| 禁止 | 固定 `flex: 0 0 42%` / `max-width` 锁死宽度且不可拖动的三段式布局 |
-
-窄屏（如 `< 1200px`）可降级为 Drawer / 单栏，但桌面宽屏必须可拖。
+- [ ] 所有过渡使用自定义缓动曲线变量（`--ease-out` 等），无 `all` 无泛型 `ease`
+- [ ] 所有动效追加 `prefers-reduced-motion` 媒体查询
+- [ ] 按钮有 `:active` 缩放反馈
+- [ ] 页面标题 `18px / 500`，表头 `13px / 500`
+- [ ] 表格行高 `44px`，`stripe` + `size="small"`
+- [ ] 卡片无边框无阴影，仅底色区分层级
+- [ ] 间距基于 8px 节奏
+- [ ] 圆角 `4px / 6px / 8px`，无 `10px+`
+- [ ] 最多 1 个主弹性列
+- [ ] 长文本有 `show-overflow-tooltip`
+- [ ] 数字列有 `tabular-nums`
+- [ ] 无 `!important` 堆叠（除 Element Plus 覆写必要处）
+- [ ] Hub 子页使用 `AliFormPanel` / `AliListPage`，未裸 `page-container`
