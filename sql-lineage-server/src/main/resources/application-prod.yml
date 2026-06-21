@@ -1,0 +1,34 @@
+# Docker / 生产环境配置（SPRING_PROFILES_ACTIVE=prod）
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/sql_lineage}
+    username: ${SPRING_DATASOURCE_USERNAME:lineage}
+    password: ${SPRING_DATASOURCE_PASSWORD:lineage@2024}
+    driver-class-name: org.postgresql.Driver
+
+  ai:
+    openai:
+      api-key: ${AI_API_KEY:}
+      base-url: ${AI_BASE_URL:https://api.deepseek.com}
+      chat:
+        options:
+          model: ${AI_MODEL:deepseek-v4-flash}
+          temperature: ${AI_TEMPERATURE:0.1}
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAME_SERVER:rocketmq-namesrv:9876}
+
+sqlglot:
+  sidecar:
+    enabled: ${SQLGLOT_SIDECAR_ENABLED:true}
+    url: ${SQLGLOT_SIDECAR_URL:http://sqlglot-parser:8081}
+
+sqllineage:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-production}
+  monitoring:
+    grafana-base-url: ${GRAFANA_BASE_URL:http://grafana:3000}
+    prometheus-base-url: ${PROMETHEUS_BASE_URL:http://prometheus:9090}
+  realtime:
+    simulator-enabled: ${REALTIME_SIMULATOR:true}

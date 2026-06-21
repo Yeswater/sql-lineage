@@ -1,6 +1,7 @@
 -- ============================================================
--- 阶段 8：IAM + AI 模型管理表结构迁移
+-- 阶段 8+：IAM + AI 模型管理表结构、菜单种子与增量迁移
 -- 执行：psql -U lineage -d sql_lineage -f docs/sql/iam-migration.sql
+-- Docker 初始化：postgres 容器按序执行 01-schema.sql + 02-iam.sql
 -- ============================================================
 
 BEGIN;
@@ -386,38 +387,38 @@ SELECT 1, 1 WHERE NOT EXISTS (SELECT 1 FROM lineage.sys_user_role WHERE user_id 
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM lineage.sys_menu LIMIT 1) THEN
-        INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, perms, icon) VALUES
-        (1, 0, '血缘工作台', 1, '', '', 'M', TRUE, NULL, 'DataAnalysis'),
-        (2, 1, 'AI 工作区', 1, 'dashboard', 'dashboard/index', 'C', TRUE, NULL, 'DataAnalysis'),
-        (3, 1, '血缘分析', 2, 'lineage', 'lineage/index', 'C', TRUE, NULL, 'List'),
-        (4, 1, '血缘图谱', 3, 'data-browser', 'data-browser/index', 'C', TRUE, NULL, 'Share'),
-        (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, NULL, 'Operation'),
-        (11, 1, '实时血缘', 5, 'realtime', 'realtime/index', 'C', TRUE, NULL, 'Monitor'),
-        (20, 0, '运维中心', 2, '', '', 'M', TRUE, NULL, 'Tools'),
-        (21, 20, '错误日志', 1, 'ops/error-logs', 'ops/error-logs/index', 'C', TRUE, NULL, 'Warning'),
-        (212, 20, '监控大盘', 2, 'ops/monitoring', 'ops/monitoring/index', 'C', TRUE, NULL, 'Monitor'),
-        (22, 0, '设置中心', 3, 'settings', 'settings/index', 'C', TRUE, NULL, 'Setting'),
-        (30, 0, '系统管理', 4, 'system', '', 'M', FALSE, NULL, 'Setting'),
-        (31, 30, '用户管理', 1, 'user', 'system/user/index', 'C', FALSE, 'system:user:list', 'User'),
-        (32, 30, '角色管理', 2, 'role', 'system/role/index', 'C', FALSE, 'system:role:list', 'UserFilled'),
-        (33, 30, '菜单管理', 3, 'menu', 'system/menu/index', 'C', FALSE, 'system:menu:list', 'Menu'),
-        (34, 30, '部门管理', 4, 'dept', 'system/dept/index', 'C', FALSE, 'system:dept:list', 'OfficeBuilding'),
-        (35, 30, '岗位管理', 5, 'post', 'system/post/index', 'C', FALSE, 'system:post:list', 'Postcard'),
-        (36, 30, '字典管理', 6, 'dict', 'system/dict/index', 'C', FALSE, 'system:dict:list', 'Collection'),
-        (37, 30, '系统参数', 7, 'config', 'system/config/index', 'C', FALSE, 'system:config:list', 'Edit'),
-        (38, 30, '模型资源', 8, 'ai-model', 'system/ai-model/index', 'C', FALSE, 'system:aimodel:list', 'Cpu'),
-        (311, 31, '用户查询', 1, '', '', 'F', TRUE, 'system:user:query', ''),
-        (312, 31, '用户新增', 2, '', '', 'F', TRUE, 'system:user:add', ''),
-        (313, 31, '用户修改', 3, '', '', 'F', TRUE, 'system:user:edit', ''),
-        (314, 31, '用户删除', 4, '', '', 'F', TRUE, 'system:user:remove', ''),
-        (321, 32, '角色查询', 1, '', '', 'F', TRUE, 'system:role:query', ''),
-        (322, 32, '角色新增', 2, '', '', 'F', TRUE, 'system:role:add', ''),
-        (323, 32, '角色修改', 3, '', '', 'F', TRUE, 'system:role:edit', ''),
-        (324, 32, '角色删除', 4, '', '', 'F', TRUE, 'system:role:remove', ''),
-        (381, 38, '模型查询', 1, '', '', 'F', TRUE, 'system:aimodel:query', ''),
-        (382, 38, '模型新增', 2, '', '', 'F', TRUE, 'system:aimodel:add', ''),
-        (383, 38, '模型修改', 3, '', '', 'F', TRUE, 'system:aimodel:edit', ''),
-        (384, 38, '模型删除', 4, '', '', 'F', TRUE, 'system:aimodel:remove', '');
+        -- 菜单种子（2026-06 当前栏目：血缘工作台 / 运维中心 / AI 平台 / 个人偏好 / 系统管理）
+        INSERT INTO lineage.sys_menu (id, parent_id, menu_name, order_num, path, component, menu_type, visible, status, perms, icon) VALUES
+        (1, 0, '血缘工作台', 1, '', NULL, 'M', TRUE, 'ACTIVE', NULL, 'DataAnalysis'),
+        (2, 1, 'AI 工作区', 1, 'dashboard', 'dashboard/index', 'C', TRUE, 'ACTIVE', NULL, 'DataAnalysis'),
+        (3, 1, '血缘分析', 2, 'lineage', 'lineage/index', 'C', TRUE, 'ACTIVE', NULL, 'List'),
+        (4, 1, '血缘图谱', 3, 'data-browser', 'data-browser/index', 'C', TRUE, 'ACTIVE', NULL, 'Share'),
+        (5, 1, '流程跟踪', 4, 'flow-tracking', 'flow-tracking/index', 'C', TRUE, 'ACTIVE', NULL, 'Operation'),
+        (11, 1, '实时血缘', 5, 'realtime', 'realtime/index', 'C', TRUE, 'ACTIVE', NULL, 'Monitor'),
+        (20, 0, '运维中心', 2, '', NULL, 'M', TRUE, 'ACTIVE', NULL, 'Tools'),
+        (21, 20, '错误日志', 1, 'ops/error-logs', 'ops/error-logs/index', 'C', TRUE, 'ACTIVE', NULL, 'Warning'),
+        (212, 20, '监控大盘', 2, 'ops/monitoring', 'ops/monitoring/index', 'C', TRUE, 'ACTIVE', NULL, 'Monitor'),
+        (242, 0, 'AI 平台', 3, '', NULL, 'M', TRUE, 'ACTIVE', NULL, 'MagicStick'),
+        (2421, 242, 'AI 平台', 1, 'ai-platform', 'settings/AiPlatformHub', 'C', TRUE, 'ACTIVE', NULL, 'MagicStick'),
+        (2215, 2421, 'MCP 接入文档', 1, 'mcp-doc', 'McpDocView', 'C', FALSE, 'ACTIVE', NULL, 'Document'),
+        (221, 0, '个人偏好', 4, '', NULL, 'M', TRUE, 'ACTIVE', NULL, 'User'),
+        (2211, 221, '外观设置', 1, 'appearance', 'settings/SettingsAppearance', 'C', TRUE, 'ACTIVE', NULL, 'Brush'),
+        (2212, 221, '解析引擎', 2, 'parser', 'settings/SettingsParser', 'C', TRUE, 'ACTIVE', NULL, 'Cpu'),
+        (2216, 2211, '置信度说明', 2, 'confidence-doc', 'ConfidenceDocView', 'C', FALSE, 'ACTIVE', NULL, 'QuestionFilled'),
+        (30, 0, '系统管理', 5, '', NULL, 'M', TRUE, 'ACTIVE', NULL, 'Tools'),
+        (31, 30, '用户管理', 1, 'admin/user', 'system/user/index', 'C', TRUE, 'ACTIVE', 'system:user:list', 'User'),
+        (243, 30, '权限管理', 2, 'admin/permission', 'settings/PermissionHub', 'C', TRUE, 'ACTIVE', 'system:role:list', 'Lock'),
+        (36, 30, '字典管理', 3, 'admin/dict', 'system/dict/index', 'C', TRUE, 'ACTIVE', 'system:dict:list', 'Collection'),
+        (37, 30, '系统参数', 4, 'admin/config', 'system/config/index', 'C', TRUE, 'ACTIVE', 'system:config:list', 'Edit'),
+        (39, 30, '表格行为', 5, 'admin/table-ui', 'settings/admin/TableBehaviorSettings', 'C', TRUE, 'ACTIVE', 'system:config:list', 'Grid'),
+        (311, 31, '用户查询', 1, '', NULL, 'F', TRUE, 'ACTIVE', 'system:user:query', ''),
+        (312, 31, '用户新增', 2, '', NULL, 'F', TRUE, 'ACTIVE', 'system:user:add', ''),
+        (313, 31, '用户修改', 3, '', NULL, 'F', TRUE, 'ACTIVE', 'system:user:edit', ''),
+        (314, 31, '用户删除', 4, '', NULL, 'F', TRUE, 'ACTIVE', 'system:user:remove', ''),
+        (321, 243, '角色查询', 1, '', NULL, 'F', TRUE, 'ACTIVE', 'system:role:query', ''),
+        (322, 243, '角色新增', 2, '', NULL, 'F', TRUE, 'ACTIVE', 'system:role:add', ''),
+        (323, 243, '角色修改', 3, '', NULL, 'F', TRUE, 'ACTIVE', 'system:role:edit', ''),
+        (324, 243, '角色删除', 4, '', NULL, 'F', TRUE, 'ACTIVE', 'system:role:remove', '');
 
         INSERT INTO lineage.sys_role_menu (role_id, menu_id)
         SELECT 1, id FROM lineage.sys_menu;

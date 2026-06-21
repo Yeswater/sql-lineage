@@ -1,5 +1,5 @@
 -- Schema 建模 RAG：记录用户确认/忽略/修正的建模结果，供后续 few-shot 检索
--- 执行：psql -U lineage -d sql_lineage -f migration_schema_modeling_rag.sql
+-- 表结构已并入 docs/sql/schema.sql；本文件保留供已有库增量执行
 
 CREATE TABLE IF NOT EXISTS lineage.schema_modeling_rag (
     id BIGSERIAL PRIMARY KEY,

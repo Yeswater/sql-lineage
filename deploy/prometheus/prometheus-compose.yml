@@ -1,0 +1,34 @@
+# ============================================================
+# Prometheus — Docker Compose 全栈模式
+# 业务容器与 Prometheus 在同一 bridge 网络内时使用
+# ============================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  - job_name: "sql-lineage-server"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets:
+          - "sql-lineage-server:8080"
+        labels:
+          application: "sql-lineage-server"
+          env: "docker"
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets:
+          - "localhost:9090"
+        labels:
+          application: "prometheus"
+          env: "docker"

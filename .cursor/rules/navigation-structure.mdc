@@ -92,10 +92,10 @@ meta: { title: '外观设置', hubGroup: 'personal' }
 
 ## 8. 开发自检
 
-- [ ] 侧栏 DB 仅 **设置中心** 一项（id 22）；30~38 不可见
+- [ ] 侧栏一级为：血缘工作台 / 运维中心 / AI 平台 / 个人偏好 / 系统管理（无「设置中心」壳层 id=22）
 - [ ] 新 admin 子页写入 `settingsHubNav.ts` + `settingsRoutes.js`
 - [ ] Hub 子页使用 `AliFormPanel` / `AliListPage`，禁止嵌套 `PageShell`
-- [ ] 同步 `SidebarFallbackMenu.vue`
+- [ ] 同步 `SidebarFallbackMenu.vue` 与 `docs/sql/iam-migration.sql` 菜单种子
 
 ## 9. 已废弃
 

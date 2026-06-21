@@ -1,0 +1,8 @@
+# 离线镜像包模式：禁用 build，仅使用 docker load 导入的镜像
+services:
+  sql-lineage-web:
+    build: null
+  sql-lineage-server:
+    build: null
+  sqlglot-parser:
+    build: null
